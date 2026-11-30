@@ -1,5 +1,5 @@
 import { daysPastDeadline } from './deadlines';
-import { domainNames, type AppState, type Domain } from './models';
+import { domainNames, type AppState, type Domain, type Quest } from './models';
 
 export const maxDomainHp = 100;
 export const defaultDomainHealth = { hp: maxDomainHp, healing: 5 } as const;
@@ -27,6 +27,13 @@ function byDomain<T>(value: (domain: Domain) => T) {
 
 export function initializeDomainHealth(at: number): DomainHealth {
   return { at, domains: byDomain(() => ({ ...defaultDomainHealth })) };
+}
+
+export function questDamageTargets(
+  quest: Quest,
+  classDomain: Domain,
+): Domain[] {
+  return quest.damageTargets ?? (quest.noDamage ? [] : [classDomain]);
 }
 
 export function advanceDomainHealth(state: AppState, now: number): AppState {
@@ -58,18 +65,30 @@ export function advanceDomainHealth(state: AppState, now: number): AppState {
             0,
           );
           if (!(first <= lastMidnight)) return quest;
+          const targets = questDamageTargets(quest, domain);
+          if (!targets.length) return quest;
           const costs = costsStartingAt.get(first) ?? {};
-          costs[domain] = Math.min(
-            maxDomainHp,
-            (costs[domain] ?? 0) + quest.rate,
-          );
+          for (const target of targets) {
+            costs[target] = Math.min(
+              maxDomainHp,
+              (costs[target] ?? 0) + quest.rate,
+            );
+          }
           costsStartingAt.set(first, costs);
           const days = daysPastDeadline(first, lastMidnight) + 1;
+          const damageByDomain = { ...quest.damageByDomain };
+          for (const target of targets) {
+            damageByDomain[target] = Math.min(
+              Number.MAX_SAFE_INTEGER,
+              (damageByDomain[target] ?? 0) + quest.rate * days,
+            );
+          }
           return {
             ...quest,
+            damageByDomain,
             damageDealt: Math.min(
               Number.MAX_SAFE_INTEGER,
-              (quest.damageDealt ?? 0) + quest.rate * days,
+              (quest.damageDealt ?? 0) + quest.rate * days * targets.length,
             ),
           };
         });

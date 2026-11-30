@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { CharacterClass, Quest } from '../../domain/models';
+import { questDamageTargets } from '../../domain/domainHealth';
 import styles from './QuestList.module.css';
 import { TaskTypeIcon } from './TaskTypeIcon';
 import { prepareCompletionSound } from './completionSound';
@@ -106,6 +107,15 @@ export function QuestSwipeRow({
     }
   }
 
+  const history = Object.entries(quest.damageByDomain ?? {});
+  const targets = questDamageTargets(quest, entry.domain);
+  const damageLabel = history.length
+    ? history
+        .map(([domain, amount]) => '−' + amount.toLocaleString() + ' ' + domain)
+        .join(' · ')
+    : (damage ? '−' + damage.toLocaleString() : '0') +
+      (targets.length ? ' ' + targets.join(', ') : '');
+
   return (
     <article className={styles.swipeRow}>
       <div
@@ -153,10 +163,7 @@ export function QuestSwipeRow({
         </span>
         <span className={styles.loadoutStats}>
           <strong>+{quest.xp} XP</strong>
-          <span data-negative={damage > 0}>
-            Damage: {damage ? '−' + damage.toLocaleString() : '0'}{' '}
-            {entry.domain}
-          </span>
+          <span data-negative={damage > 0}>Damage: {damageLabel}</span>
         </span>
       </button>
     </article>

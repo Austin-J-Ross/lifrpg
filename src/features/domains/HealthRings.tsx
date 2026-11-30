@@ -7,9 +7,7 @@ import { useApp } from '../../state/AppProvider';
 function Icon({ name }: { name: Domain }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      {name === 'Shelter' ? (
-        <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
-      ) : name === 'Monetary' ? (
+      {name === 'Financial' ? (
         <>
           <rect x="3" y="5" width="18" height="15" rx="3" />
           <path d="M3 9h18M16 13h5v4h-5a2 2 0 0 1 0-4Z" />

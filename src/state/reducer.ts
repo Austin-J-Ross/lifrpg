@@ -73,6 +73,7 @@ export type Action =
       size: QuestSize;
       kind?: QuestKind;
       noDamage: boolean;
+      damageTargets?: Domain[];
     }
   | { type: 'quest/complete'; id: string; at: number; nextHabitId?: string }
   | { type: 'state/import'; state: AppState };
@@ -313,6 +314,8 @@ export function reduceState(state: AppState, action: Action): AppState {
             ? previous.rate
             : size.rate,
         noDamage: action.noDamage,
+        damageTargets: action.damageTargets,
+        damageByDomain: previous?.damageByDomain,
         size: action.size,
         ...(action.kind && { kind: action.kind }),
         ...(previous?.damageDealt === undefined
@@ -345,6 +348,7 @@ export function reduceState(state: AppState, action: Action): AppState {
           id: action.nextHabitId,
           deadline: dayDeadline(1, new Date(action.at)),
           damageDealt: undefined,
+          damageByDomain: undefined,
         });
       }
       next = {

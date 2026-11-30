@@ -2,6 +2,7 @@ import { useClock } from '../../components/ui/useClock';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApp } from '../../state/AppProvider';
+import { questDamageTargets } from '../../domain/domainHealth';
 import { DAY } from '../../domain/deadlines';
 import { createId } from '../../domain/identity';
 import { skillProgress } from '../../domain/progression';
@@ -91,10 +92,12 @@ function QuestItem({
         <span
           className={overdue && !quest.noDamage ? styles.damage : undefined}
         >
-          {c.domain} ·{' '}
           {quest.noDamage || !quest.rate
             ? 'No damage'
-            : '−' + quest.rate + '/day'}
+            : '−' +
+              quest.rate +
+              ' HP/day · ' +
+              questDamageTargets(quest, c.domain).join(', ')}
         </span>
       </div>
     </article>

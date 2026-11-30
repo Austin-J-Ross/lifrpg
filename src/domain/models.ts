@@ -5,12 +5,7 @@ import type { MentalProfile } from './mental';
 import type { LifeStats } from './life';
 import type { DomainHealth } from './domainHealth';
 
-export const domainNames = [
-  'Shelter',
-  'Monetary',
-  'Mental',
-  'Physical',
-] as const;
+export const domainNames = ['Physical', 'Mental', 'Financial'] as const;
 export type Domain = (typeof domainNames)[number];
 export const categories = [
   'personal',
@@ -59,7 +54,9 @@ export interface Quest {
   kind?: QuestKind;
   size?: QuestSize;
   completedAt?: number;
+  damageTargets?: Domain[];
   damageDealt?: number;
+  damageByDomain?: Partial<Record<Domain, number>>;
 }
 export interface AppState {
   version: 2;

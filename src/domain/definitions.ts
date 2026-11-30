@@ -1,7 +1,6 @@
 import type { Category, Domain } from './models';
 export const domains: { name: Domain; metrics: string[] }[] = [
-  { name: 'Shelter', metrics: [] },
-  { name: 'Monetary', metrics: [] },
+  { name: 'Financial', metrics: [] },
   { name: 'Mental', metrics: ['Sleep'] },
   { name: 'Physical', metrics: ['Weight', 'Calories'] },
 ];
@@ -26,6 +25,6 @@ export function classDomain(category: Category, general: Domain): Domain {
   return category === 'general'
     ? general
     : category === 'professional'
-      ? 'Monetary'
+      ? 'Financial'
       : 'Mental';
 }

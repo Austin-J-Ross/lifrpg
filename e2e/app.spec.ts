@@ -20,7 +20,7 @@ test('domain health updates at midnight and heals at 7 a.m. without duplicates a
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('link', { name: 'Domain Health', exact: true }).click();
   const shelter = page.getByRole('meter', {
-    name: 'Shelter health',
+    name: 'Financial health',
     exact: true,
   });
   const mental = page.getByRole('meter', {
@@ -33,7 +33,7 @@ test('domain health updates at midnight and heals at 7 a.m. without duplicates a
   await expect(shelter).toHaveAttribute('value', '97');
   await expect(mental).toHaveAttribute('value', '98');
   await page.getByRole('button', { name: 'Edit healing' }).click();
-  await page.getByLabel('Shelter healing (HP)', { exact: true }).fill('1');
+  await page.getByLabel('Financial healing (HP)', { exact: true }).fill('1');
   await page.getByRole('button', { name: 'Save healing' }).click();
   await page.clock.fastForward('07:00:00');
   await expect(shelter).toHaveAttribute('value', '98');
@@ -45,13 +45,13 @@ test('domain health updates at midnight and heals at 7 a.m. without duplicates a
     .getByRole('link', { name: 'Home', exact: true })
     .click();
   await page
-    .getByRole('button', { name: 'Shelter health', exact: true })
+    .getByRole('button', { name: 'Financial health', exact: true })
     .click();
   await expect(
-    page.getByRole('meter', { name: 'Shelter health', exact: true }),
+    page.getByRole('meter', { name: 'Financial health', exact: true }),
   ).toHaveAttribute('aria-valuenow', '98');
   await expect(
-    page.getByText('Damage: −3 Shelter', { exact: true }),
+    page.getByText('Damage: −3 Financial', { exact: true }),
   ).toBeVisible();
 });
 
@@ -388,7 +388,7 @@ test.describe('touch navigation', () => {
         .getByRole('region', { name: 'Today', exact: true })
         .getByRole('heading'),
     ).toHaveText('Today · 2');
-    await expect(rows.first()).toContainText('Damage: 0 Shelter');
+    await expect(rows.first()).toContainText('Damage: 0 Financial');
     await expect(today.getByText(/overdue/i)).toHaveCount(0);
     await expect(today.locator('time')).toHaveCount(0);
     await expect(
@@ -415,20 +415,16 @@ test.describe('touch navigation', () => {
     await habitsFilter.tap();
     await expect(rows).toHaveCount(0);
     await today.getByRole('button', { name: 'Add task' }).tap();
+    await page.getByText('Due date', { exact: true }).click();
     await expect(page.getByLabel('Deadline', { exact: true })).toHaveValue(
       '2026-11-24',
     );
-    await expect(page.getByLabel('Quest objective')).toHaveCSS(
+    await expect(page.getByLabel('Title', { exact: true })).toHaveCSS(
       'font-size',
       '16px',
     );
-    await expect(
-      page.getByRole('combobox', { name: 'Type', exact: true }),
-    ).toHaveCSS('font-size', '16px');
-    await page.getByLabel('Quest objective').fill('Take a walk');
-    await page
-      .getByRole('combobox', { name: 'Type', exact: true })
-      .selectOption('habit');
+    await page.getByLabel('Title', { exact: true }).fill('Take a walk');
+    await page.getByRole('radio', { name: 'Habit', exact: true }).check();
     await page.getByRole('button', { name: 'Create Habit' }).click();
     await expect(rows).toHaveCount(1);
     await expect(
@@ -474,10 +470,12 @@ test.describe('touch navigation', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await swipe(-0.45);
     const edit = page.getByRole('dialog', { name: 'Edit quest' });
-    await expect(edit.getByLabel('Quest objective')).toHaveValue(
+    await expect(edit.getByLabel('Title', { exact: true })).toHaveValue(
       'Finish the bathroom trim',
     );
-    await edit.getByLabel('Quest objective').fill('Finish the hallway trim');
+    await edit
+      .getByLabel('Title', { exact: true })
+      .fill('Finish the hallway trim');
     await edit.getByRole('button', { name: 'Save changes' }).click();
     await expect(edit).toHaveCount(0);
     await expect(quest).toHaveText(/Finish the hallway trim/);
@@ -556,16 +554,19 @@ test('fresh profile, class, skill, quests, XP, counts and reload', async ({
   await page.getByRole('button', { name: '+ Add skill', exact: true }).click();
   await page.locator('#portrait-quest-badge').click();
   await page.getByRole('button', { name: '+ New quest', exact: true }).click();
-  await page.getByLabel('Quest objective').fill('Write a scene');
+  await page.getByLabel('Title', { exact: true }).fill('Write a scene');
+  await page.getByText('Class and skill', { exact: true }).click();
   await page
     .getByRole('combobox', { name: 'Skill', exact: true })
     .selectOption({ label: 'Stories' });
+  await page.getByText('Due date', { exact: true }).click();
   await page.getByLabel('Deadline', { exact: true }).fill('2027-05-01');
-  await page.getByRole('switch', { name: /No damage/ }).check();
+  await page.getByText('Size, reward, and damage', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Mental health' }).uncheck();
   await page.getByRole('button', { name: 'Create Quest', exact: true }).click();
   await expect(page.locator('#portrait-quest-count')).toHaveText('1');
   await page.getByRole('button', { name: '+ New quest', exact: true }).click();
-  await page.getByLabel('Quest objective').fill('Read a story');
+  await page.getByLabel('Title', { exact: true }).fill('Read a story');
   await page.getByRole('button', { name: 'Create Quest', exact: true }).click();
   await page
     .getByRole('button', { name: 'Edit Read a story', exact: true })
@@ -574,10 +575,12 @@ test('fresh profile, class, skill, quests, XP, counts and reload', async ({
     name: 'Edit quest',
     exact: true,
   });
-  await expect(editQuest.getByLabel('Quest objective')).toHaveValue(
+  await expect(editQuest.getByLabel('Title', { exact: true })).toHaveValue(
     'Read a story',
   );
-  await editQuest.getByLabel('Quest objective').fill('Read another story');
+  await editQuest
+    .getByLabel('Title', { exact: true })
+    .fill('Read another story');
   await editQuest
     .getByRole('button', { name: 'Save changes', exact: true })
     .click();

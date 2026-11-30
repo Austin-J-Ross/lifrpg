@@ -14,7 +14,7 @@ const classes = [
   {
     name: 'Homekeeper',
     category: 'general',
-    domain: 'Shelter',
+    domain: 'Financial',
     level: 4,
     xp: 280,
     max: 600,
@@ -34,7 +34,7 @@ const classes = [
   {
     name: 'Materials Engineer',
     category: 'professional',
-    domain: 'Monetary',
+    domain: 'Financial',
     level: 12,
     xp: 1450,
     max: 2000,
@@ -44,7 +44,7 @@ const classes = [
   {
     name: 'Corporate Team Leader',
     category: 'professional',
-    domain: 'Monetary',
+    domain: 'Financial',
     level: 7,
     xp: 530,
     max: 1000,
@@ -103,7 +103,7 @@ const quests = [
     xp: 180,
     skill: 'General',
     deadline: dayDeadline(-1),
-    domain: 'Shelter',
+    domain: 'Financial',
     rate: 3,
   },
   {

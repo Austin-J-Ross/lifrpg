@@ -163,7 +163,12 @@ function domainHealth(value: unknown): DomainHealth {
     throw Error('Invalid saved health date.');
   const domains = record(raw.domains);
   const readings = domainNames.map((name) => {
-    const domain = record(domains[name]);
+    const domain = record(
+      domains[name] ??
+        (name === 'Financial'
+          ? (domains.Shelter ?? domains.Monetary)
+          : undefined),
+    );
     const hp = number(domain.hp);
     const healing = number(domain.healing);
     if (hp > maxDomainHp || healing > maxDomainHp)
@@ -205,7 +210,12 @@ export function validateState(value: unknown): AppState {
       id: text(c.id, 160, true),
       name: text(c.name, 50, true),
       category: oneOf(c.category, categories),
-      domain: oneOf(c.domain, domainNames),
+      domain: oneOf(
+        c.domain === 'Shelter' || c.domain === 'Monetary'
+          ? 'Financial'
+          : c.domain,
+        domainNames,
+      ),
       summary: text(c.summary, 180),
       level: number(c.level, 1),
       xp,
@@ -238,6 +248,28 @@ export function validateState(value: unknown): AppState {
     const rate = number(q.rate);
     if (q.noDamage && rate !== 0)
       throw Error('No-damage quests must have zero damage.');
+    const damageTargets =
+      q.damageTargets === undefined
+        ? q.noDamage
+          ? []
+          : [c.domain]
+        : array(q.damageTargets).map((target) => oneOf(target, domainNames));
+    unique(damageTargets);
+    if (q.noDamage !== (damageTargets.length === 0))
+      throw Error('Invalid quest damage targets.');
+    const damageDealt =
+      q.damageDealt === undefined ? undefined : number(q.damageDealt);
+    const damageByDomain =
+      q.damageByDomain === undefined
+        ? damageDealt === undefined
+          ? undefined
+          : { [c.domain]: damageDealt }
+        : Object.fromEntries(
+            Object.entries(record(q.damageByDomain)).map(([domain, amount]) => [
+              oneOf(domain, domainNames),
+              number(amount),
+            ]),
+          );
     return {
       id: text(q.id, 160, true),
       title: text(q.title, 90, true),
@@ -247,12 +279,12 @@ export function validateState(value: unknown): AppState {
       xp: number(q.xp),
       rate,
       noDamage: q.noDamage,
+      damageTargets,
+      ...(damageByDomain === undefined ? {} : { damageByDomain }),
       ...(q.kind === undefined ? {} : { kind: oneOf(q.kind, questKinds) }),
       ...(q.size === undefined ? {} : { size: oneOf(q.size, questSizeKeys) }),
       ...(completedAt === undefined ? {} : { completedAt }),
-      ...(q.damageDealt === undefined
-        ? {}
-        : { damageDealt: number(q.damageDealt) }),
+      ...(damageDealt === undefined ? {} : { damageDealt }),
     };
   });
   unique(quests.map((q) => q.id));
