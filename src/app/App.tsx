@@ -12,6 +12,7 @@ import { MentalStatsPage } from '../pages/MentalStatsPage';
 import { LifeStatsPage } from '../pages/LifeStatsPage';
 import { DomainHealthPage } from '../pages/DomainHealthPage';
 import { CompletionSoundPage } from '../pages/CompletionSoundPage';
+import { ShoppingPage } from '../pages/ShoppingPage';
 export function App({ demoState }: { demoState?: AppState }) {
   return (
     <AppProvider demoState={demoState}>
@@ -26,6 +27,7 @@ export function App({ demoState }: { demoState?: AppState }) {
             <Route path="quests" element={<QuestsPage />} />
             <Route path="physical" element={<PhysicalStatsPage />} />
             <Route path="mental" element={<MentalStatsPage />} />
+            <Route path="shopping" element={<ShoppingPage />} />
             <Route path="life" element={<LifeStatsPage />} />
             <Route path="domain-health" element={<DomainHealthPage />} />
             <Route path="completion-sound" element={<CompletionSoundPage />} />

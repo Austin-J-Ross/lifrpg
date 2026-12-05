@@ -57,7 +57,7 @@
   z-index: 10;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 155px));
+  grid-template-columns: repeat(5, minmax(0, 124px));
   justify-content: center;
   gap: 5px;
   box-sizing: border-box;
@@ -105,4 +105,33 @@
     width: auto;
     font-size: 15px;
   }
+}
+
+.bottom-nav .home-nav-icon,
+.bottom-nav .chest-nav-icon {
+  justify-self: center;
+  width: clamp(44px, 12vw, 56px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.bottom-nav .home-nav-icon {
+  color: var(--muted);
+}
+
+.bottom-nav .home-nav-icon.active {
+  border-color: currentColor;
+  color: #ffd45f;
+}
+
+.home-nav-icon.active svg {
+  filter: drop-shadow(0 0 6px #ffc64a);
+}
+
+.bottom-nav .chest-nav-icon.active {
+  border-color: currentColor;
+  color: #ffd45f;
 }

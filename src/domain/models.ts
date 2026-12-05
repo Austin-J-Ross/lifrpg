@@ -1,3 +1,4 @@
+import type { ShoppingPrice } from './shoppingPrices';
 import type { Measurement } from './measurements';
 import type { QuestSize } from './definitions';
 import type { PhysicalProfile } from './physical';
@@ -58,11 +59,19 @@ export interface Quest {
   damageDealt?: number;
   damageByDomain?: Partial<Record<Domain, number>>;
 }
+export interface ShoppingItem {
+  id: string;
+  name: string;
+  purchased: boolean;
+  price?: ShoppingPrice;
+}
+
 export interface AppState {
   version: 2;
   profile: Profile;
   classes: CharacterClass[];
   quests: Quest[];
+  shoppingItems?: ShoppingItem[];
   measurements?: Measurement[];
   physical?: PhysicalProfile;
   mental?: MentalProfile;

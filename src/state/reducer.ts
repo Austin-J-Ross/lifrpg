@@ -21,6 +21,7 @@ import {
 import { validateState } from '../persistence/schema';
 import type { BodyStatus, PhysicalStats, UnitSystem } from '../domain/physical';
 import type { MentalLogEntry, MentalStats } from '../domain/mental';
+import type { ShoppingPrice } from '../domain/shoppingPrices';
 import type { LifeStats } from '../domain/life';
 import { initializeDomainHealth } from '../domain/domainHealth';
 import { dayDeadline } from '../domain/deadlines';
@@ -32,6 +33,21 @@ export type Action =
   | { type: 'mental/stats-save'; stats: MentalStats }
   | { type: 'mental/log'; entry: MentalLogEntry }
   | { type: 'life/stats-save'; stats: LifeStats }
+  | { type: 'shopping/add'; id: string; name: string }
+  | { type: 'shopping/set-purchased'; id: string; purchased: boolean }
+  | {
+      type: 'shopping/set-price';
+      id: string;
+      name: string;
+      price: ShoppingPrice;
+    }
+  | {
+      type: 'shopping/edit';
+      id: string;
+      name: string;
+      price?: ShoppingPrice | null;
+    }
+  | { type: 'shopping/delete'; id: string }
   | {
       type: 'domain-health/healing-save';
       healing: Record<Domain, number>;
@@ -91,6 +107,59 @@ export function reduceState(state: AppState, action: Action): AppState {
       next = { ...state, domainHealth: { ...health, domains } };
       break;
     }
+    case 'shopping/add':
+      next = {
+        ...state,
+        shoppingItems: [
+          ...(state.shoppingItems ?? []),
+          { id: action.id, name: action.name.trim(), purchased: false },
+        ],
+      };
+      break;
+    case 'shopping/set-price':
+      next = {
+        ...state,
+        shoppingItems: (state.shoppingItems ?? []).map((item) =>
+          item.id === action.id && item.name === action.name && !item.price
+            ? { ...item, price: action.price }
+            : item,
+        ),
+      };
+      break;
+    case 'shopping/edit':
+      next = {
+        ...state,
+        shoppingItems: (state.shoppingItems ?? []).map((item) => {
+          if (item.id !== action.id) return item;
+          const name = action.name.trim();
+          const price =
+            action.price === undefined
+              ? name === item.name
+                ? item.price
+                : undefined
+              : (action.price ?? undefined);
+          return { ...item, name, price };
+        }),
+      };
+      break;
+    case 'shopping/delete':
+      next = {
+        ...state,
+        shoppingItems: (state.shoppingItems ?? []).filter(
+          ({ id }) => id !== action.id,
+        ),
+      };
+      break;
+    case 'shopping/set-purchased':
+      next = {
+        ...state,
+        shoppingItems: (state.shoppingItems ?? []).map((item) =>
+          item.id === action.id
+            ? { ...item, purchased: action.purchased }
+            : item,
+        ),
+      };
+      break;
     case 'life/stats-save':
       next = { ...state, life: { ...state.life, ...action.stats } };
       break;

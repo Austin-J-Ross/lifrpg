@@ -848,3 +848,308 @@ test('quota failures preserve in-memory progress and allow backup export', async
     await page.evaluate(() => localStorage.getItem('quest-character-v2')),
   ).toBeNull();
 });
+
+test('prices shopping items by unit, averages matching packages, and saves manual estimates', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z'));
+  await page.route('https://api.bls.gov/**', async (route) => {
+    expect(route.request().url()).toContain('APU0000708111');
+    await route.fulfill({
+      json: {
+        status: 'REQUEST_SUCCEEDED',
+        Results: {
+          series: [{ data: [{ year: '2026', period: 'M10', value: '3.49' }] }],
+        },
+      },
+    });
+  });
+  await page.route(
+    'https://prices.openfoodfacts.org/api/v1/**',
+    async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith('/products')) {
+        await route.fulfill({
+          json: {
+            items:
+              url.searchParams.get('product_name__like') === 'Cheerios'
+                ? [
+                    {
+                      code: '0016000275263',
+                      product_name: 'Cheerios',
+                      quantity: '8.9 oz',
+                    },
+                    {
+                      code: '0016000275157',
+                      product_name: 'Multi Grain Cheerios',
+                      quantity: '9 oz',
+                    },
+                  ]
+                : [],
+          },
+        });
+        return;
+      }
+      expect(url.searchParams.get('currency')).toBe('USD');
+      expect(url.searchParams.get('location__osm_address_country_code')).toBe(
+        'US',
+      );
+      const common = {
+        date: '2026-11-20',
+        currency: 'USD',
+        price_per: null,
+        duplicate_of: null,
+      };
+      await route.fulfill({
+        json: {
+          items: [
+            { ...common, product_code: '0016000275263', price: 2.8 },
+            { ...common, product_code: '0016000275263', price: 3.2 },
+            {
+              ...common,
+              product_code: '0016000275263',
+              price: 20,
+              duplicate_of: 1,
+            },
+            {
+              ...common,
+              product_code: '0016000275263',
+              price: 30,
+              currency: 'CAD',
+            },
+            {
+              ...common,
+              product_code: '0016000275263',
+              price: 30,
+              price_per: 'KILOGRAM',
+            },
+            {
+              ...common,
+              product_code: '0016000275263',
+              price: 30,
+              date: '2024-11-20',
+            },
+            { ...common, product_code: '0016000275157', price: 5 },
+          ],
+        },
+      });
+    },
+  );
+  await page.goto(origin + '/#/home');
+  await page.getByRole('link', { name: 'Shopping List' }).click();
+  for (const name of ['Eggs', 'Cheerios', 'Light bulbs']) {
+    await page.getByLabel('Item to purchase').fill(name);
+    await page.getByRole('button', { name: 'Add item' }).click();
+  }
+  await expect(page.getByText('$3.49', { exact: true })).toBeVisible();
+  await expect(page.getByText('/ dozen', { exact: true })).toBeVisible();
+  await expect(page.getByText('$3.00', { exact: true })).toBeVisible();
+  await expect(page.getByText('Avg. of 2 prices · Nov 2026')).toBeVisible();
+  await expect(page.getByText('No match found')).toBeVisible();
+  await page.getByRole('button', { name: 'Set price for Light bulbs' }).click();
+  await page.getByLabel('Price (USD)').fill('12.50');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('$18.99', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('$18.99', { exact: true })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Eggs' }).click();
+  await expect(page.getByText('$15.50', { exact: true })).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'Purchased' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Eggs' })).toBeChecked();
+});
+
+test('keeps shopping items when prices are offline and retries without overwriting manual prices', async ({
+  page,
+}) => {
+  const sources = 'https://prices.openfoodfacts.org/api/v1/**';
+  let readyForPrice: (() => void) | undefined;
+  const delayedPrice = new Promise<void>((resolve) => {
+    readyForPrice = resolve;
+  });
+  let retryRequests = 0;
+
+  await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z'));
+  await page.route('https://api.bls.gov/**', (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.route(sources, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/products')) {
+      const name = url.searchParams.get('product_name__like');
+      if (name === 'Eggs') {
+        retryRequests++;
+        if (retryRequests === 1) {
+          await route.abort('internetdisconnected');
+          return;
+        }
+      }
+      const code = name === 'Eggs' ? '11111111' : '22222222';
+      await route.fulfill({
+        json: { items: [{ code, product_name: name, quantity: '1 pack' }] },
+      });
+      return;
+    }
+    const code = url.searchParams.get('product_code__in');
+    if (code === '22222222') await delayedPrice;
+    await route.fulfill({
+      json: {
+        items: [
+          {
+            product_code: code,
+            price: 4.25,
+            date: '2026-11-20',
+            currency: 'USD',
+            price_per: null,
+            duplicate_of: null,
+          },
+        ],
+      },
+    });
+  });
+
+  await page.goto(origin + '/#/shopping');
+  const input = page.getByLabel('Item to purchase');
+  const add = page.getByRole('button', { name: 'Add item' });
+  await input.fill('Eggs');
+  await add.click();
+  await expect(page.getByText('Lookup unavailable')).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Eggs' })).toBeVisible();
+  await page.getByRole('button', { name: 'Find price for Eggs' }).click();
+  await expect(page.getByText('$4.25', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('1 reported price · Nov 2026')).toBeVisible();
+
+  await input.fill('Cereal');
+  await add.click();
+  await expect(page.getByText('Finding price…')).toBeVisible();
+  await page.getByRole('button', { name: 'Set price for Cereal' }).click();
+  const price = page.getByLabel('Price (USD)');
+  await price.fill('-2.41');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('alert')).toContainText('nonnegative');
+  await price.fill('0');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  const response = page.waitForResponse((res) =>
+    res.url().includes('product_code__in=22222222'),
+  );
+  readyForPrice?.();
+  await response;
+  await expect(
+    page.getByRole('button', { name: 'Edit price for Cereal' }),
+  ).toHaveText('$0.00');
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'Edit price for Cereal' }),
+  ).toHaveText('$0.00');
+  await expect(
+    page.getByRole('button', { name: 'Edit price for Eggs' }),
+  ).toHaveText('$4.25');
+});
+
+test('keeps shopping controls and large estimates within a narrow phone viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.route(
+    'https://prices.openfoodfacts.org/api/v1/products?*',
+    (route) => route.fulfill({ json: { items: [] } }),
+  );
+  await page.goto(origin + '/#/shopping');
+  const name = 'LongShoppingItem'.repeat(5);
+  await page.getByLabel('Item to purchase').fill(name);
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.getByText('No match found')).toBeVisible();
+  await page.getByRole('button', { name: 'Set price for ' + name }).click();
+  await page.getByLabel('Price (USD)').fill('999999999.99');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  const amount = page.getByRole('button', { name: 'Edit price for ' + name });
+  await expect(amount).toHaveText('$999,999,999.99');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  expect(
+    (await amount.boundingBox())!.x + (await amount.boundingBox())!.width,
+  ).toBeLessThanOrEqual(320);
+});
+
+test('shopping rows swipe at 30 percent to purchase or edit and delete only after confirmation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 750 });
+  await page.route(
+    'https://prices.openfoodfacts.org/api/v1/products?*',
+    (route) => route.fulfill({ json: { items: [] } }),
+  );
+  await page.goto(origin + '/#/shopping');
+  await page.getByLabel('Item to purchase').fill('Light bulbs');
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.getByText('No match found')).toBeVisible();
+  const client = await page.context().newCDPSession(page);
+
+  async function swipe(
+    name: string,
+    direction: 1 | -1,
+    overThreshold: boolean,
+  ) {
+    const row = page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('checkbox', { name, exact: true }) });
+    const box = (await row.boundingBox())!;
+    const x = Math.round(direction === 1 ? box.x + 20 : box.x + box.width - 20);
+    const y = Math.round(box.y + box.height / 2);
+    const threshold = box.width * 0.3;
+    const distance = overThreshold
+      ? Math.ceil(threshold)
+      : Math.ceil(threshold) - 1;
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x, y }],
+    });
+    for (const portion of [0.25, 0.5, 0.75, 1]) {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: x + direction * Math.round(distance * portion), y }],
+      });
+    }
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+  }
+
+  const editor = page.getByRole('dialog', { name: 'Edit shopping item' });
+  await swipe('Light bulbs', 1, false);
+  await expect(
+    page.getByRole('checkbox', { name: 'Light bulbs' }),
+  ).not.toBeChecked();
+  await swipe('Light bulbs', -1, false);
+  await expect(editor).toHaveCount(0);
+  await swipe('Light bulbs', -1, true);
+  await expect(editor).toBeVisible();
+  await editor.getByLabel('Item name').fill('Desk lamp');
+  await editor.getByLabel('Price (USD)').fill('20.50');
+  await editor.getByRole('button', { name: 'Save changes' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit price for Desk lamp' }),
+  ).toHaveText('$20.50');
+
+  await swipe('Desk lamp', 1, true);
+  await expect(page.getByRole('checkbox', { name: 'Desk lamp' })).toBeHidden();
+  await page.locator('summary').filter({ hasText: 'Purchased' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Desk lamp' })).toBeChecked();
+  await swipe('Desk lamp', -1, true);
+  await editor.getByRole('button', { name: 'Delete item' }).click();
+  const confirmation = page.getByRole('dialog', {
+    name: 'Delete shopping item?',
+  });
+  await confirmation.getByRole('button', { name: 'Keep item' }).click();
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Delete item' }).click();
+  await confirmation.getByRole('button', { name: 'Delete item' }).click();
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'Desk lamp' })).toHaveCount(
+    0,
+  );
+  await expect(
+    page.locator('summary').filter({ hasText: 'Purchased' }),
+  ).toHaveCount(0);
+});

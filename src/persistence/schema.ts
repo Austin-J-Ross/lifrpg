@@ -1,3 +1,4 @@
+import type { ShoppingPrice } from '../domain/shoppingPrices';
 import {
   categories,
   domainNames,
@@ -156,6 +157,31 @@ function lifeStats(value: unknown): LifeStats {
   return stats;
 }
 
+function shoppingPrice(value: unknown): ShoppingPrice {
+  const price = record(value);
+  const cents = number(price.cents);
+  if (cents > maxCostCents) throw Error('Invalid shopping price.');
+  if (price.source === 'manual') return { source: 'manual', cents };
+  const date = text(price.date, 10, true);
+  if (!/^\d{4}-\d{2}(-\d{2})?$/.test(date))
+    throw Error('Invalid shopping price date.');
+  const unit = text(price.unit, 100, true);
+  const match = text(price.match, 180, true);
+  if (price.source === 'bls')
+    return { source: 'bls', cents, date, unit, match };
+  if (price.source === 'open-prices') {
+    return {
+      source: 'open-prices',
+      cents,
+      date,
+      unit,
+      match,
+      samples: number(price.samples, 1),
+    };
+  }
+  throw Error('Invalid shopping price source.');
+}
+
 function domainHealth(value: unknown): DomainHealth {
   const raw = record(value);
   const at = number(raw.at);
@@ -307,8 +333,26 @@ export function validateState(value: unknown): AppState {
           return measurement;
         });
   if (measurements) unique(measurements.map(({ kind, date }) => kind + date));
+  const shoppingItems =
+    saved.shoppingItems === undefined
+      ? undefined
+      : array(saved.shoppingItems).map((value) => {
+          const item = record(value);
+          if (typeof item.purchased !== 'boolean')
+            throw Error('Invalid shopping item status.');
+          return {
+            id: text(item.id, 160, true),
+            name: text(item.name, 90, true),
+            purchased: item.purchased,
+            ...(item.price === undefined
+              ? {}
+              : { price: shoppingPrice(item.price) }),
+          };
+        });
+  if (shoppingItems) unique(shoppingItems.map(({ id }) => id));
   return {
     version: 2,
+    ...(shoppingItems === undefined ? {} : { shoppingItems }),
     profile: profile(saved.profile),
     classes,
     quests,
