@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router';
+import { HealthRings } from '../features/domains/HealthRings';
 import { useApp } from '../state/AppProvider';
 const pages = [
   ['home', 'Home', '▦'],
@@ -42,12 +43,10 @@ export function AppLayout() {
         <Outlet />
       </main>
       <nav className="nav bottom-nav" aria-label="Main navigation">
-        {pages.map(([key, label, icon]) => (
-          <NavLink key={key} to={'/' + key}>
-            <span aria-hidden="true">{icon}</span>
-            {label}
-          </NavLink>
-        ))}
+        <NavLink to="/home">
+          <span aria-hidden="true">▦</span>Home
+        </NavLink>
+        <HealthRings key={location.pathname} />
       </nav>
       <div id="toast" role="status" aria-live="polite">
         {notice}

@@ -2,7 +2,6 @@ import { Link } from 'react-router';
 import { useState } from 'react';
 import { AboutMenu } from '../components/ui/AboutMenu';
 import { useApp } from '../state/AppProvider';
-import { HealthRings } from '../features/domains/HealthRings';
 import { QuestList } from '../features/quests/QuestList';
 import { QuestForm } from '../features/quests/QuestForm';
 import { TaskTypeIcon } from '../features/quests/TaskTypeIcon';
@@ -39,7 +38,6 @@ export function HomePage() {
           {highestLevel > 0 && <p>Top class level {highestLevel}</p>}
         </div>
         <AboutMenu />
-        <HealthRings />
       </header>
       <section className="character-sheet" aria-label="Character">
         <div className="full-body-portrait">

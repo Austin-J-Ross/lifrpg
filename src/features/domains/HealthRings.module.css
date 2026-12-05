@@ -1,13 +1,3 @@
-.health {
-  grid-column: 1 / -1;
-}
-.health-grid {
-  display: flex;
-  justify-content: space-evenly;
-  width: min(100%, 360px);
-  margin-inline: auto;
-  gap: 4px;
-}
 .health-domain {
   display: grid;
   place-items: center;
@@ -51,7 +41,11 @@
 }
 
 .tray {
-  margin-top: 8px;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100% - 20px));
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -97,4 +91,41 @@
   padding: 0;
   color: var(--muted);
   list-style: none;
+}
+.slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.slot[data-open='true'] {
+  z-index: 2;
+}
+
+.scrim {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  background: #100d1166;
+}
+
+.slot a.stats {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 1px solid var(--green);
+  border-radius: 50%;
+  background: var(--metal-button);
+  color: var(--green);
+  font-weight: 700;
+  font-size: 12px;
+  box-shadow: 0 4px 16px #0009;
+}
+
+.slot a.stats:hover {
+  background: #463826;
 }

@@ -61,6 +61,9 @@ test('validates and saves monthly costs and home HP independently', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + '/#/home');
   await page
+    .getByRole('button', { name: 'Financial health', exact: true })
+    .press('ArrowUp');
+  await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Life Stats' })
     .click();
@@ -191,6 +194,9 @@ test('resizes large portrait uploads and rejects files over 10 MB', async ({
   await expect(page.getByRole('alert')).toContainText('up to 10 MB');
   await page.reload();
   await page
+    .getByRole('button', { name: 'Physical health', exact: true })
+    .press('ArrowUp');
+  await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Phys. Stats' })
     .click();
@@ -212,6 +218,9 @@ test('saves mental stats and a log with one sentiment per entry', async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + '/#/home');
+  await page
+    .getByRole('button', { name: 'Mental health', exact: true })
+    .press('ArrowUp');
   await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Mntl. Stats', exact: true })
@@ -267,6 +276,9 @@ test('logs a portrait status and saves physical stats across reloads', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date('2026-11-24T15:00:00Z'));
   await page.goto(origin + '/#/home');
+  await page
+    .getByRole('button', { name: 'Physical health', exact: true })
+    .press('ArrowUp');
   await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Phys. Stats' })

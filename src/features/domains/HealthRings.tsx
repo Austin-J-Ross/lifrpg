@@ -1,8 +1,9 @@
 import styles from './HealthRings.module.css';
-import { useId, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { domains } from '../../domain/definitions';
 import type { Domain } from '../../domain/models';
 import { maxDomainHp } from '../../domain/domainHealth';
+import { NavLink } from 'react-router';
 import { useApp } from '../../state/AppProvider';
 function Icon({ name }: { name: Domain }) {
   return (
@@ -27,12 +28,42 @@ function Icon({ name }: { name: Domain }) {
   );
 }
 
+const statsRoutes = {
+  Physical: { path: '/physical', label: 'Phys. Stats' },
+  Mental: { path: '/mental', label: 'Mntl. Stats' },
+  Financial: { path: '/life', label: 'Life Stats' },
+};
+
 export function HealthRings() {
   const {
     state: { domainHealth },
   } = useApp();
   const [selected, setSelected] = useState<Domain | null>(null);
+  const [stats, setStats] = useState<Domain | null>(null);
+  const press = useRef<{
+    timer: ReturnType<typeof setTimeout>;
+    x: number;
+    y: number;
+  } | null>(null);
+  const held = useRef(false);
+  const statsLink = useRef<HTMLAnchorElement>(null);
   const trayId = useId();
+
+  function cancelPress() {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  }
+
+  useEffect(() => cancelPress, []);
+
+  function showStats(domain: Domain) {
+    setSelected(null);
+    setStats(domain);
+  }
+
+  useEffect(() => {
+    if (stats) statsLink.current?.focus({ preventScroll: true });
+  }, [stats]);
   const readings = domains.map((domain) => ({
     ...domain,
     value: domainHealth?.domains[domain.name].hp ?? maxDomainHp,
@@ -40,26 +71,79 @@ export function HealthRings() {
   const active = readings.find(({ name }) => name === selected);
 
   return (
-    <div className={styles.health}>
-      <div
-        className={styles['health-grid']}
-        role="group"
-        aria-label="Domain health"
-      >
-        {readings.map((domain) => (
+    <>
+      {stats && (
+        <div
+          className={styles.scrim}
+          aria-hidden="true"
+          onClick={() => setStats(null)}
+        />
+      )}
+      {readings.map((domain) => (
+        <div
+          key={domain.name}
+          className={styles.slot}
+          data-open={stats === domain.name}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            setStats(null);
+            setSelected(null);
+            event.currentTarget.querySelector('button')?.focus();
+          }}
+        >
           <button
-            key={domain.name}
             type="button"
             aria-label={domain.name + ' health'}
             aria-expanded={selected === domain.name}
             aria-controls={trayId}
             className={styles['health-domain']}
             style={{ '--health': domain.value } as CSSProperties}
-            onClick={() =>
-              setSelected(selected === domain.name ? null : domain.name)
-            }
+            aria-description="Press and hold or press Arrow Up for stats."
+            title="Hold for stats"
+            onPointerDown={(event) => {
+              if (!event.isPrimary || event.button !== 0) return;
+              cancelPress();
+              held.current = false;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              press.current = {
+                x: event.clientX,
+                y: event.clientY,
+                timer: setTimeout(() => {
+                  held.current = true;
+                  showStats(domain.name);
+                }, 500),
+              };
+            }}
+            onPointerMove={(event) => {
+              const start = press.current;
+              if (
+                start &&
+                Math.hypot(event.clientX - start.x, event.clientY - start.y) >
+                  10
+              )
+                cancelPress();
+            }}
+            onPointerUp={cancelPress}
+            onPointerCancel={cancelPress}
+            onLostPointerCapture={cancelPress}
+            onContextMenu={(event) => event.preventDefault()}
             onKeyDown={(event) => {
-              if (event.key === 'Escape' && selected) setSelected(null);
+              if (
+                event.key === 'ArrowUp' ||
+                event.key === 'ContextMenu' ||
+                (event.shiftKey && event.key === 'F10')
+              ) {
+                event.preventDefault();
+                showStats(domain.name);
+              }
+            }}
+            onClick={(event) => {
+              if (event.detail && held.current) {
+                held.current = false;
+                return;
+              }
+              setStats(null);
+              setSelected(selected === domain.name ? null : domain.name);
             }}
           >
             <span className={styles['health-ring']}>
@@ -68,8 +152,19 @@ export function HealthRings() {
               </span>
             </span>
           </button>
-        ))}
-      </div>
+          {stats === domain.name && (
+            <NavLink
+              ref={statsLink}
+              className={styles.stats}
+              to={statsRoutes[domain.name].path}
+              aria-label={statsRoutes[domain.name].label}
+              onClick={() => setStats(null)}
+            >
+              Stats
+            </NavLink>
+          )}
+        </div>
+      ))}
       <div id={trayId} hidden={!active} className={styles.tray}>
         {active && (
           <section
@@ -102,6 +197,6 @@ export function HealthRings() {
           </section>
         )}
       </div>
-    </div>
+    </>
   );
 }
