@@ -94,11 +94,30 @@ function asCents(value: number) {
     : undefined;
 }
 
-async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal, credentials: 'omit' });
-  if (!response.ok)
-    throw Error('Price service returned HTTP ' + response.status + '.');
-  return (await response.json()) as T;
+export class PriceLookupTimeout extends Error {}
+
+async function getJson<T>(
+  url: string,
+  step: string,
+  timeout: number,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      credentials: 'omit',
+    });
+    if (!response.ok)
+      throw Error(step + ' returned HTTP ' + response.status + '.');
+    return (await response.json()) as T;
+  } catch (error) {
+    if (controller.signal.aborted)
+      throw new PriceLookupTimeout(step + ' timed out.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 interface BlsResponse {
@@ -110,13 +129,13 @@ interface BlsResponse {
 
 async function findStaplePrice(
   staple: (typeof stapleGroups)[number],
-  signal: AbortSignal,
 ): Promise<ShoppingPrice | null> {
   const result = await getJson<BlsResponse>(
     'https://api.bls.gov/publicAPI/v2/timeseries/data/APU0000' +
       staple.code +
       '?latest=true',
-    signal,
+    'BLS average price',
+    4500,
   );
   if (result.status !== 'REQUEST_SUCCEEDED')
     throw Error('Price service unavailable.');
@@ -155,17 +174,15 @@ interface Observation {
 
 const openApi = 'https://prices.openfoodfacts.org/api/v1/';
 
-async function findProductPrice(
-  name: string,
-  signal: AbortSignal,
-): Promise<ShoppingPrice | null> {
+async function findProductPrice(name: string): Promise<ShoppingPrice | null> {
   const productsQuery = new URLSearchParams({
     product_name__like: name,
     size: '30',
   });
   const products = await getJson<{ items: Product[] }>(
     openApi + 'products?' + productsQuery,
-    signal,
+    'Open Prices product search',
+    25000,
   );
   const query = normalize(name);
   const candidates = products.items.filter(({ code, product_name }) => {
@@ -192,7 +209,8 @@ async function findProductPrice(
   });
   const observations = await getJson<{ items: Observation[] }>(
     openApi + 'prices?' + pricesQuery,
-    signal,
+    'Open Prices price lookup',
+    15000,
   );
   const byCode = new Map<string, { prices: number[]; date: string }>();
   for (const observation of observations.items) {
@@ -256,15 +274,16 @@ export async function findShoppingPrice(
   if (!query) return null;
   const staple = stapleGroups.find(({ aliases }) => aliases.includes(query));
   if (staple) {
+    let stapleError: unknown;
     try {
-      const price = await findStaplePrice(staple, AbortSignal.timeout(4500));
+      const price = await findStaplePrice(staple);
       if (price) return price;
-    } catch {
-      // The product database is still available if the national series fails.
-      const price = await findProductPrice(name, AbortSignal.timeout(15000));
-      if (price) return price;
-      throw Error('Price service unavailable.');
+    } catch (error) {
+      stapleError = error;
     }
+    const price = await findProductPrice(name);
+    if (!price && stapleError) throw stapleError;
+    return price;
   }
-  return findProductPrice(name, AbortSignal.timeout(15000));
+  return findProductPrice(name);
 }

@@ -6,6 +6,7 @@ import { parseLifeStat } from '../domain/life';
 import type { ShoppingItem } from '../domain/models';
 import {
   findShoppingPrice,
+  PriceLookupTimeout,
   priceSources,
   type ShoppingPrice,
 } from '../domain/shoppingPrices';
@@ -19,7 +20,7 @@ const dollars = new Intl.NumberFormat('en-US', {
   currency: 'USD',
 });
 const money = (cents: number) => dollars.format(cents / 100);
-type LookupStatus = 'loading' | 'unmatched' | 'unavailable';
+type LookupStatus = 'loading' | 'unmatched' | 'unavailable' | 'timeout';
 
 function priceDescription(price: ShoppingPrice, itemName: string) {
   if (price.source === 'manual') return 'Your estimate';
@@ -228,7 +229,7 @@ export function ShoppingPage() {
         'Shopping price lookup',
         errorMessage(error, 'Price service unavailable.'),
       );
-      status = 'unavailable';
+      status = error instanceof PriceLookupTimeout ? 'timeout' : 'unavailable';
     }
     requests.current.delete(item.id);
     setLookups((current) => ({ ...current, [item.id]: status }));
@@ -286,9 +287,11 @@ export function ShoppingPage() {
                   ? 'Finding price…'
                   : lookupStatus === 'unmatched'
                     ? 'No match found'
-                    : lookupStatus === 'unavailable'
-                      ? 'Lookup unavailable'
-                      : 'Unpriced'}
+                    : lookupStatus === 'timeout'
+                      ? 'Lookup timed out'
+                      : lookupStatus === 'unavailable'
+                        ? 'Lookup unavailable'
+                        : 'Unpriced'}
               </small>
               {!loading && lookupStatus !== 'unmatched' && (
                 <button
@@ -297,7 +300,9 @@ export function ShoppingPage() {
                   aria-label={'Find price for ' + name}
                   onClick={() => void lookup(item)}
                 >
-                  {lookupStatus === 'unavailable' ? 'Retry' : 'Find price'}
+                  {lookupStatus === 'unavailable' || lookupStatus === 'timeout'
+                    ? 'Retry'
+                    : 'Find price'}
                 </button>
               )}
               <button

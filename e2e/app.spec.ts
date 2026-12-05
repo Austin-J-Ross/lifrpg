@@ -1179,7 +1179,7 @@ test('opens the Error Log from the menu and keeps recent failures until cleared'
   await expect(entries).toHaveCount(2);
   await expect(entries.first()).toContainText('Unexpected test error.');
   await expect(entries.last()).toContainText(
-    'Price service returned HTTP 503.',
+    'Open Prices product search returned HTTP 503.',
   );
   await expect(entries.last().locator('time')).toHaveAttribute(
     'datetime',
@@ -1198,4 +1198,100 @@ test('opens the Error Log from the menu and keeps recent failures until cleared'
   await expect(
     page.getByText('No errors logged.', { exact: true }),
   ).toBeVisible();
+});
+
+test('slow price searches get a separate request window and timed-out items can be retried', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-05T15:00:00Z') });
+  let searches = 0;
+  let releaseSlowSearch: () => void = () => {};
+  const slowSearch = new Promise<void>((resolve) => {
+    releaseSlowSearch = resolve;
+  });
+  let releaseTimedOutSearch: () => void = () => {};
+  const timedOutSearch = new Promise<void>((resolve) => {
+    releaseTimedOutSearch = resolve;
+  });
+  await page.route(
+    'https://prices.openfoodfacts.org/api/v1/**',
+    async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith('/prices')) {
+        await route.fulfill({
+          json: {
+            items: [
+              {
+                product_code: '0016000275263',
+                currency: 'USD',
+                date: '2026-11-20',
+                price: 3.14,
+                price_per: null,
+                duplicate_of: null,
+              },
+            ],
+          },
+        });
+        return;
+      }
+      const name = url.searchParams.get('product_name__like');
+      if (name === 'Cheerios') {
+        await slowSearch;
+        await route.fulfill({
+          json: {
+            items: [
+              {
+                code: '0016000275263',
+                product_name: 'Cheerios',
+                quantity: '8.9 oz',
+              },
+            ],
+          },
+        });
+        return;
+      }
+      if (++searches === 1) {
+        await timedOutSearch;
+        await route.abort().catch(() => {});
+        return;
+      }
+      await route.fulfill({ json: { items: [] } });
+    },
+  );
+
+  await page.goto(origin + '/#/shopping');
+  const field = page.getByLabel('Item to purchase');
+  const add = page.getByRole('button', { name: 'Add item' });
+  try {
+    await field.fill('Cheerios');
+    await add.click();
+    await expect(page.getByText('Finding price…')).toBeVisible();
+    await page.clock.fastForward(19000);
+    await expect(page.getByText('Finding price…')).toBeVisible();
+    releaseSlowSearch();
+    await expect(
+      page.getByRole('button', { name: 'Edit price for Cheerios' }),
+    ).toHaveText('$3.14');
+
+    await field.fill('Notebook');
+    await add.click();
+    await expect(page.getByText('Finding price…')).toBeVisible();
+    await page.clock.fastForward(26000);
+    await expect(page.getByText('Lookup timed out')).toBeVisible();
+    await expect(
+      page.getByRole('checkbox', { name: 'Notebook' }),
+    ).toBeVisible();
+    releaseTimedOutSearch();
+    await page.getByRole('button', { name: 'Find price for Notebook' }).click();
+    await expect(page.getByText('No match found')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('link', { name: 'Error Log', exact: true }).click();
+    await expect(
+      page.getByText('Open Prices product search timed out.'),
+    ).toBeVisible();
+  } finally {
+    releaseSlowSearch();
+    releaseTimedOutSearch();
+  }
 });
