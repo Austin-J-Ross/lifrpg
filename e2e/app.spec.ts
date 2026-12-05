@@ -937,7 +937,7 @@ test('prices shopping items by unit, averages matching packages, and saves manua
   );
   await page.goto(origin + '/#/home');
   await page.getByRole('link', { name: 'Shopping List' }).click();
-  for (const name of ['Eggs', 'Cheerios', 'Light bulbs']) {
+  for (const name of ['Eggs', 'Cheerios', 'Paper clips']) {
     await page.getByLabel('Item to purchase').fill(name);
     await page.getByRole('button', { name: 'Add item' }).click();
   }
@@ -946,7 +946,7 @@ test('prices shopping items by unit, averages matching packages, and saves manua
   await expect(page.getByText('$3.00', { exact: true })).toBeVisible();
   await expect(page.getByText('Avg. of 2 prices · Nov 2026')).toBeVisible();
   await expect(page.getByText('No match found')).toBeVisible();
-  await page.getByRole('button', { name: 'Set price for Light bulbs' }).click();
+  await page.getByRole('button', { name: 'Set price for Paper clips' }).click();
   await page.getByLabel('Price (USD)').fill('12.50');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('$18.99', { exact: true })).toBeVisible();
@@ -969,21 +969,18 @@ test('keeps shopping items when prices are offline and retries without overwriti
   let retryRequests = 0;
 
   await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z'));
-  await page.route('https://api.bls.gov/**', (route) =>
-    route.fulfill({ status: 503 }),
-  );
   await page.route(sources, async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/products')) {
       const name = url.searchParams.get('product_name__like');
-      if (name === 'Eggs') {
+      if (name === 'Coffee filters') {
         retryRequests++;
         if (retryRequests === 1) {
           await route.abort('internetdisconnected');
           return;
         }
       }
-      const code = name === 'Eggs' ? '11111111' : '22222222';
+      const code = name === 'Coffee filters' ? '11111111' : '22222222';
       await route.fulfill({
         json: { items: [{ code, product_name: name, quantity: '1 pack' }] },
       });
@@ -1010,11 +1007,15 @@ test('keeps shopping items when prices are offline and retries without overwriti
   await page.goto(origin + '/#/shopping');
   const input = page.getByLabel('Item to purchase');
   const add = page.getByRole('button', { name: 'Add item' });
-  await input.fill('Eggs');
+  await input.fill('Coffee filters');
   await add.click();
   await expect(page.getByText('Lookup unavailable')).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'Eggs' })).toBeVisible();
-  await page.getByRole('button', { name: 'Find price for Eggs' }).click();
+  await expect(
+    page.getByRole('checkbox', { name: 'Coffee filters' }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Find price for Coffee filters' })
+    .click();
   await expect(page.getByText('$4.25', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('1 reported price · Nov 2026')).toBeVisible();
 
@@ -1041,7 +1042,7 @@ test('keeps shopping items when prices are offline and retries without overwriti
     page.getByRole('button', { name: 'Edit price for Cereal' }),
   ).toHaveText('$0.00');
   await expect(
-    page.getByRole('button', { name: 'Edit price for Eggs' }),
+    page.getByRole('button', { name: 'Edit price for Coffee filters' }),
   ).toHaveText('$4.25');
 });
 
@@ -1080,7 +1081,7 @@ test('shopping rows swipe at 30 percent to purchase or edit and delete only afte
     (route) => route.fulfill({ json: { items: [] } }),
   );
   await page.goto(origin + '/#/shopping');
-  await page.getByLabel('Item to purchase').fill('Light bulbs');
+  await page.getByLabel('Item to purchase').fill('Paper clips');
   await page.getByRole('button', { name: 'Add item' }).click();
   await expect(page.getByText('No match found')).toBeVisible();
   const client = await page.context().newCDPSession(page);
@@ -1117,13 +1118,13 @@ test('shopping rows swipe at 30 percent to purchase or edit and delete only afte
   }
 
   const editor = page.getByRole('dialog', { name: 'Edit shopping item' });
-  await swipe('Light bulbs', 1, false);
+  await swipe('Paper clips', 1, false);
   await expect(
-    page.getByRole('checkbox', { name: 'Light bulbs' }),
+    page.getByRole('checkbox', { name: 'Paper clips' }),
   ).not.toBeChecked();
-  await swipe('Light bulbs', -1, false);
+  await swipe('Paper clips', -1, false);
   await expect(editor).toHaveCount(0);
-  await swipe('Light bulbs', -1, true);
+  await swipe('Paper clips', -1, true);
   await expect(editor).toBeVisible();
   await editor.getByLabel('Item name').fill('Desk lamp');
   await editor.getByLabel('Price (USD)').fill('20.50');
@@ -1176,7 +1177,7 @@ test('opens the Error Log from the menu and keeps recent failures until cleared'
     route.fulfill({ status: 503 }),
   );
   await page.goto(origin + '/#/shopping');
-  await page.getByLabel('Item to purchase').fill('Notebook');
+  await page.getByLabel('Item to purchase').fill('Desk organizer');
   await page.getByRole('button', { name: 'Add item' }).click();
   await expect(page.getByText('Lookup unavailable')).toBeVisible();
   await page.evaluate(() => {
@@ -1306,16 +1307,18 @@ test('slow price searches get a separate request window and timed-out items can 
       page.getByRole('button', { name: 'Edit price for Cheerios' }),
     ).toHaveText('$3.14');
 
-    await field.fill('Notebook');
+    await field.fill('Desk organizer');
     await add.click();
     await expect(page.getByText('Finding price…')).toBeVisible();
     await page.clock.fastForward(26000);
     await expect(page.getByText('Lookup timed out')).toBeVisible();
     await expect(
-      page.getByRole('checkbox', { name: 'Notebook' }),
+      page.getByRole('checkbox', { name: 'Desk organizer' }),
     ).toBeVisible();
     releaseTimedOutSearch();
-    await page.getByRole('button', { name: 'Find price for Notebook' }).click();
+    await page
+      .getByRole('button', { name: 'Find price for Desk organizer' })
+      .click();
     await expect(page.getByText('No match found')).toBeVisible();
 
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -1335,4 +1338,170 @@ test('slow price searches get a separate request window and timed-out items can 
     releaseSlowSearch();
     releaseTimedOutSearch();
   }
+});
+
+test('mobile shopping uses the bundled razor catalog and staple data when price APIs are offline', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    if (localStorage.getItem('quest-character-v2')) return;
+    localStorage.setItem(
+      'quest-character-v2',
+      JSON.stringify({
+        version: 2,
+        profile: {
+          firstName: '',
+          lastName: '',
+          pronouns: '',
+          location: '',
+          bio: '',
+        },
+        classes: [],
+        quests: [],
+        shoppingItems: [
+          { id: 'previous-razor', name: 'razor', purchased: false },
+          {
+            id: 'my-razor-price',
+            name: 'Razor',
+            purchased: true,
+            price: { source: 'manual', cents: 999 },
+          },
+        ],
+      }),
+    );
+  });
+  let openPricesRequests = 0;
+  let blsRequests = 0;
+  await page.route('https://prices.openfoodfacts.org/**', async (route) => {
+    openPricesRequests++;
+    await route.abort('internetdisconnected');
+  });
+  await page.route('https://api.bls.gov/**', async (route) => {
+    blsRequests++;
+    await route.abort('internetdisconnected');
+  });
+  await page.goto(origin + '/quest_huad/#/shopping');
+  const pending = page.getByRole('region', { name: /To buy/ });
+  await expect(
+    pending.getByRole('button', { name: 'Edit price for razor', exact: true }),
+  ).toHaveText('$4.54');
+  await expect(pending.getByText('/ 12-pack', { exact: true })).toBeVisible();
+
+  const field = page.getByLabel('Item to purchase');
+  const add = page.getByRole('button', { name: 'Add item' });
+  for (const name of ['RAZORS', 'Eggs']) {
+    await field.fill(name);
+    await add.click();
+  }
+  await expect(
+    pending.getByRole('button', { name: 'Edit price for RAZORS', exact: true }),
+  ).toHaveText('$4.54');
+  await expect(
+    pending.getByRole('button', { name: 'Edit price for Eggs', exact: true }),
+  ).toHaveText('$2.32');
+  expect(openPricesRequests).toBe(0);
+  expect(blsRequests).toBe(1);
+
+  await pending
+    .getByRole('button', { name: 'Edit price for razor', exact: true })
+    .click();
+  await page.getByText('Store prices used', { exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Walmart' })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Lunds & Byerlys' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(
+    pending.getByRole('button', { name: 'Edit price for RAZORS', exact: true }),
+  ).toHaveText('$4.54');
+  await page.locator('summary').filter({ hasText: 'Purchased' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Edit price for Razor', exact: true }),
+  ).toHaveText('$9.99');
+});
+
+test('chooses a catalog or online shopping match with the selected package price', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z'));
+  let searches = 0;
+  await page.route(
+    'https://prices.openfoodfacts.org/api/v1/**',
+    async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith('/products')) {
+        searches++;
+        await route.fulfill({
+          json: {
+            items: [
+              {
+                code: '0016000275263',
+                product_name: 'Cheerios',
+                quantity: '8.9 oz',
+              },
+              {
+                code: '0016000275157',
+                product_name: 'Multi Grain Cheerios',
+                quantity: '9 oz',
+              },
+            ],
+          },
+        });
+        return;
+      }
+      const base = {
+        currency: 'USD',
+        date: '2026-11-20',
+        price_per: null,
+        duplicate_of: null,
+      };
+      await route.fulfill({
+        json: {
+          items: [
+            { ...base, product_code: '0016000275263', price: 3.14 },
+            { ...base, product_code: '0016000275157', price: 4.75 },
+          ],
+        },
+      });
+    },
+  );
+  await page.goto(origin + '/#/shopping');
+  const input = page.getByLabel('Item to purchase');
+  await input.fill('electric razor');
+  await expect(page.getByText('No catalog matches')).toBeVisible();
+  await input.fill('raozr');
+  const catalog = page.getByRole('region', { name: 'Catalog matches' });
+  const razor = catalog.getByRole('button', {
+    name: /BIC Sensitive disposable razors/,
+  });
+  await expect(razor).toContainText('$4.54');
+  await input.press('ArrowDown');
+  await expect(razor).toBeFocused();
+  await razor.press('Escape');
+  await expect(catalog).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await input.fill('razor');
+  await razor.click();
+  await expect(
+    page.getByRole('button', {
+      name: 'Edit price for BIC Sensitive disposable razors',
+    }),
+  ).toHaveText('$4.54');
+  expect(searches).toBe(0);
+
+  await input.fill('Cheerios');
+  await catalog.getByRole('button', { name: 'Search online' }).click();
+  const online = page.getByRole('region', { name: 'Online matches' });
+  await expect(online.getByRole('button', { name: /^Cheerios/ })).toContainText(
+    '$3.14',
+  );
+  await online.getByRole('button', { name: /Multi Grain Cheerios/ }).click();
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'Edit price for Multi Grain Cheerios' }),
+  ).toHaveText('$4.75');
+  await expect(page.getByText('/ 9 oz', { exact: true })).toBeVisible();
 });

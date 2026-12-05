@@ -33,7 +33,7 @@ export type Action =
   | { type: 'mental/stats-save'; stats: MentalStats }
   | { type: 'mental/log'; entry: MentalLogEntry }
   | { type: 'life/stats-save'; stats: LifeStats }
-  | { type: 'shopping/add'; id: string; name: string }
+  | { type: 'shopping/add'; id: string; name: string; price?: ShoppingPrice }
   | { type: 'shopping/set-purchased'; id: string; purchased: boolean }
   | {
       type: 'shopping/set-price';
@@ -112,7 +112,12 @@ export function reduceState(state: AppState, action: Action): AppState {
         ...state,
         shoppingItems: [
           ...(state.shoppingItems ?? []),
-          { id: action.id, name: action.name.trim(), purchased: false },
+          {
+            id: action.id,
+            name: action.name.trim(),
+            purchased: false,
+            price: action.price,
+          },
         ],
       };
       break;

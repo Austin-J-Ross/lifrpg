@@ -1,0 +1,161 @@
+{
+  "retail": [
+    {
+      "id": "bic-sensitive-12",
+      "aliases": [
+        "razor",
+        "razors",
+        "shaving razor",
+        "shaving razors",
+        "disposable razor",
+        "disposable razors",
+        "bic sensitive",
+        "bic sensitive razors",
+        "070330708419",
+        "00070330708419"
+      ],
+      "match": "BIC Sensitive disposable razors",
+      "unit": "12-pack",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Walmart",
+          "cents": 358,
+          "url": "https://www.walmart.com/ip/10320810"
+        },
+        {
+          "retailer": "Lunds & Byerlys",
+          "cents": 549,
+          "url": "https://www.lundsandbyerlys.com/product/bic-sensitive-single-blade-disposable-razors-id-00070330708419"
+        }
+      ]
+    },
+    {
+      "id": "mead-09910",
+      "aliases": [
+        "notebook",
+        "notebooks",
+        "composition notebook",
+        "composition book",
+        "mead 09910"
+      ],
+      "match": "Mead wide-ruled composition notebook",
+      "unit": "100-sheet notebook",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Quill",
+          "cents": 359,
+          "url": "https://www.quill.com/mead-composition-notebook-975-x-75-wide-ruled-100-sheets-black-marble-09910/cbs/50116253.html"
+        }
+      ]
+    },
+    {
+      "id": "ge-relax-a19-60-4",
+      "aliases": [
+        "light bulb",
+        "light bulbs",
+        "led light bulb",
+        "led light bulbs",
+        "ge relax a19"
+      ],
+      "match": "GE Relax HD 60 W equivalent soft white LED A19",
+      "unit": "4-pack",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Walmart",
+          "cents": 1052,
+          "url": "https://www.walmart.com/ip/102958436"
+        },
+        {
+          "retailer": "Target",
+          "cents": 1199,
+          "url": "https://www.target.com/p/-/A-53385631"
+        }
+      ]
+    }
+  ],
+  "staples": [
+    {
+      "code": "709112",
+      "aliases": ["milk", "whole milk"],
+      "match": "Whole milk",
+      "unit": "gallon",
+      "date": "2026-10",
+      "cents": 410
+    },
+    {
+      "code": "708111",
+      "aliases": ["eggs", "egg", "large eggs", "dozen eggs"],
+      "match": "Large grade A eggs",
+      "unit": "dozen",
+      "date": "2026-10",
+      "cents": 232
+    },
+    {
+      "code": "711211",
+      "aliases": ["banana", "bananas"],
+      "match": "Bananas",
+      "unit": "lb",
+      "date": "2026-10",
+      "cents": 66
+    },
+    {
+      "code": "702111",
+      "aliases": ["bread", "white bread"],
+      "match": "White bread",
+      "unit": "lb",
+      "date": "2026-10",
+      "cents": 186
+    },
+    {
+      "code": "701312",
+      "aliases": ["rice", "white rice"],
+      "match": "Long-grain white rice",
+      "unit": "lb",
+      "date": "2026-10",
+      "cents": 110
+    },
+    {
+      "code": "703112",
+      "aliases": ["ground beef"],
+      "match": "Ground beef",
+      "unit": "lb",
+      "date": "2026-10",
+      "cents": 676
+    },
+    {
+      "code": "706111",
+      "aliases": ["chicken", "whole chicken"],
+      "match": "Whole chicken",
+      "unit": "lb",
+      "date": "2026-10",
+      "cents": 203
+    },
+    {
+      "code": "712112",
+      "aliases": ["potato", "potatoes", "white potatoes"],
+      "match": "White potatoes",
+      "unit": "lb",
+      "date": "2026-10",
+      "cents": 99
+    },
+    {
+      "code": "711311",
+      "aliases": ["orange", "oranges", "navel oranges"],
+      "match": "Navel oranges",
+      "unit": "lb",
+      "date": "2026-09",
+      "cents": 172
+    },
+    {
+      "code": "712311",
+      "aliases": ["tomato", "tomatoes"],
+      "match": "Field-grown tomatoes",
+      "unit": "lb",
+      "date": "2026-10",
+      "cents": 208
+    }
+  ]
+}

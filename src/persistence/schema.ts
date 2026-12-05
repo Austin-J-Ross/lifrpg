@@ -1,4 +1,5 @@
 import type { ShoppingPrice } from '../domain/shoppingPrices';
+import { lookupRetailCatalogPrice } from '../domain/shoppingPriceCatalog';
 import {
   categories,
   domainNames,
@@ -169,6 +170,16 @@ function shoppingPrice(value: unknown): ShoppingPrice {
   const match = text(price.match, 180, true);
   if (price.source === 'bls')
     return { source: 'bls', cents, date, unit, match };
+  if (price.source === 'retail-catalog')
+    return {
+      source: 'retail-catalog',
+      cents,
+      date,
+      unit,
+      match,
+      samples: number(price.samples, 1),
+      catalogId: text(price.catalogId, 80, true),
+    };
   if (price.source === 'open-prices') {
     return {
       source: 'open-prices',
@@ -340,13 +351,16 @@ export function validateState(value: unknown): AppState {
           const item = record(value);
           if (typeof item.purchased !== 'boolean')
             throw Error('Invalid shopping item status.');
+          const name = text(item.name, 90, true);
+          const price =
+            item.price === undefined
+              ? lookupRetailCatalogPrice(name)
+              : shoppingPrice(item.price);
           return {
             id: text(item.id, 160, true),
-            name: text(item.name, 90, true),
+            name,
             purchased: item.purchased,
-            ...(item.price === undefined
-              ? {}
-              : { price: shoppingPrice(item.price) }),
+            ...(price ? { price } : {}),
           };
         });
   if (shoppingItems) unique(shoppingItems.map(({ id }) => id));

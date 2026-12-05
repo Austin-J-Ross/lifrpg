@@ -1,4 +1,10 @@
 import { maxCostCents } from './life';
+import {
+  findStaple,
+  lookupRetailCatalogPrice,
+  type PricedMatch,
+} from './shoppingPriceCatalog';
+import { normalizeShoppingName } from './shoppingSearch';
 
 interface SourcedPrice {
   cents: number;
@@ -10,82 +16,17 @@ interface SourcedPrice {
 export type ShoppingPrice =
   | { source: 'manual'; cents: number }
   | (SourcedPrice & { source: 'bls' })
-  | (SourcedPrice & { source: 'open-prices'; samples: number });
+  | (SourcedPrice & { source: 'open-prices'; samples: number })
+  | (SourcedPrice & {
+      source: 'retail-catalog';
+      catalogId: string;
+      samples: number;
+    });
 
 export const priceSources = {
   bls: 'https://www.bls.gov/charts/consumer-price-index/consumer-price-index-average-price-data.htm',
   'open-prices': 'https://prices.openfoodfacts.org/',
 };
-
-const stapleGroups = [
-  {
-    aliases: ['milk', 'whole milk'],
-    code: '709112',
-    match: 'Whole milk',
-    unit: 'gallon',
-  },
-  {
-    aliases: ['eggs', 'egg', 'large eggs', 'dozen eggs'],
-    code: '708111',
-    match: 'Large grade A eggs',
-    unit: 'dozen',
-  },
-  {
-    aliases: ['banana', 'bananas'],
-    code: '711211',
-    match: 'Bananas',
-    unit: 'lb',
-  },
-  {
-    aliases: ['bread', 'white bread'],
-    code: '702111',
-    match: 'White bread',
-    unit: 'lb',
-  },
-  {
-    aliases: ['rice', 'white rice'],
-    code: '701312',
-    match: 'Long-grain white rice',
-    unit: 'lb',
-  },
-  {
-    aliases: ['ground beef'],
-    code: '703112',
-    match: 'Ground beef',
-    unit: 'lb',
-  },
-  {
-    aliases: ['chicken', 'whole chicken'],
-    code: '706111',
-    match: 'Whole chicken',
-    unit: 'lb',
-  },
-  {
-    aliases: ['potato', 'potatoes', 'white potatoes'],
-    code: '712112',
-    match: 'White potatoes',
-    unit: 'lb',
-  },
-  {
-    aliases: ['orange', 'oranges', 'navel oranges'],
-    code: '711311',
-    match: 'Navel oranges',
-    unit: 'lb',
-  },
-  {
-    aliases: ['tomato', 'tomatoes'],
-    code: '712311',
-    match: 'Field-grown tomatoes',
-    unit: 'lb',
-  },
-];
-
-function normalize(name: string) {
-  return name
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-}
 
 function asCents(value: number) {
   const cents = Math.round(value * 100);
@@ -152,7 +93,7 @@ interface BlsResponse {
 }
 
 async function findStaplePrice(
-  staple: (typeof stapleGroups)[number],
+  staple: NonNullable<ReturnType<typeof findStaple>>,
 ): Promise<ShoppingPrice | null> {
   const result = await getJson<BlsResponse>(
     'https://api.bls.gov/publicAPI/v2/timeseries/data/APU0000' +
@@ -198,7 +139,9 @@ interface Observation {
 
 const openApi = 'https://prices.openfoodfacts.org/api/v1/';
 
-async function findProductPrice(name: string): Promise<ShoppingPrice | null> {
+export async function searchOnlinePrices(name: string): Promise<PricedMatch[]> {
+  const query = normalizeShoppingName(name);
+  if (query.length < 2) return [];
   const productsQuery = new URLSearchParams({
     product_name__like: name,
     size: '30',
@@ -208,13 +151,12 @@ async function findProductPrice(name: string): Promise<ShoppingPrice | null> {
     'Open Prices product search',
     25000,
   );
-  const query = normalize(name);
   const candidates = products.items.filter(({ code, product_name }) => {
     if (!/^\d{6,20}$/.test(code) || !product_name) return false;
-    const words = normalize(product_name).split(' ');
+    const words = normalizeShoppingName(product_name).split(' ');
     return query.split(' ').every((word) => words.includes(word));
   });
-  if (!candidates.length) return null;
+  if (!candidates.length) return [];
 
   const oldest = new Date(Date.now() - 365 * 86_400_000)
     .toISOString()
@@ -268,46 +210,50 @@ async function findProductPrice(name: string): Promise<ShoppingPrice | null> {
     })
     .sort((a, b) => {
       const exact = (product: Product) =>
-        Number(normalize(product.product_name ?? '') === query);
+        Number(normalizeShoppingName(product.product_name ?? '') === query);
       return (
         exact(b.product) - exact(a.product) ||
         b.prices.length - a.prices.length ||
         b.date.localeCompare(a.date)
       );
     });
-  const best = ranked[0];
-  if (!best) return null;
-  const cents = asCents(
-    best.prices.reduce((sum, price) => sum + price, 0) / best.prices.length,
-  );
-  if (cents === undefined) return null;
-  return {
-    source: 'open-prices',
-    cents,
-    date: best.date,
-    match: (best.product.product_name ?? name).trim().slice(0, 180),
-    unit: best.product.quantity?.trim().slice(0, 100) || 'package',
-    samples: best.prices.length,
-  };
+  return ranked
+    .flatMap(({ product, prices, date }): PricedMatch[] => {
+      const cents = asCents(
+        prices.reduce((sum, price) => sum + price, 0) / prices.length,
+      );
+      if (cents === undefined) return [];
+      return [
+        {
+          source: 'open-prices',
+          cents,
+          date,
+          match: (product.product_name ?? name).trim().slice(0, 180),
+          unit: product.quantity?.trim().slice(0, 100) || 'package',
+          samples: prices.length,
+        },
+      ];
+    })
+    .slice(0, 5);
 }
 
 export async function findShoppingPrice(
   name: string,
 ): Promise<ShoppingPrice | null> {
-  const query = normalize(name);
+  const query = normalizeShoppingName(name);
   if (!query) return null;
-  const staple = stapleGroups.find(({ aliases }) => aliases.includes(query));
+  const retail = lookupRetailCatalogPrice(name);
+  if (retail) return retail;
+  const staple = findStaple(query);
   if (staple) {
-    let stapleError: unknown;
+    const { cents, date, unit, match } = staple;
+    const saved: ShoppingPrice = { source: 'bls', cents, date, unit, match };
     try {
-      const price = await findStaplePrice(staple);
-      if (price) return price;
-    } catch (error) {
-      stapleError = error;
+      return (await findStaplePrice(staple)) ?? saved;
+    } catch {
+      // Monthly averages are included in the app for devices without API access.
+      return saved;
     }
-    const price = await findProductPrice(name);
-    if (!price && stapleError) throw stapleError;
-    return price;
   }
-  return findProductPrice(name);
+  return (await searchOnlinePrices(name))[0] ?? null;
 }

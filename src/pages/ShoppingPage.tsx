@@ -5,6 +5,10 @@ import { createId } from '../domain/identity';
 import { parseLifeStat } from '../domain/life';
 import type { ShoppingItem } from '../domain/models';
 import {
+  catalogSources,
+  lookupRetailCatalogPrice,
+} from '../domain/shoppingPriceCatalog';
+import {
   findShoppingPrice,
   PriceLookupTimeout,
   priceSources,
@@ -13,6 +17,7 @@ import {
 import { errorMessage } from '../state/errorLog';
 import { useApp } from '../state/AppProvider';
 import styles from './ShoppingPage.module.css';
+import { ShoppingSearchForm } from './ShoppingSearchForm';
 import { ShoppingSwipeRow } from './ShoppingSwipeRow';
 
 const dollars = new Intl.NumberFormat('en-US', {
@@ -41,9 +46,13 @@ function priceDescription(price: ShoppingPrice, itemName: string) {
   const detail =
     price.source === 'bls'
       ? 'U.S. average'
-      : price.samples === 1
-        ? '1 reported price'
-        : 'Avg. of ' + price.samples + ' prices';
+      : price.source === 'retail-catalog'
+        ? price.samples === 1
+          ? 'Saved store price'
+          : 'Saved avg. of ' + price.samples + ' stores'
+        : price.samples === 1
+          ? '1 reported price'
+          : 'Avg. of ' + price.samples + ' prices';
   return match + detail + ' · ' + month;
 }
 
@@ -64,6 +73,10 @@ function ItemEditor({
   const [amount, setAmount] = useState(initialAmount);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const sources =
+    item.price?.source === 'retail-catalog'
+      ? catalogSources(item.price.catalogId)
+      : [];
 
   if (confirmDelete) {
     return (
@@ -162,6 +175,21 @@ function ItemEditor({
           Leave the price blank to look it up when changing the item name or
           clearing an existing price.
         </p>
+        {sources.length > 0 && (
+          <details className={styles.catalogSources}>
+            <summary>Store prices used</summary>
+            <ul>
+              {sources.map(({ retailer, url, cents }) => (
+                <li key={url}>
+                  <a href={url} target="_blank" rel="noreferrer">
+                    {retailer}
+                  </a>{' '}
+                  {money(cents)}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="actions">
           <button type="button" onClick={onClose}>
@@ -185,7 +213,6 @@ function ItemEditor({
 
 export function ShoppingPage() {
   const { state, send, reportError } = useApp();
-  const [name, setName] = useState('');
   const [lookups, setLookups] = useState<
     Record<string, LookupStatus | undefined>
   >({});
@@ -206,6 +233,7 @@ export function ShoppingPage() {
   }
 
   async function lookup(item: ShoppingItem) {
+    if (lookupRetailCatalogPrice(item.name)) return;
     const request = Symbol();
     requests.current.set(item.id, request);
     setLookups((current) => ({ ...current, [item.id]: 'loading' }));
@@ -337,35 +365,22 @@ export function ShoppingPage() {
           One listed unit per item
         </p>
       </div>
-      <form
-        className={styles.form}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const item = { id: createId(), name: name.trim(), purchased: false };
+      <ShoppingSearchForm
+        formatPrice={money}
+        onAdd={(name, price) => {
+          const item = {
+            id: createId(),
+            name: name.slice(0, 90),
+            purchased: false,
+          };
           if (
-            !item.name ||
-            !send({ type: 'shopping/add', id: item.id, name: item.name })
+            !send({ type: 'shopping/add', id: item.id, name: item.name, price })
           )
-            return;
-          setName('');
-          void lookup(item);
+            return false;
+          if (!price) void lookup(item);
+          return true;
         }}
-      >
-        <label htmlFor="shopping-item">Item to purchase</label>
-        <div className={styles.entry}>
-          <input
-            id="shopping-item"
-            placeholder="e.g. Eggs or Cheerios"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={90}
-            required
-          />
-          <button type="submit" className="add-button" disabled={!name.trim()}>
-            Add item
-          </button>
-        </div>
-      </form>
+      />
       <section
         className={styles.listSection}
         aria-labelledby="shopping-pending"
@@ -393,11 +408,11 @@ export function ShoppingPage() {
         </details>
       )}
       <p className={styles.sources}>
-        Price sources:{' '}
+        Estimates use a built-in price catalog,{' '}
         <a href={priceSources.bls} target="_blank" rel="noreferrer">
           U.S. Bureau of Labor Statistics
         </a>{' '}
-        ·{' '}
+        and{' '}
         <a href={priceSources['open-prices']} target="_blank" rel="noreferrer">
           Open Prices
         </a>

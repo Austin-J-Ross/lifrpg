@@ -290,3 +290,110 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.catalogSources {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.catalogSources summary {
+  min-height: 44px;
+  padding-block: 12px;
+  color: var(--green);
+  cursor: pointer;
+}
+
+.catalogSources ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.catalogSources a {
+  text-decoration: underline;
+}
+
+.searchPicker {
+  margin-top: 7px;
+  border: 1px solid #736044;
+  border-radius: 9px;
+  background: #242021;
+  box-shadow: 0 8px 16px #0003;
+}
+
+.pickerHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  padding-inline: 12px;
+}
+
+.pickerHeading h2 {
+  margin: 0;
+  padding-block: 8px;
+  color: var(--muted);
+  font:
+    600 12px system-ui,
+    sans-serif;
+}
+
+.pickerHeading button {
+  min-height: 44px;
+}
+
+.searchPicker ul {
+  max-height: 244px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.searchPicker li {
+  border-top: 1px solid var(--line);
+}
+
+.searchPicker li button {
+  display: grid;
+  width: 100%;
+  min-height: 49px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.searchPicker li button:is(:hover, :focus-visible) {
+  outline-offset: -2px;
+  background: #403426;
+}
+
+.searchPicker li span {
+  overflow-wrap: anywhere;
+}
+
+.searchPicker li small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.searchPicker li strong {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+
+.searchStatus {
+  padding: 0 12px 11px;
+  color: var(--muted);
+  font-size: 12px;
+}
