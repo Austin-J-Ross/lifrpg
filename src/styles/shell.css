@@ -60,7 +60,11 @@
   grid-template-columns: repeat(4, minmax(0, 155px));
   justify-content: center;
   gap: 5px;
-  padding: 10px 10px calc(14px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  height: calc(80px + env(safe-area-inset-bottom));
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  padding: 0 10px calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--metal-inset);
 }
