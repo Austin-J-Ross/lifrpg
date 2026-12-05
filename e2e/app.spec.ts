@@ -383,7 +383,7 @@ test.describe('touch navigation', () => {
   test('filters the vertical loadout, quick-adds a habit, and edits and completes by swiping', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 520 });
+    await page.setViewportSize({ width: 390, height: 440 });
     await page.clock.setFixedTime(new Date('2026-11-24T15:00:00Z'));
     await page.addInitScript(
       (data) =>
@@ -414,6 +414,7 @@ test.describe('touch navigation', () => {
         return list.scrollHeight > list.clientHeight;
       }),
     ).toBe(true);
+    await page.setViewportSize({ width: 390, height: 520 });
     const questsFilter = today.getByRole('button', {
       name: 'Quests',
       exact: true,
