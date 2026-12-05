@@ -34,7 +34,12 @@ export type Action =
   | { type: 'mental/log'; entry: MentalLogEntry }
   | { type: 'life/stats-save'; stats: LifeStats }
   | { type: 'shopping/add'; id: string; name: string; price?: ShoppingPrice }
-  | { type: 'shopping/set-purchased'; id: string; purchased: boolean }
+  | {
+      type: 'shopping/set-purchased';
+      id: string;
+      purchased: boolean;
+      at: number;
+    }
   | {
       type: 'shopping/set-price';
       id: string;
@@ -46,6 +51,7 @@ export type Action =
       id: string;
       name: string;
       price?: ShoppingPrice | null;
+      purchasedAt?: number | null;
     }
   | { type: 'shopping/delete'; id: string }
   | {
@@ -143,7 +149,11 @@ export function reduceState(state: AppState, action: Action): AppState {
                 ? item.price
                 : undefined
               : (action.price ?? undefined);
-          return { ...item, name, price };
+          const purchasedAt =
+            action.purchasedAt === undefined
+              ? item.purchasedAt
+              : (action.purchasedAt ?? undefined);
+          return { ...item, name, price, purchasedAt };
         }),
       };
       break;
@@ -159,8 +169,12 @@ export function reduceState(state: AppState, action: Action): AppState {
       next = {
         ...state,
         shoppingItems: (state.shoppingItems ?? []).map((item) =>
-          item.id === action.id
-            ? { ...item, purchased: action.purchased }
+          item.id === action.id && item.purchased !== action.purchased
+            ? {
+                ...item,
+                purchased: action.purchased,
+                purchasedAt: action.purchased ? action.at : undefined,
+              }
             : item,
         ),
       };

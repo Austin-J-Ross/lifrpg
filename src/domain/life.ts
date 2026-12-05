@@ -4,6 +4,7 @@ export const monthlyCosts = {
   housing: 'Housing',
   utilities: 'Utilities',
   stuffFun: 'Stuff/Fun',
+  shopping: 'Shopping Target',
 } as const;
 
 export const homeHealth = {

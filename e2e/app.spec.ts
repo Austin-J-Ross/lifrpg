@@ -1514,3 +1514,110 @@ test('chooses a catalog or online shopping match with the selected package price
   ).toHaveText('$4.75');
   await expect(page.getByText('/ 9 oz', { exact: true })).toBeVisible();
 });
+
+test('shopping budget uses local purchase months and the target saved from Life Stats', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const now = '2026-12-05T17:00:00.000Z';
+  await page.clock.setFixedTime(new Date(now));
+  await page.addInitScript(() => {
+    if (localStorage.getItem('quest-character-v2')) return;
+    localStorage.setItem(
+      'quest-character-v2',
+      JSON.stringify({
+        version: 2,
+        profile: {
+          firstName: '',
+          lastName: '',
+          pronouns: '',
+          location: '',
+          bio: '',
+        },
+        classes: [],
+        quests: [],
+        shoppingItems: [
+          {
+            id: 'previous',
+            name: 'November purchase',
+            purchased: true,
+            purchasedAt: Date.parse('2026-12-01T04:30:00Z'),
+            price: { source: 'manual', cents: 9000 },
+          },
+          {
+            id: 'current',
+            name: 'December purchase',
+            purchased: true,
+            purchasedAt: Date.parse('2026-12-01T05:30:00Z'),
+            price: { source: 'manual', cents: 2500 },
+          },
+          {
+            id: 'legacy',
+            name: 'Older purchase',
+            purchased: true,
+            price: { source: 'manual', cents: 6000 },
+          },
+          {
+            id: 'planned',
+            name: 'New purchase',
+            purchased: false,
+            price: { source: 'manual', cents: 3000 },
+          },
+        ],
+      }),
+    );
+  });
+  await page.goto(origin + '/#/shopping');
+  const budget = page.getByRole('region', { name: 'Shopping budget' });
+  const stats = budget.locator('dl > div');
+  const coinPile = budget.locator('svg g[style*="translateY"]');
+  await expect(stats.nth(0).locator('dd').first()).toHaveText('$30.00');
+  await expect(stats.nth(1).locator('dd').first()).toHaveText('$25.00');
+  await budget.getByRole('link', { name: 'Set target' }).click();
+  await page.getByRole('button', { name: 'Edit Monthly Cost Targets' }).click();
+  await page.getByLabel('Shopping Target ($)').fill('100');
+  await page.getByRole('button', { name: 'Save stats' }).click();
+  await page.getByRole('link', { name: 'Shopping List' }).click();
+  await expect(stats.nth(2).locator('dd').first()).toHaveText('$100.00');
+  await expect(budget.getByRole('status')).toHaveText(
+    '$75.00Remaining this month',
+  );
+  await expect(coinPile).toHaveAttribute('style', /translateY\(6px\)/);
+
+  await page
+    .getByRole('checkbox', { name: 'New purchase', exact: true })
+    .click();
+  await expect(stats.nth(0).locator('dd').first()).toHaveText('$0.00');
+  await expect(stats.nth(1).locator('dd').first()).toHaveText('$55.00');
+  await expect(budget.getByRole('status')).toHaveText(
+    '$45.00Remaining this month',
+  );
+  await page.reload();
+  await expect(budget.getByRole('status')).toHaveText(
+    '$45.00Remaining this month',
+  );
+  await page.locator('summary').filter({ hasText: 'Purchased' }).click();
+  const row = page.getByRole('listitem').filter({
+    has: page.getByRole('checkbox', { name: 'New purchase', exact: true }),
+  });
+  await expect(row.locator('time')).toHaveAttribute('datetime', now);
+  await expect(page.getByText('Purchase time unknown')).toBeVisible();
+
+  await page
+    .getByRole('button', { name: 'Edit price for Older purchase' })
+    .click();
+  await page.getByLabel('Purchased at').fill('2026-12-03T12:30');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(stats.nth(1).locator('dd').first()).toHaveText('$115.00');
+  await expect(budget.getByRole('status')).toHaveText('$15.00Over target');
+  await expect(coinPile).toHaveAttribute('style', /translateY\(24px\)/);
+
+  await page
+    .getByRole('checkbox', { name: 'New purchase', exact: true })
+    .click();
+  await expect(stats.nth(0).locator('dd').first()).toHaveText('$30.00');
+  await expect(stats.nth(1).locator('dd').first()).toHaveText('$85.00');
+  await expect(budget.getByRole('status')).toHaveText(
+    '$15.00Remaining this month',
+  );
+});

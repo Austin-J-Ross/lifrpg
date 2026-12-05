@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Modal } from '../components/ui/Modal';
 import { PageHeading } from '../components/ui/PageHeading';
+import { localDateValue } from '../domain/deadlines';
 import { createId } from '../domain/identity';
 import { parseLifeStat } from '../domain/life';
 import type { ShoppingItem } from '../domain/models';
@@ -17,6 +18,7 @@ import {
 import { errorMessage } from '../state/errorLog';
 import { useApp } from '../state/AppProvider';
 import styles from './ShoppingPage.module.css';
+import { ShoppingBudget } from './ShoppingBudget';
 import { ShoppingSearchForm } from './ShoppingSearchForm';
 import { ShoppingSwipeRow } from './ShoppingSwipeRow';
 
@@ -25,6 +27,29 @@ const dollars = new Intl.NumberFormat('en-US', {
   currency: 'USD',
 });
 const money = (cents: number) => dollars.format(cents / 100);
+const purchaseTimeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+function purchaseDateInput(timestamp: number | undefined) {
+  if (timestamp === undefined) return '';
+  const date = new Date(timestamp);
+  const time = [date.getHours(), date.getMinutes()]
+    .map((value) => String(value).padStart(2, '0'))
+    .join(':');
+  return localDateValue(date) + 'T' + time;
+}
+
+function purchaseAction(id: string, purchased: boolean) {
+  return {
+    type: 'shopping/set-purchased' as const,
+    id,
+    purchased,
+    at: Date.now(),
+  };
+}
+
 type LookupStatus = 'loading' | 'unmatched' | 'unavailable' | 'timeout';
 
 function priceDescription(price: ShoppingPrice, itemName: string) {
@@ -69,6 +94,8 @@ function ItemEditor({
 }) {
   const { send } = useApp();
   const initialAmount = item.price ? (item.price.cents / 100).toFixed(2) : '';
+  const initialPurchaseTime = purchaseDateInput(item.purchasedAt);
+  const [purchaseTime, setPurchaseTime] = useState(initialPurchaseTime);
   const [name, setName] = useState(item.name);
   const [amount, setAmount] = useState(initialAmount);
   const [error, setError] = useState('');
@@ -127,12 +154,26 @@ function ItemEditor({
                 ? null
                 : { source: 'manual' as const, cents }
               : undefined;
+            const purchasedAt =
+              purchaseTime === initialPurchaseTime
+                ? undefined
+                : purchaseTime
+                  ? new Date(purchaseTime).getTime()
+                  : null;
+            if (
+              typeof purchasedAt === 'number' &&
+              (!Number.isFinite(purchasedAt) ||
+                purchasedAt < 0 ||
+                purchasedAt > Date.now())
+            )
+              throw Error('Enter a valid purchase date and time in the past.');
             if (
               !send({
                 type: 'shopping/edit',
                 id: item.id,
                 name: nextName,
                 price,
+                purchasedAt,
               })
             )
               return;
@@ -171,6 +212,16 @@ function ItemEditor({
             maxLength={14}
           />
         </label>
+        {item.purchased && (
+          <label>
+            Purchased at
+            <input
+              type="datetime-local"
+              value={purchaseTime}
+              onChange={(event) => setPurchaseTime(event.target.value)}
+            />
+          </label>
+        )}
         <p className="form-note">
           Leave the price blank to look it up when changing the item name or
           clearing an existing price.
@@ -220,12 +271,9 @@ export function ShoppingPage() {
   const requests = useRef(new Map<string, symbol>());
   const items = state.shoppingItems ?? [];
   const pending = items.filter((item) => !item.purchased);
-  const purchased = items.filter((item) => item.purchased);
-  const estimated = pending.filter((item) => item.price);
-  const total = estimated.reduce(
-    (sum, item) => sum + (item.price?.cents ?? 0),
-    0,
-  );
+  const purchased = items
+    .filter((item) => item.purchased)
+    .sort((a, b) => (b.purchasedAt ?? -1) - (a.purchasedAt ?? -1));
 
   function cancelLookup(id: string) {
     requests.current.delete(id);
@@ -274,25 +322,34 @@ export function ShoppingPage() {
           key={id}
           onEdit={() => setEditing(item)}
           onPurchase={
-            item.purchased
-              ? undefined
-              : () =>
-                  send({ type: 'shopping/set-purchased', id, purchased: true })
+            item.purchased ? undefined : () => send(purchaseAction(id, true))
           }
         >
           <label className={styles.item}>
             <input
               type="checkbox"
               checked={item.purchased}
+              aria-label={name}
               onChange={(event) =>
-                send({
-                  type: 'shopping/set-purchased',
-                  id,
-                  purchased: event.target.checked,
-                })
+                send(purchaseAction(id, event.target.checked))
               }
             />
-            <span>{name}</span>
+            <span>
+              <span>{name}</span>
+              {item.purchased &&
+                (item.purchasedAt === undefined ? (
+                  <small className={styles.purchasedAt}>
+                    Purchase time unknown
+                  </small>
+                ) : (
+                  <time
+                    className={styles.purchasedAt}
+                    dateTime={new Date(item.purchasedAt).toISOString()}
+                  >
+                    {purchaseTimeFormat.format(item.purchasedAt)}
+                  </time>
+                ))}
+            </span>
           </label>
           {price ? (
             <div className={styles.price}>
@@ -352,19 +409,12 @@ export function ShoppingPage() {
   return (
     <section className={'page ' + styles.page}>
       <PageHeading title="Shopping List" showQuestBadge={false} />
-      <div className={'surface ' + styles.summary}>
-        <div>
-          <p>Estimated subtotal</p>
-          <strong aria-live="polite">
-            {estimated.length ? money(total) : '—'}
-          </strong>
-        </div>
-        <p className={styles.coverage}>
-          {estimated.length} of {pending.length} priced
-          <br />
-          One listed unit per item
-        </p>
-      </div>
+      <ShoppingBudget
+        pending={pending}
+        purchased={purchased}
+        target={state.life?.shopping}
+        formatPrice={money}
+      />
       <ShoppingSearchForm
         formatPrice={money}
         onAdd={(name, price) => {

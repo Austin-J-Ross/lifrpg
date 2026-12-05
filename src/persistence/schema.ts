@@ -356,10 +356,20 @@ export function validateState(value: unknown): AppState {
             item.price === undefined
               ? lookupRetailCatalogPrice(name)
               : shoppingPrice(item.price);
+          const purchasedAt =
+            item.purchased && item.purchasedAt !== undefined
+              ? number(item.purchasedAt)
+              : undefined;
+          if (
+            purchasedAt !== undefined &&
+            !Number.isFinite(new Date(purchasedAt).getTime())
+          )
+            throw Error('Invalid shopping purchase date.');
           return {
             id: text(item.id, 160, true),
             name,
             purchased: item.purchased,
+            ...(purchasedAt === undefined ? {} : { purchasedAt }),
             ...(price ? { price } : {}),
           };
         });
