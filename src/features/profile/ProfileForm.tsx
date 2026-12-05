@@ -3,7 +3,7 @@ import { useApp } from '../../state/AppProvider';
 import type { Profile } from '../../domain/models';
 import { maxPortraitUploadBytes, readPortraitUpload } from './portraitUpload';
 export function ProfileForm() {
-  const { state, send, notify } = useApp();
+  const { state, send, notify, reportError } = useApp();
   const [profile, setProfile] = useState<Profile>(state.profile);
   const [photoError, setPhotoError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -32,7 +32,9 @@ export function ProfileForm() {
         notify('Profile saved.');
       }
     } catch {
-      setPhotoError('The photo could not be read. Choose it again and retry.');
+      const message = 'The photo could not be read. Choose it again and retry.';
+      reportError('Read profile photo', message);
+      setPhotoError(message);
     } finally {
       setSaving(false);
     }

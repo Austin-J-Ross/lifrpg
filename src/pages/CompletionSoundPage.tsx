@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useApp } from '../state/AppProvider';
+import { errorMessage } from '../state/errorLog';
 import { PageHeading } from '../components/ui/PageHeading';
 import {
   maxCompletionSoundMB,
@@ -9,6 +11,7 @@ import {
 } from '../features/quests/completionSound';
 
 export function CompletionSoundPage() {
+  const { reportError } = useApp();
   const [activeSound, setActiveSound] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,11 +47,12 @@ export function CompletionSoundPage() {
               await saveCompletionSound(file);
               setActiveSound(file.name);
             } catch (reason) {
-              setError(
-                reason instanceof Error
-                  ? reason.message
-                  : 'Could not save the recording.',
+              const message = errorMessage(
+                reason,
+                'Could not save the recording.',
               );
+              reportError('Save completion sound', message);
+              setError(message);
             } finally {
               setBusy(false);
             }
@@ -85,7 +89,11 @@ export function CompletionSoundPage() {
                   await removeCompletionSound();
                   setActiveSound('');
                   setError('');
-                } catch {
+                } catch (error) {
+                  reportError(
+                    'Restore completion sound',
+                    errorMessage(error, 'Could not remove the recording.'),
+                  );
                   setError('Could not remove the recording.');
                 } finally {
                   setBusy(false);

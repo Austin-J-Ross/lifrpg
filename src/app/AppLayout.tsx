@@ -13,6 +13,7 @@ const pageTitles: Record<string, string> = {
   '/classes': 'Classes',
   '/about': 'About',
   '/backups': 'Backups',
+  '/error-log': 'Error Log',
   '/quests': 'Quest Log',
   '/shopping': 'Shopping List',
   '/mental': 'Mental Stats',

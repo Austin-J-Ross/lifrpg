@@ -96,7 +96,8 @@ function asCents(value: number) {
 
 async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, credentials: 'omit' });
-  if (!response.ok) throw Error('Price service unavailable.');
+  if (!response.ok)
+    throw Error('Price service returned HTTP ' + response.status + '.');
   return (await response.json()) as T;
 }
 

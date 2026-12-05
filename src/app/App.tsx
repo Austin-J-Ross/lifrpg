@@ -12,6 +12,7 @@ import { MentalStatsPage } from '../pages/MentalStatsPage';
 import { LifeStatsPage } from '../pages/LifeStatsPage';
 import { DomainHealthPage } from '../pages/DomainHealthPage';
 import { CompletionSoundPage } from '../pages/CompletionSoundPage';
+import { ErrorLogPage } from '../pages/ErrorLogPage';
 import { ShoppingPage } from '../pages/ShoppingPage';
 export function App({ demoState }: { demoState?: AppState }) {
   return (
@@ -22,6 +23,7 @@ export function App({ demoState }: { demoState?: AppState }) {
             <Route index element={<Navigate to="/home" replace />} />
             <Route path="home" element={<HomePage />} />
             <Route path="about" element={<AboutPage />} />
+            <Route path="error-log" element={<ErrorLogPage />} />
             <Route path="backups" element={<BackupsPage />} />
             <Route path="classes" element={<ClassesPage />} />
             <Route path="quests" element={<QuestsPage />} />

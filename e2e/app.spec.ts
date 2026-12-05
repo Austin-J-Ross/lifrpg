@@ -1153,3 +1153,49 @@ test('shopping rows swipe at 30 percent to purchase or edit and delete only afte
     page.locator('summary').filter({ hasText: 'Purchased' }),
   ).toHaveCount(0);
 });
+
+test('opens the Error Log from the menu and keeps recent failures until cleared', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z'));
+  await page.route('https://prices.openfoodfacts.org/api/v1/**', (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goto(origin + '/#/shopping');
+  await page.getByLabel('Item to purchase').fill('Notebook');
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await expect(page.getByText('Lookup unavailable')).toBeVisible();
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'Unexpected test error.' }),
+    );
+  });
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('link', { name: 'Error Log', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Error Log' })).toBeVisible();
+  const entries = page
+    .getByRole('list', { name: 'Recent errors' })
+    .getByRole('listitem');
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText('Unexpected test error.');
+  await expect(entries.last()).toContainText(
+    'Price service returned HTTP 503.',
+  );
+  await expect(entries.last().locator('time')).toHaveAttribute(
+    'datetime',
+    '2026-12-05T15:00:00.000Z',
+  );
+  await page.reload();
+  await expect(entries).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Clear log', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Clear error log?' });
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(entries).toHaveCount(2);
+  await page.getByRole('button', { name: 'Clear log', exact: true }).click();
+  await confirmation.getByRole('button', { name: 'Clear log' }).click();
+  await page.reload();
+  await expect(
+    page.getByText('No errors logged.', { exact: true }),
+  ).toBeVisible();
+});

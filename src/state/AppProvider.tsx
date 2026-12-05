@@ -12,6 +12,7 @@ import {
   advanceDomainHealth,
   nextHealthBoundary,
 } from '../domain/domainHealth';
+import { errorMessage, useErrorLog } from './errorLog';
 import { reduceState, type Action } from './reducer';
 import {
   loadState,
@@ -24,7 +25,7 @@ const browserStorage: StorageAdapter = {
   getItem: (key) => window.localStorage.getItem(key),
   setItem: (key, value) => window.localStorage.setItem(key, value),
 };
-interface ContextValue {
+interface ContextValue extends ReturnType<typeof useErrorLog> {
   state: AppState;
   send: (action: Action) => boolean;
   notify: (message: string) => void;
@@ -83,6 +84,15 @@ export function AppProvider({
   const [blocked, setBlocked] = useState(initial.blocked);
   const [notice, setNotice] = useState('');
   const saved = useRef(initial.state);
+  const errorLog = useErrorLog(storage, !!demoState);
+  const { reportError } = errorLog;
+  useEffect(() => {
+    if (!demoState && initial.error)
+      reportError('Load saved progress', initial.error);
+  }, [demoState, initial.error, reportError]);
+  useEffect(() => {
+    if (session.error) reportError('App state', session.error);
+  }, [session.error, reportError]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     function refresh() {
@@ -111,12 +121,16 @@ export function AppProvider({
     try {
       saveState(storage, session.data);
       setStorageError('');
-    } catch {
+    } catch (error) {
+      reportError(
+        'Save progress',
+        errorMessage(error, 'Browser storage is unavailable.'),
+      );
       setStorageError(
         'Browser storage is unavailable. Changes remain in this session; export a backup to keep them.',
       );
     }
-  }, [session.data, blocked, storage]);
+  }, [session.data, blocked, storage, reportError]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 4000);
@@ -129,9 +143,9 @@ export function AppProvider({
       dispatch({ action, at });
       return true;
     } catch (error) {
-      setNotice(
-        error instanceof Error ? error.message : 'Could not apply change.',
-      );
+      const message = errorMessage(error, 'Could not apply change.');
+      reportError(action.type, message);
+      setNotice(message);
       return false;
     }
   }
@@ -146,16 +160,18 @@ export function AppProvider({
       setStorageError('');
       setNotice('Backup imported.');
     } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : 'Import failed; existing data was retained.',
+      const message = errorMessage(
+        error,
+        'Import failed; existing data was retained.',
       );
+      reportError('Import backup', message);
+      setNotice(message);
     }
   }
   return (
     <AppContext.Provider
       value={{
+        ...errorLog,
         state: session.data,
         send,
         notify: setNotice,

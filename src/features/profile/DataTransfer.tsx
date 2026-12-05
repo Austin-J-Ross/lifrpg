@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { errorMessage } from '../../state/errorLog';
 import { useApp } from '../../state/AppProvider';
 import { decodeState } from '../../persistence/schema';
 import { Modal } from '../../components/ui/Modal';
@@ -13,7 +14,8 @@ function download(text: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function DataTransfer() {
-  const { state, importData, exportOriginal, notify, demo } = useApp();
+  const { state, importData, exportOriginal, notify, demo, reportError } =
+    useApp();
   const [pending, setPending] = useState('');
   return (
     <section className="surface transfer-panel">
@@ -40,7 +42,9 @@ export function DataTransfer() {
               if (raw) download(raw, 'quest-original-save.json');
               else notify('No original save found.');
             } catch {
-              notify('Original browser storage is unavailable.');
+              const message = 'Original browser storage is unavailable.';
+              reportError('Export original save', message);
+              notify(message);
             }
           }}
         >
@@ -63,9 +67,9 @@ export function DataTransfer() {
               decodeState(JSON.parse(text));
               setPending(text);
             } catch (error) {
-              notify(
-                error instanceof Error ? error.message : 'Invalid backup.',
-              );
+              const message = errorMessage(error, 'Invalid backup.');
+              reportError('Read backup', message);
+              notify(message);
             }
           }}
         />

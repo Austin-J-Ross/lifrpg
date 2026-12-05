@@ -42,6 +42,9 @@ export function AboutMenu() {
         <NavLink to="/about" onClick={() => setMenuLocation(null)}>
           About
         </NavLink>
+        <NavLink to="/error-log" onClick={() => setMenuLocation(null)}>
+          Error Log
+        </NavLink>
         <NavLink to="/backups" onClick={() => setMenuLocation(null)}>
           Backups
         </NavLink>

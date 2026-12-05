@@ -9,6 +9,7 @@ import {
   priceSources,
   type ShoppingPrice,
 } from '../domain/shoppingPrices';
+import { errorMessage } from '../state/errorLog';
 import { useApp } from '../state/AppProvider';
 import styles from './ShoppingPage.module.css';
 import { ShoppingSwipeRow } from './ShoppingSwipeRow';
@@ -182,7 +183,7 @@ function ItemEditor({
 }
 
 export function ShoppingPage() {
-  const { state, send } = useApp();
+  const { state, send, reportError } = useApp();
   const [name, setName] = useState('');
   const [lookups, setLookups] = useState<
     Record<string, LookupStatus | undefined>
@@ -221,8 +222,12 @@ export function ShoppingPage() {
           ? undefined
           : 'unavailable'
         : 'unmatched';
-    } catch {
+    } catch (error) {
       if (requests.current.get(item.id) !== request) return;
+      reportError(
+        'Shopping price lookup',
+        errorMessage(error, 'Price service unavailable.'),
+      );
       status = 'unavailable';
     }
     requests.current.delete(item.id);
