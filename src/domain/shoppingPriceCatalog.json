@@ -74,6 +74,281 @@
           "url": "https://www.target.com/p/-/A-53385631"
         }
       ]
+    },
+    {
+      "id": "apple-airpods-5",
+      "category": "electronics",
+      "aliases": ["airpods", "airpods 5", "wireless earbuds", "earbuds"],
+      "match": "Apple AirPods 5",
+      "unit": "Standard charging case",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Apple",
+          "cents": 12900,
+          "url": "https://www.apple.com/shop/buy-airpods/airpods-5"
+        }
+      ]
+    },
+    {
+      "id": "apple-airpods-4",
+      "category": "electronics",
+      "aliases": ["airpods 4", "apple earbuds", "wireless earbuds", "earbuds"],
+      "match": "Apple AirPods 4",
+      "unit": "White · standard charging case",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Best Buy",
+          "cents": 11499,
+          "url": "https://www.bestbuy.com/product/apple-airpods-4-white/JJGCQ83JQ5"
+        }
+      ]
+    },
+    {
+      "id": "logitech-m185-swift-gray",
+      "category": "electronics",
+      "aliases": [
+        "mouse",
+        "wireless mouse",
+        "computer mouse",
+        "logitech m185",
+        "910 002225"
+      ],
+      "match": "Logitech M185 wireless mouse",
+      "unit": "Swift Gray · USB receiver",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Best Buy",
+          "cents": 1499,
+          "url": "https://www.bestbuy.com/product/logitech-m185-wireless-optical-ambidextrous-mouse-wireless-swift-gray/8785498"
+        }
+      ]
+    },
+    {
+      "id": "tcl-43s551g",
+      "category": "electronics",
+      "aliases": ["tv", "television", "smart tv", "43 inch tv", "43s551g"],
+      "match": "TCL S5 Series 43-inch 4K Google TV",
+      "unit": "43S551G · 43-inch",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Target",
+          "cents": 19999,
+          "url": "https://www.target.com/p/-/A-91252841"
+        }
+      ]
+    },
+    {
+      "id": "roku-3820r2",
+      "category": "electronics",
+      "aliases": ["roku", "streaming stick", "roku stick", "roku 4k", "3820r2"],
+      "match": "Roku Streaming Stick 4K",
+      "unit": "3820R2 · with voice remote",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Best Buy",
+          "cents": 5499,
+          "url": "https://www.bestbuy.com/product/roku-streaming-stick-4k-hdr-and-dolby-vision-streaming-device-for-tv-with-voice-remote-and-long-range-wi-fi-black/6479078"
+        }
+      ]
+    },
+    {
+      "id": "black-decker-917703434",
+      "category": "appliances",
+      "aliases": [
+        "coffee maker",
+        "coffeemaker",
+        "coffee machine",
+        "drip coffee maker"
+      ],
+      "match": "BLACK+DECKER programmable drip coffee maker",
+      "unit": "12-cup · black",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Walmart",
+          "cents": 3199,
+          "url": "https://www.walmart.com/ip/917703434"
+        }
+      ]
+    },
+    {
+      "id": "hamilton-beach-900w-microwave",
+      "category": "appliances",
+      "aliases": [
+        "microwave",
+        "microwave oven",
+        "countertop microwave",
+        "900 watt microwave"
+      ],
+      "match": "Hamilton Beach countertop microwave",
+      "unit": "0.9 cu. ft. · 900 W · stainless steel",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Walmart",
+          "cents": 6900,
+          "url": "https://www.walmart.com/ip/5125269950"
+        }
+      ]
+    },
+    {
+      "id": "ninja-af101",
+      "category": "appliances",
+      "aliases": ["air fryer", "airfryer", "ninja air fryer", "af101"],
+      "match": "Ninja AF101 air fryer",
+      "unit": "4 qt. · black and gray",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Walmart",
+          "cents": 7500,
+          "url": "https://www.walmart.com/ip/516008834"
+        }
+      ]
+    },
+    {
+      "id": "bissell-cleanview-compact-turbo",
+      "category": "appliances",
+      "aliases": [
+        "vacuum",
+        "vacuum cleaner",
+        "upright vacuum",
+        "bissell vacuum"
+      ],
+      "match": "BISSELL CleanView Compact Turbo vacuum",
+      "unit": "Bagless upright · 10-inch cleaning path",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Target",
+          "cents": 8999,
+          "url": "https://www.target.com/p/-/A-88070420"
+        }
+      ]
+    },
+    {
+      "id": "arctic-king-arm32d5abb",
+      "category": "appliances",
+      "aliases": [
+        "fridge",
+        "mini fridge",
+        "mini refrigerator",
+        "compact refrigerator",
+        "arm32d5abb"
+      ],
+      "match": "Arctic King two-door mini fridge",
+      "unit": "3.2 cu. ft. · black · ARM32D5ABB",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "Walmart",
+          "cents": 11800,
+          "url": "https://www.walmart.com/ip/515928269?classType=VARIANT&variantFieldId=actual_color"
+        }
+      ]
+    },
+    {
+      "id": "ikea-billy-20522046",
+      "category": "furniture",
+      "aliases": [
+        "bookcase",
+        "book shelf",
+        "bookshelf",
+        "billy bookcase",
+        "20522046"
+      ],
+      "match": "IKEA BILLY bookcase",
+      "unit": "White · 31½ × 11 × 79½ in.",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "IKEA",
+          "cents": 7900,
+          "url": "https://www.ikea.com/us/en/p/billy-bookcase-white-20522046/"
+        }
+      ]
+    },
+    {
+      "id": "ikea-markus-90289172",
+      "category": "furniture",
+      "aliases": [
+        "office chair",
+        "desk chair",
+        "task chair",
+        "markus chair",
+        "90289172"
+      ],
+      "match": "IKEA MARKUS office chair",
+      "unit": "Medium · Vissle dark gray",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "IKEA",
+          "cents": 29999,
+          "url": "https://www.ikea.com/us/en/p/markus-office-chair-vissle-dark-gray-90289172/"
+        }
+      ]
+    },
+    {
+      "id": "ikea-lagkapten-alex-69416817",
+      "category": "furniture",
+      "aliases": [
+        "desk",
+        "computer desk",
+        "office desk",
+        "lagkapten alex desk",
+        "69416817"
+      ],
+      "match": "IKEA LAGKAPTEN / ALEX desk",
+      "unit": "White · 47¼ × 23⅝ in.",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "IKEA",
+          "cents": 13999,
+          "url": "https://www.ikea.com/us/en/p/lagkapten-alex-desk-white-s69416817/"
+        }
+      ]
+    },
+    {
+      "id": "ikea-lack-90449905",
+      "category": "furniture",
+      "aliases": [
+        "coffee table",
+        "living room table",
+        "lack table",
+        "90449905"
+      ],
+      "match": "IKEA LACK coffee table",
+      "unit": "White · 35⅜ × 21⅝ in.",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "IKEA",
+          "cents": 2999,
+          "url": "https://www.ikea.com/us/en/p/lack-coffee-table-white-90449905/"
+        }
+      ]
+    },
+    {
+      "id": "ikea-kivik-39440593",
+      "category": "furniture",
+      "aliases": ["couch", "sofa", "three seat sofa", "kivik sofa", "39440593"],
+      "match": "IKEA KIVIK sofa",
+      "unit": "Tibbleby beige/gray",
+      "checkedOn": "2026-12-05",
+      "observations": [
+        {
+          "retailer": "IKEA",
+          "cents": 79900,
+          "url": "https://www.ikea.com/us/en/p/kivik-sofa-tibbleby-beige-gray-s39440593/"
+        }
+      ]
     }
   ],
   "staples": [

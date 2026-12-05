@@ -1470,10 +1470,19 @@ test('chooses a catalog or online shopping match with the selected package price
   );
   await page.goto(origin + '/#/shopping');
   const input = page.getByLabel('Item to purchase');
+  const catalog = page.getByRole('region', { name: 'Catalog matches' });
+  for (const [category, example] of [
+    ['electronics', /Logitech M185 wireless mouse/],
+    ['appliances', /Hamilton Beach countertop microwave/],
+    ['furniture', /IKEA BILLY bookcase/],
+  ] as const) {
+    await input.fill(category);
+    await expect(catalog.getByRole('listitem')).toHaveCount(5);
+    await expect(catalog.getByRole('button', { name: example })).toBeVisible();
+  }
   await input.fill('electric razor');
   await expect(page.getByText('No catalog matches')).toBeVisible();
   await input.fill('raozr');
-  const catalog = page.getByRole('region', { name: 'Catalog matches' });
   const razor = catalog.getByRole('button', {
     name: /BIC Sensitive disposable razors/,
   });

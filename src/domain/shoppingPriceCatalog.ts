@@ -1,7 +1,7 @@
 import catalog from './shoppingPriceCatalog.json';
 import type { ShoppingPrice } from './shoppingPrices';
-
 import { normalizeShoppingName, rankShoppingMatches } from './shoppingSearch';
+
 export function findStaple(query: string) {
   return catalog.staples.find(({ aliases }) => aliases.includes(query));
 }
@@ -38,20 +38,23 @@ export function lookupRetailCatalogPrice(
 
 const catalogOptions = [
   ...catalog.retail.map((entry) => ({
-    aliases: entry.aliases,
+    keywords: [
+      entry.match,
+      ...entry.aliases,
+      ...(entry.category
+        ? [entry.category, entry.category + ' ' + entry.match]
+        : []),
+    ],
     price: retailPrice(entry),
   })),
   ...catalog.staples.map(({ aliases, match, unit, date, cents }) => ({
-    aliases,
+    keywords: [match, ...aliases],
     price: { source: 'bls' as const, match, unit, date, cents },
   })),
 ];
 
 export function searchPriceCatalog(query: string): PricedMatch[] {
-  return rankShoppingMatches(query, catalogOptions, ({ aliases, price }) => [
-    price.match,
-    ...aliases,
-  ])
+  return rankShoppingMatches(query, catalogOptions, ({ keywords }) => keywords)
     .slice(0, 5)
     .map(({ price }) => price);
 }
