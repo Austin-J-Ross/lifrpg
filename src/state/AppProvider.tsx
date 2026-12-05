@@ -20,6 +20,7 @@ import {
   importState,
   originalSave,
   type StorageAdapter,
+  type LoadResult,
 } from '../persistence/storage';
 const browserStorage: StorageAdapter = {
   getItem: (key) => window.localStorage.getItem(key),
@@ -37,7 +38,7 @@ interface ContextValue extends ReturnType<typeof useErrorLog> {
 }
 const AppContext = createContext<ContextValue | null>(null);
 function sessionReducer(
-  session: { data: AppState; error: string },
+  session: { data: AppState; error: string; errorCause?: unknown },
   update: { action?: Action; at: number },
 ) {
   try {
@@ -55,6 +56,7 @@ function sessionReducer(
     return {
       ...session,
       error: error instanceof Error ? error.message : 'Could not apply change.',
+      errorCause: error,
     };
   }
 }
@@ -67,7 +69,7 @@ export function AppProvider({
   storage?: StorageAdapter;
   demoState?: AppState;
 }) {
-  const [initial] = useState(() =>
+  const [initial] = useState<LoadResult>(() =>
     demoState
       ? {
           state: demoState,
@@ -88,11 +90,12 @@ export function AppProvider({
   const { reportError } = errorLog;
   useEffect(() => {
     if (!demoState && initial.error)
-      reportError('Load saved progress', initial.error);
-  }, [demoState, initial.error, reportError]);
+      reportError('Load saved progress', initial.error, initial.cause);
+  }, [demoState, initial.error, initial.cause, reportError]);
   useEffect(() => {
-    if (session.error) reportError('App state', session.error);
-  }, [session.error, reportError]);
+    if (session.error)
+      reportError('App state', session.error, session.errorCause);
+  }, [session.error, session.errorCause, reportError]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     function refresh() {
@@ -125,6 +128,7 @@ export function AppProvider({
       reportError(
         'Save progress',
         errorMessage(error, 'Browser storage is unavailable.'),
+        error,
       );
       setStorageError(
         'Browser storage is unavailable. Changes remain in this session; export a backup to keep them.',
@@ -144,7 +148,7 @@ export function AppProvider({
       return true;
     } catch (error) {
       const message = errorMessage(error, 'Could not apply change.');
-      reportError(action.type, message);
+      reportError(action.type, message, error);
       setNotice(message);
       return false;
     }
@@ -164,7 +168,7 @@ export function AppProvider({
         error,
         'Import failed; existing data was retained.',
       );
-      reportError('Import backup', message);
+      reportError('Import backup', message, error);
       setNotice(message);
     }
   }

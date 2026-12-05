@@ -10,6 +10,7 @@ export const STORAGE_KEY = 'quest-character-v2',
 export interface LoadResult {
   state: AppState;
   error: string;
+  cause?: unknown;
   blocked: boolean;
 }
 export function loadState(storage: StorageAdapter): LoadResult {
@@ -37,6 +38,7 @@ export function loadState(storage: StorageAdapter): LoadResult {
         (error instanceof Error ? error.message : 'Storage unavailable.') +
         ' Automatic saving is paused; export your progress or import a valid backup.',
       blocked: true,
+      cause: error,
     };
   }
 }

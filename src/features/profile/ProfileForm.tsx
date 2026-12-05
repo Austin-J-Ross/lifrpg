@@ -31,9 +31,9 @@ export function ProfileForm() {
         input.value = '';
         notify('Profile saved.');
       }
-    } catch {
+    } catch (error) {
       const message = 'The photo could not be read. Choose it again and retry.';
-      reportError('Read profile photo', message);
+      reportError('Read profile photo', message, error);
       setPhotoError(message);
     } finally {
       setSaving(false);

@@ -51,7 +51,7 @@ export function CompletionSoundPage() {
                 reason,
                 'Could not save the recording.',
               );
-              reportError('Save completion sound', message);
+              reportError('Save completion sound', message, reason);
               setError(message);
             } finally {
               setBusy(false);
@@ -93,6 +93,7 @@ export function CompletionSoundPage() {
                   reportError(
                     'Restore completion sound',
                     errorMessage(error, 'Could not remove the recording.'),
+                    error,
                   );
                   setError('Could not remove the recording.');
                 } finally {

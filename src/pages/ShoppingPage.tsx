@@ -228,6 +228,7 @@ export function ShoppingPage() {
       reportError(
         'Shopping price lookup',
         errorMessage(error, 'Price service unavailable.'),
+        error,
       );
       status = error instanceof PriceLookupTimeout ? 'timeout' : 'unavailable';
     }

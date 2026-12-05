@@ -10,10 +10,29 @@ interface ErrorEntry {
   at: number;
   source: string;
   message: string;
+  details?: string;
 }
 
 export function errorMessage(reason: unknown, fallback: string): string {
-  return reason instanceof Error && reason.message ? reason.message : fallback;
+  if (reason instanceof Error && reason.message) return reason.message;
+  return typeof reason === 'string' && reason ? reason : fallback;
+}
+
+function describeError(reason: unknown): string | undefined {
+  const parts: string[] = [];
+  const seen = new Set<Error>();
+  while (reason instanceof Error && !seen.has(reason)) {
+    seen.add(reason);
+    const heading = reason.name + ': ' + reason.message;
+    parts.push(
+      reason.stack?.startsWith(heading)
+        ? reason.stack
+        : [heading, reason.stack].filter(Boolean).join('\n'),
+    );
+    reason = reason.cause;
+  }
+  if (typeof reason === 'string' && reason) parts.push(reason);
+  return parts.length ? parts.join('\n\nCaused by:\n') : undefined;
 }
 
 function readLog(storage: StorageAdapter) {
@@ -30,7 +49,9 @@ function readLog(storage: StorageAdapter) {
                 typeof entry.at === 'number' &&
                 Number.isFinite(new Date(entry.at).getTime()) &&
                 typeof entry.source === 'string' &&
-                typeof entry.message === 'string',
+                typeof entry.message === 'string' &&
+                (entry.details === undefined ||
+                  typeof entry.details === 'string'),
             )
             .slice(0, maxEntries)
         : [],
@@ -49,25 +70,30 @@ export function useErrorLog(storage: StorageAdapter, demo: boolean) {
   const [persistent, setPersistent] = useState(initial.persistent);
   const lastSaved = useRef(initial.entries);
 
-  const reportError = useCallback((source: string, message: string) => {
-    const entry = {
-      id: createId(),
-      at: Date.now(),
-      source: source.slice(0, 80),
-      message: message.slice(0, 500),
-    };
-    setEntries((previous) => {
-      const last = previous[0];
-      if (
-        last?.source === entry.source &&
-        last.message === entry.message &&
-        entry.at >= last.at &&
-        entry.at - last.at <= 3000
-      )
-        return previous;
-      return [entry, ...previous].slice(0, maxEntries);
-    });
-  }, []);
+  const reportError = useCallback(
+    (source: string, message: string, reason?: unknown) => {
+      const entry = {
+        id: createId(),
+        at: Date.now(),
+        source: source.slice(0, 80),
+        message,
+        details: describeError(reason),
+      };
+      setEntries((previous) => {
+        const last = previous[0];
+        if (
+          last?.source === entry.source &&
+          last.message === entry.message &&
+          last.details === entry.details &&
+          entry.at >= last.at &&
+          entry.at - last.at <= 3000
+        )
+          return previous;
+        return [entry, ...previous].slice(0, maxEntries);
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (demo || entries === lastSaved.current) return;
@@ -86,12 +112,14 @@ export function useErrorLog(storage: StorageAdapter, demo: boolean) {
       reportError(
         'App runtime',
         event.message || 'An unexpected error occurred.',
+        event.error,
       );
     }
     function onRejection(event: PromiseRejectionEvent) {
       reportError(
         'App runtime',
         errorMessage(event.reason, 'An asynchronous operation failed.'),
+        event.reason,
       );
     }
     window.addEventListener('error', onError);

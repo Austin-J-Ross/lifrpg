@@ -9,6 +9,13 @@ const formatDate = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'short',
 });
 
+function summarize(message: string) {
+  const firstLine = message.split('\n', 1)[0];
+  return firstLine.length > 160 || firstLine.length < message.length
+    ? firstLine.slice(0, 160) + '…'
+    : firstLine;
+}
+
 export function ErrorLogPage() {
   const { errorEntries, errorLogPersistent, clearErrorLog } = useApp();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -34,7 +41,7 @@ export function ErrorLogPage() {
       </div>
       {errorEntries.length ? (
         <ol className={styles.entries} aria-label="Recent errors">
-          {errorEntries.map(({ id, at, source, message }) => (
+          {errorEntries.map(({ id, at, source, message, details }) => (
             <li key={id} className={'surface ' + styles.entry}>
               <div className={styles.heading}>
                 <h2>{source}</h2>
@@ -42,7 +49,15 @@ export function ErrorLogPage() {
                   {formatDate.format(at)}
                 </time>
               </div>
-              <p>{message}</p>
+              <p>{summarize(message)}</p>
+              <details className={styles.details}>
+                <summary>Full error details</summary>
+                <pre>
+                  {details && !details.includes(message)
+                    ? message + '\n\n' + details
+                    : (details ?? message)}
+                </pre>
+              </details>
             </li>
           ))}
         </ol>

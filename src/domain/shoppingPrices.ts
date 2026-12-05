@@ -102,6 +102,7 @@ async function getJson<T>(
   timeout: number,
 ): Promise<T> {
   const controller = new AbortController();
+  const endpoint = url.split('?', 1)[0];
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const response = await fetch(url, {
@@ -109,11 +110,34 @@ async function getJson<T>(
       credentials: 'omit',
     });
     if (!response.ok)
-      throw Error(step + ' returned HTTP ' + response.status + '.');
+      throw Error(step + ' returned HTTP ' + response.status + '.', {
+        cause:
+          'GET ' +
+          endpoint +
+          '\nHTTP ' +
+          response.status +
+          ' ' +
+          response.statusText,
+      });
     return (await response.json()) as T;
   } catch (error) {
     if (controller.signal.aborted)
-      throw new PriceLookupTimeout(step + ' timed out.');
+      throw new PriceLookupTimeout(
+        step +
+          ' timed out.\nGET ' +
+          endpoint +
+          ' exceeded ' +
+          timeout / 1000 +
+          ' seconds.',
+        { cause: error },
+      );
+    if (error instanceof TypeError)
+      throw new Error(
+        step + ' could not reach the price service.\nGET ' + endpoint,
+        {
+          cause: error,
+        },
+      );
     throw error;
   } finally {
     clearTimeout(timer);

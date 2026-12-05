@@ -1158,6 +1158,20 @@ test('opens the Error Log from the menu and keeps recent failures until cleared'
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-05T15:00:00Z'));
+  await page.addInitScript(() => {
+    if (localStorage.getItem('quest-error-log-v1') !== null) return;
+    localStorage.setItem(
+      'quest-error-log-v1',
+      JSON.stringify([
+        {
+          id: 'older-error',
+          at: Date.parse('2026-12-04T15:00:00Z'),
+          source: 'Shopping price lookup',
+          message: 'Fetch is aborted',
+        },
+      ]),
+    );
+  });
   await page.route('https://prices.openfoodfacts.org/api/v1/**', (route) =>
     route.fulfill({ status: 503 }),
   );
@@ -1166,8 +1180,14 @@ test('opens the Error Log from the menu and keeps recent failures until cleared'
   await page.getByRole('button', { name: 'Add item' }).click();
   await expect(page.getByText('Lookup unavailable')).toBeVisible();
   await page.evaluate(() => {
+    const error = new Error(
+      'Unexpected test error. ' + 'x'.repeat(700) + ' Full message ending.',
+      {
+        cause: new TypeError('Underlying test cause.'),
+      },
+    );
     window.dispatchEvent(
-      new ErrorEvent('error', { message: 'Unexpected test error.' }),
+      new ErrorEvent('error', { message: error.message, error }),
     );
   });
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -1176,22 +1196,35 @@ test('opens the Error Log from the menu and keeps recent failures until cleared'
   const entries = page
     .getByRole('list', { name: 'Recent errors' })
     .getByRole('listitem');
-  await expect(entries).toHaveCount(2);
+  await expect(entries).toHaveCount(3);
   await expect(entries.first()).toContainText('Unexpected test error.');
-  await expect(entries.last()).toContainText(
+  await expect(entries.nth(1)).toContainText(
     'Open Prices product search returned HTTP 503.',
   );
-  await expect(entries.last().locator('time')).toHaveAttribute(
+  await expect(entries.nth(1).locator('time')).toHaveAttribute(
     'datetime',
     '2026-12-05T15:00:00.000Z',
   );
   await page.reload();
-  await expect(entries).toHaveCount(2);
+  await expect(entries).toHaveCount(3);
+  const toggle = entries
+    .first()
+    .getByText('Full error details', { exact: true });
+  const full = entries.first().locator('pre');
+  await expect(full).toBeHidden();
+  await toggle.click();
+  await expect(full).toBeVisible();
+  await expect(full).toContainText('Full message ending.');
+  await expect(full).toContainText('TypeError: Underlying test cause.');
+  await toggle.press('Enter');
+  await expect(full).toBeHidden();
+  await entries.last().getByText('Full error details', { exact: true }).click();
+  await expect(entries.last().locator('pre')).toHaveText('Fetch is aborted');
 
   await page.getByRole('button', { name: 'Clear log', exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Clear error log?' });
   await confirmation.getByRole('button', { name: 'Cancel' }).click();
-  await expect(entries).toHaveCount(2);
+  await expect(entries).toHaveCount(3);
   await page.getByRole('button', { name: 'Clear log', exact: true }).click();
   await confirmation.getByRole('button', { name: 'Clear log' }).click();
   await page.reload();
@@ -1287,9 +1320,17 @@ test('slow price searches get a separate request window and timed-out items can 
 
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.getByRole('link', { name: 'Error Log', exact: true }).click();
-    await expect(
-      page.getByText('Open Prices product search timed out.'),
-    ).toBeVisible();
+    await page.getByText('Full error details', { exact: true }).click();
+    const fullError = page
+      .getByRole('list', { name: 'Recent errors' })
+      .locator('pre');
+    await expect(fullError).toContainText(
+      'Open Prices product search timed out.',
+    );
+    await expect(fullError).toContainText(
+      'GET https://prices.openfoodfacts.org/api/v1/products exceeded 25 seconds.',
+    );
+    await expect(fullError).toContainText('AbortError');
   } finally {
     releaseSlowSearch();
     releaseTimedOutSearch();

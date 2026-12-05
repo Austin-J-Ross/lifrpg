@@ -41,9 +41,9 @@ export function DataTransfer() {
               const raw = exportOriginal();
               if (raw) download(raw, 'quest-original-save.json');
               else notify('No original save found.');
-            } catch {
+            } catch (error) {
               const message = 'Original browser storage is unavailable.';
-              reportError('Export original save', message);
+              reportError('Export original save', message, error);
               notify(message);
             }
           }}
@@ -68,7 +68,7 @@ export function DataTransfer() {
               setPending(text);
             } catch (error) {
               const message = errorMessage(error, 'Invalid backup.');
-              reportError('Read backup', message);
+              reportError('Read backup', message, error);
               notify(message);
             }
           }}
