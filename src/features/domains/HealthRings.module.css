@@ -40,58 +40,6 @@
   stroke-linejoin: round;
 }
 
-.tray {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(360px, calc(100% - 20px));
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #1b1819;
-}
-
-.heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.heading h3 {
-  font-size: 14px;
-}
-
-.heading span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.meter {
-  height: 14px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: #514a40;
-}
-
-.meter span {
-  display: block;
-  width: calc(var(--health) * 1%);
-  height: 100%;
-  background: hsl(calc(var(--health) * 1.2) 65% 65%);
-}
-
-.metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 12px 0 0;
-  padding: 0;
-  color: var(--muted);
-  list-style: none;
-}
 .slot {
   position: relative;
   display: grid;

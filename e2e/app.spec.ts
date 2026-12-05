@@ -44,12 +44,9 @@ test('domain health updates at midnight and heals at 7 a.m. without duplicates a
     .getByRole('navigation')
     .getByRole('link', { name: 'Home', exact: true })
     .click();
-  await page
-    .getByRole('button', { name: 'Financial health', exact: true })
-    .click();
   await expect(
-    page.getByRole('meter', { name: 'Financial health', exact: true }),
-  ).toHaveAttribute('aria-valuenow', '98');
+    page.getByRole('button', { name: 'Financial health', exact: true }),
+  ).toHaveAccessibleDescription('98 of 100 HP');
   await expect(
     page.getByText('Damage: −3 Financial', { exact: true }),
   ).toBeVisible();
@@ -62,7 +59,7 @@ test('validates and saves monthly costs and home HP independently', async ({
   await page.goto(origin + '/#/home');
   await page
     .getByRole('button', { name: 'Financial health', exact: true })
-    .press('ArrowUp');
+    .click();
   await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Life Stats' })
@@ -195,7 +192,7 @@ test('resizes large portrait uploads and rejects files over 10 MB', async ({
   await page.reload();
   await page
     .getByRole('button', { name: 'Physical health', exact: true })
-    .press('ArrowUp');
+    .click();
   await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Phys. Stats' })
@@ -220,7 +217,7 @@ test('saves mental stats and a log with one sentiment per entry', async ({
   await page.goto(origin + '/#/home');
   await page
     .getByRole('button', { name: 'Mental health', exact: true })
-    .press('ArrowUp');
+    .click();
   await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Mntl. Stats', exact: true })
@@ -278,7 +275,7 @@ test('logs a portrait status and saves physical stats across reloads', async ({
   await page.goto(origin + '/#/home');
   await page
     .getByRole('button', { name: 'Physical health', exact: true })
-    .press('ArrowUp');
+    .click();
   await page
     .getByRole('navigation')
     .getByRole('link', { name: 'Phys. Stats' })
@@ -336,28 +333,22 @@ test('logs a portrait status and saves physical stats across reloads', async ({
   );
 });
 
-test('opens a health tray with a meter and static metric labels', async ({
+test('opens the Stats shortcut with one press and dismisses it', async ({
   page,
 }) => {
   await page.goto(origin + '/#/home');
   const mental = page.getByRole('button', { name: 'Mental health' });
-  const physical = page.getByRole('button', { name: 'Physical health' });
+  const shortcut = page.getByRole('link', { name: 'Mntl. Stats' });
   await mental.click();
   await expect(mental).toHaveAttribute('aria-expanded', 'true');
-  await expect(
-    page.getByRole('meter', { name: 'Mental health' }),
-  ).toHaveAttribute('aria-valuenow', '100');
-  await expect(page.getByText('Sleep', { exact: true })).toBeVisible();
-  await physical.click();
-  await expect(mental).toHaveAttribute('aria-expanded', 'false');
-  const tray = page.getByRole('region', { name: 'Physical health' });
-  await expect(tray.getByRole('meter')).toHaveAttribute('aria-valuenow', '100');
-  await expect(tray.getByRole('listitem')).toHaveText(['Weight', 'Calories']);
-  await tray.getByText('Weight', { exact: true }).click();
-  await expect(page).toHaveURL(/#\/home$/);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await physical.click();
-  await expect(tray).toBeHidden();
+  await expect(shortcut).toBeVisible();
+  await expect(page.getByRole('meter')).toHaveCount(0);
+  await shortcut.press('Escape');
+  await expect(mental).toBeFocused();
+  await expect(shortcut).toHaveCount(0);
+  await mental.press('Enter');
+  await shortcut.click();
+  await expect(page).toHaveURL(/#\/mental$/);
 });
 
 test.describe('touch navigation', () => {

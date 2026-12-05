@@ -38,28 +38,9 @@ export function HealthRings() {
   const {
     state: { domainHealth },
   } = useApp();
-  const [selected, setSelected] = useState<Domain | null>(null);
   const [stats, setStats] = useState<Domain | null>(null);
-  const press = useRef<{
-    timer: ReturnType<typeof setTimeout>;
-    x: number;
-    y: number;
-  } | null>(null);
-  const held = useRef(false);
   const statsLink = useRef<HTMLAnchorElement>(null);
-  const trayId = useId();
-
-  function cancelPress() {
-    if (press.current) clearTimeout(press.current.timer);
-    press.current = null;
-  }
-
-  useEffect(() => cancelPress, []);
-
-  function showStats(domain: Domain) {
-    setSelected(null);
-    setStats(domain);
-  }
+  const shortcutId = useId();
 
   useEffect(() => {
     if (stats) statsLink.current?.focus({ preventScroll: true });
@@ -68,7 +49,6 @@ export function HealthRings() {
     ...domain,
     value: domainHealth?.domains[domain.name].hp ?? maxDomainHp,
   }));
-  const active = readings.find(({ name }) => name === selected);
 
   return (
     <>
@@ -87,64 +67,18 @@ export function HealthRings() {
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
             setStats(null);
-            setSelected(null);
             event.currentTarget.querySelector('button')?.focus();
           }}
         >
           <button
             type="button"
             aria-label={domain.name + ' health'}
-            aria-expanded={selected === domain.name}
-            aria-controls={trayId}
+            aria-expanded={stats === domain.name}
+            aria-controls={stats === domain.name ? shortcutId : undefined}
             className={styles['health-domain']}
             style={{ '--health': domain.value } as CSSProperties}
-            aria-description="Press and hold or press Arrow Up for stats."
-            title="Hold for stats"
-            onPointerDown={(event) => {
-              if (!event.isPrimary || event.button !== 0) return;
-              cancelPress();
-              held.current = false;
-              event.currentTarget.setPointerCapture(event.pointerId);
-              press.current = {
-                x: event.clientX,
-                y: event.clientY,
-                timer: setTimeout(() => {
-                  held.current = true;
-                  showStats(domain.name);
-                }, 500),
-              };
-            }}
-            onPointerMove={(event) => {
-              const start = press.current;
-              if (
-                start &&
-                Math.hypot(event.clientX - start.x, event.clientY - start.y) >
-                  10
-              )
-                cancelPress();
-            }}
-            onPointerUp={cancelPress}
-            onPointerCancel={cancelPress}
-            onLostPointerCapture={cancelPress}
-            onContextMenu={(event) => event.preventDefault()}
-            onKeyDown={(event) => {
-              if (
-                event.key === 'ArrowUp' ||
-                event.key === 'ContextMenu' ||
-                (event.shiftKey && event.key === 'F10')
-              ) {
-                event.preventDefault();
-                showStats(domain.name);
-              }
-            }}
-            onClick={(event) => {
-              if (event.detail && held.current) {
-                held.current = false;
-                return;
-              }
-              setStats(null);
-              setSelected(selected === domain.name ? null : domain.name);
-            }}
+            aria-description={domain.value + ' of ' + maxDomainHp + ' HP'}
+            onClick={() => setStats(stats === domain.name ? null : domain.name)}
           >
             <span className={styles['health-ring']}>
               <span className={styles['health-domain-icon']}>
@@ -155,6 +89,7 @@ export function HealthRings() {
           {stats === domain.name && (
             <NavLink
               ref={statsLink}
+              id={shortcutId}
               className={styles.stats}
               to={statsRoutes[domain.name].path}
               aria-label={statsRoutes[domain.name].label}
@@ -165,38 +100,6 @@ export function HealthRings() {
           )}
         </div>
       ))}
-      <div id={trayId} hidden={!active} className={styles.tray}>
-        {active && (
-          <section
-            aria-label={active.name + ' health'}
-            style={{ '--health': active.value } as CSSProperties}
-          >
-            <div className={styles.heading}>
-              <h3>{active.name} health</h3>
-              <span>
-                {active.value} / {maxDomainHp} HP
-              </span>
-            </div>
-            <div
-              className={styles.meter}
-              role="meter"
-              aria-label={active.name + ' health'}
-              aria-valuemin={0}
-              aria-valuemax={maxDomainHp}
-              aria-valuenow={active.value}
-            >
-              <span />
-            </div>
-            {active.metrics.length > 0 && (
-              <ul className={styles.metrics}>
-                {active.metrics.map((metric) => (
-                  <li key={metric}>{metric}</li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-      </div>
     </>
   );
 }
