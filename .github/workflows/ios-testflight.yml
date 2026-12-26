@@ -1,0 +1,54 @@
+name: Lifrpg iPhone build
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Sign and upload to TestFlight
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  iphone:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    steps:
+      - name: Load Lifrpg native project
+        env:
+          PROJECT_URL: ${{ secrets.IOS_PROJECT_ZIP_URL }}
+        run: |
+          set -euo pipefail
+          : "${PROJECT_URL:?Set the private IOS_PROJECT_ZIP_URL secret}"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$PROJECT_URL" -o project.zip
+          test "$(git hash-object project.zip)" = 2960a75a4cd6fa9fbb16124fc06afecbbd4d8e74
+          unzip -q project.zip
+          test -s Lifrpg-Xcode/App/App/public/index.html
+      - name: Compile for simulator
+        if: ${{ !inputs.publish }}
+        run: |
+          cd "$RUNNER_TEMP/Lifrpg-Xcode/App"
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Install signing tools
+        if: inputs.publish
+        run: |
+          python3 -m venv "$RUNNER_TEMP/signing-tools"
+          "$RUNNER_TEMP/signing-tools/bin/pip" install codemagic-cli-tools
+          echo "$RUNNER_TEMP/signing-tools/bin" >> "$GITHUB_PATH"
+      - name: Sign and upload
+        if: inputs.publish
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/Lifrpg-Xcode/App"
+          keychain initialize
+          app-store-connect fetch-signing-files com.lifrpg.quest --platform IOS --type IOS_APP_STORE --certificate-key=@env:CERTIFICATE_PRIVATE_KEY --create
+          keychain add-certificates
+          xcode-project use-profiles --project App.xcodeproj
+          xcodebuild archive -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Lifrpg.xcarchive" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Lifrpg.xcarchive" -exportPath "$RUNNER_TEMP/ipa" -exportOptionsPlist "$HOME/export_options.plist"
+          app-store-connect publish --path "$RUNNER_TEMP/ipa/"*.ipa
