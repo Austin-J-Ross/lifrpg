@@ -128,9 +128,9 @@ extension Domain {
 
     var meterColor: Color {
         switch self {
-        case .physical: Color(red: 1, green: 0.32, blue: 0.30)
-        case .mental: Color(red: 0.25, green: 0.64, blue: 1)
-        case .financial: Color(red: 1, green: 0.77, blue: 0.25)
+        case .physical: Color(.sRGB, red: 0xA1 / 255.0, green: 0xD1 / 255.0, blue: 0xB5 / 255.0)
+        case .mental: Color(.sRGB, red: 0x88 / 255.0, green: 0xCA / 255.0, blue: 0xF9 / 255.0)
+        case .financial: Color(.sRGB, red: 0xCA / 255.0, green: 0xD6 / 255.0, blue: 0xE8 / 255.0)
         }
     }
 }
