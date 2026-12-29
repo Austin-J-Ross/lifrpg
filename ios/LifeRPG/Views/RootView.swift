@@ -166,7 +166,7 @@ private struct HealthMeter: View {
                 MeterTrack().fill(.black.opacity(0.65))
                 MeterTrack(fraction: CGFloat(reading.hp) / 100).fill(domain.meterColor.gradient)
                 MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
-            }.frame(height: expanded ? 13 : 12)
+            }.frame(height: expanded ? 13 : 9)
             if expanded {
                 Text("\(reading.hp)/100").font(.subheadline.bold().monospacedDigit())
                     .foregroundStyle(RPGTheme.ink)
@@ -215,7 +215,7 @@ private struct CharacterBanner: View {
                 Image(systemName: "person.text.rectangle").font(.title2).frame(width: 44, height: 44)
             }.accessibilityLabel("Character sheet")
         }
-        .padding(.horizontal, 7).padding(.vertical, 1).background(RPGTheme.panel)
+        .padding(.horizontal, 7).padding(.vertical, 4).background(RPGTheme.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
         .sheet(isPresented: $showingSheet) { CharacterSheet() }
     }
