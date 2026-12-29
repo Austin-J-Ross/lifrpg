@@ -38,9 +38,79 @@ enum QuestSize: String, Codable, CaseIterable, Identifiable, Sendable {
         allCases.min { abs(Double($0.xp) - Double(xp)) < abs(Double($1.xp) - Double(xp)) } ?? .medium
     }
 }
+struct Avatar: Codable, Equatable {
+    enum Cut: String, Codable, CaseIterable {
+        case swept, crop, waves, long, shaved
+        case buzzed, horseshoe = "bald top", bun, bob, mohawk
+    }
+    enum Jaw: String, Codable, CaseIterable { case angular, soft, broad }
+    enum Expression: String, Codable, CaseIterable { case focused, calm, bright }
+    enum Beard: String, Codable, CaseIterable { case full, none, goatee, mustache, short }
+    enum Detail: String, Codable, CaseIterable { case plain, glasses, scar, earring }
+    enum Nose: String, Codable, CaseIterable { case straight, button, curved, wide }
+    enum Ear: String, Codable, CaseIterable { case small, round, pointed, large }
+    enum Brow: String, Codable, CaseIterable { case angled, flat, arched, thick }
+    enum Chin: String, Codable, CaseIterable { case classic, round, square, pointed }
+    enum Scene: String, Codable, CaseIterable { case peaks, castle, forest, city }
+    enum Outfit: String, Codable, CaseIterable {
+        case armor, hoodie, tee = "T-shirt", sweater
+    }
+    struct Dyes: Codable, Equatable {
+        var main = 6, secondary = 0, trim = 3
+    }
+    var jaw = Jaw.angular
+    var expression = Expression.focused
+    var cut = Cut.swept
+    var beard = Beard.full
+    // Older portraits stored a single detail and no size adjustments.
+    var detail = Detail.plain
+    private(set) var layers: Set<Detail>?
+    private(set) var pigments: [String: Int]?
+    private(set) var proportions: [String: Int]?
+
+    enum Feature: String { case nose, eye, ear }
+
+    func size(_ feature: Feature) -> Int {
+        min(135, max(70, proportions?[feature.rawValue] ?? 100))
+    }
+
+    mutating func resize(_ feature: Feature, to percent: Int) {
+        proportions = (proportions ?? [:]).merging([feature.rawValue: percent]) { _, new in new }
+    }
+
+    var details: Set<Detail> {
+        get { layers ?? (detail == .plain ? [] : [detail]) }
+        set {
+            layers = newValue.subtracting([.plain])
+            detail = Detail.allCases.first(where: { newValue.contains($0) && $0 != .plain }) ?? .plain
+        }
+    }
+
+    func pigment(_ item: Detail) -> Int? { pigments?[item.rawValue] }
+
+    mutating func recolor(_ item: Detail, to index: Int) {
+        pigments = (pigments ?? [:]).merging([item.rawValue: index]) { _, new in new }
+    }
+    var skin = 2, hair = 0, sky = 0
+    var nose = Nose.straight
+    var ear = Ear.small
+    var brow = Brow.angled
+    var chin = Chin.classic
+    var eyes = 0
+    var outfit = Outfit.armor
+    var scene = Scene.peaks
+    private(set) var outfits: [String: Dyes] = [:]
+    var dyes: Dyes {
+        get { outfits[outfit.rawValue] ?? Dyes() }
+        set { outfits[outfit.rawValue] = newValue }
+    }
+}
+
 struct Profile: Codable {
     var firstName = "", lastName = "", pronouns = "", location = "", bio = ""
     var portrait: String? = nil
+    var avatar: Avatar?
+    var useIllustration: Bool?
     var displayName: String { [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ").isEmpty ? "Adventurer" : [firstName, lastName].filter { !$0.isEmpty }.joined(separator: " ") }
 }
 struct Skill: Codable, Identifiable {

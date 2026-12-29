@@ -9,6 +9,34 @@ final class RulesTests: XCTestCase {
         s.quests = [Quest(id: "q", title: "Read", classId: "c", skillId: "s", deadline: 1_700_000_000_000, xp: 100, rate: 4, noDamage: false, damageTargets: [.financial])]
         return s
     }
+    func testPortraitBackup() throws {
+        var state = try Backup.decode(Backup.encode(fixture()))
+        XCTAssertNil(state.profile.avatar)
+        var custom = Avatar(jaw: .soft, expression: .bright, cut: .long, beard: .none, detail: .glasses,
+                            skin: 4, hair: 2, sky: 1, nose: .wide, ear: .large, brow: .arched, chin: .square, eyes: 3)
+        for (i, outfit) in Avatar.Outfit.allCases.enumerated() {
+            custom.outfit = outfit
+            custom.dyes = Avatar.Dyes(main: i, secondary: i + 1, trim: i + 2)
+        }
+        XCTAssertEqual(custom.details, [.glasses])
+        XCTAssertEqual(custom.size(.eye), 100)
+        custom.details.insert(.earring)
+        custom.details.insert(.scar)
+        custom.recolor(.earring, to: 9)
+        custom.recolor(.glasses, to: 4)
+        custom.resize(.nose, to: 120)
+        custom.resize(.ear, to: 80)
+        custom.resize(.eye, to: 110)
+        custom.scene = .castle
+        custom.outfit = .hoodie
+        XCTAssertEqual(custom.dyes, Avatar.Dyes(main: 1, secondary: 2, trim: 3))
+        state.profile.avatar = custom
+        state.profile.useIllustration = true
+        let restored = try Backup.decode(Backup.encode(state))
+        XCTAssertEqual(restored.profile.avatar, custom)
+        XCTAssertEqual(restored.profile.useIllustration, true)
+    }
+
     func testAwardAnimation() {
         let start = Skill(name: "Writing", xp: 90)
         let award = SkillAward(before: start, after: Skill(name: "Writing", xp: 490))

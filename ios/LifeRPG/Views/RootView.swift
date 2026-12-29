@@ -10,7 +10,8 @@ enum RPGTheme {
     static let damage = Color(red: 1, green: 0.52, blue: 0.49)
     static let paper = Color(red: 0.013, green: 0.018, blue: 0.029)
     static let slate = Color(red: 0.13, green: 0.17, blue: 0.23)
-    static let panel = LinearGradient(colors: [slate, Color(red: 0.055, green: 0.075, blue: 0.11)],
+    static let panel = LinearGradient(colors: [Color(red: 0.10, green: 0.13, blue: 0.175),
+                                                 Color(red: 0.065, green: 0.085, blue: 0.12)],
                                       startPoint: .topLeading, endPoint: .bottomTrailing)
     static let background = LinearGradient(colors: [Color(red: 0.035, green: 0.045, blue: 0.065), .black],
                                            startPoint: .top, endPoint: .bottom)
@@ -31,7 +32,7 @@ extension View {
 }
 
 private enum Destination: Hashable {
-    case classes, quests, shopping, stats(Domain)
+    case classes, quests, shopping, settings, stats(Domain)
 }
 
 extension Domain {
@@ -78,6 +79,7 @@ struct RootView: View {
                     case .classes: ClassesView()
                     case .quests: QuestsView(home: false)
                     case .shopping: ShoppingView()
+                    case .settings: MoreView()
                     case .stats(let domain): StatsView(kind: domain.stats)
                     }
                 }
@@ -102,18 +104,20 @@ struct RootView: View {
     }
 }
 
-struct HealthRing: View {
-    let domain: Domain
-    let hp: Int
-    var compact = false
-
-    private var icon: String {
-        switch domain {
+extension Domain {
+    var hudSymbol: String {
+        switch self {
         case .physical: "heart.fill"
         case .mental: "brain"
         case .financial: "dollarsign"
         }
     }
+}
+
+struct HealthRing: View {
+    let domain: Domain
+    let hp: Int
+    var compact = false
 
     var body: some View {
         let fraction = min(1, max(0, Double(hp) / 100))
@@ -123,7 +127,7 @@ struct HealthRing: View {
             Circle().fill(RPGTheme.paper).overlay(Circle().stroke(color.opacity(0.19), lineWidth: 3))
             Circle().trim(from: 0, to: fraction).stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Image(systemName: compact ? icon : domain.symbol)
+            Image(systemName: compact ? domain.hudSymbol : domain.symbol)
                 .font(compact ? .system(size: 14, weight: .bold) : .title3)
                 .foregroundStyle(color)
         }
@@ -196,21 +200,39 @@ private struct CharacterBanner: View {
     @Binding var focus: Domain?
     @State private var showingSheet = false
 
+    @AppStorage("minimalHUD") private var minimalHUD = false
+
+    @ViewBuilder private func meter(_ domain: Domain, hp: Int) -> some View {
+        if minimalHUD {
+            HealthRing(domain: domain, hp: hp, compact: true).frame(maxWidth: .infinity)
+        } else {
+            HStack(spacing: 8) {
+                Image(systemName: domain.hudSymbol).font(.system(size: 15, weight: .bold)).frame(width: 18)
+                ZStack {
+                    MeterTrack().fill(RPGTheme.paper)
+                    MeterTrack(fraction: CGFloat(hp) / 100).fill(domain.meterColor)
+                    MeterTrack().stroke(domain.meterColor.opacity(0.5), lineWidth: 0.8)
+                }.frame(height: 10)
+            }.foregroundStyle(domain.meterColor).frame(height: 28).contentShape(Rectangle())
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 6) {
-            Menu {
-                NavigationLink("Domain health") { HealthView() }
-                NavigationLink("Completion sound") { SoundView() }
-                NavigationLink("Siri & Shortcuts") { SiriHelpView() }
-                NavigationLink("Backups") { BackupView() }
-                NavigationLink("Settings & about") { MoreView() }
-            } label: {
-                Image(systemName: "line.3.horizontal").font(.title2).frame(width: 44, height: 44)
-            }.accessibilityLabel("Menu")
-            HStack(spacing: 2) {
+        HStack(spacing: 14) {
+            Button { showingSheet = true } label: {
+                if minimalHUD {
+                    Image(systemName: "person.text.rectangle").resizable().scaledToFit()
+                        .frame(width: 31, height: 28).frame(width: 44, height: 44)
+                } else {
+                    PortraitView(profile: store.state.profile, size: 74)
+                }
+            }.accessibilityLabel("Character sheet")
+                .accessibilityValue(minimalHUD ? "Minimal HUD" : "Portrait and bars")
+            let layout = minimalHUD ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
                 ForEach(Domain.allCases) { domain in
                     let reading = store.state.reading(domain)
-                    let meter = HealthRing(domain: domain, hp: reading.hp, compact: true)
+                    let meter = meter(domain, hp: reading.hp)
                     Group {
                         if reading.critical {
                             Button { focus = domain } label: { meter }
@@ -224,13 +246,18 @@ private struct CharacterBanner: View {
                     .accessibilityValue("\(reading.hp) of 100 \(domain.points)")
                 }
             }
-            Spacer(minLength: 0)
-            Button { showingSheet = true } label: {
-                Image(systemName: "person.text.rectangle").resizable().scaledToFit()
-                    .frame(width: 34, height: 30).frame(width: 44, height: 44)
-            }.accessibilityLabel("Character sheet")
+            Menu {
+                NavigationLink("Domain health") { HealthView() }
+                NavigationLink("Completion sound") { SoundView() }
+                NavigationLink("Siri & Shortcuts") { SiriHelpView() }
+                NavigationLink("Backups") { BackupView() }
+                NavigationLink("Settings & about", value: Destination.settings)
+            } label: {
+                Image(systemName: "line.3.horizontal").font(.title2).frame(width: 44, height: 44)
+            }.accessibilityLabel("Menu")
         }
-        .padding(.leading, 7).padding(.trailing, 12).padding(.vertical, 10).background(RPGTheme.panel)
+        .padding(.leading, minimalHUD ? 12 : 18).padding(.trailing, 10)
+        .frame(height: minimalHUD ? 64 : 102).background(RPGTheme.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
         .sheet(isPresented: $showingSheet) { CharacterSheet() }
     }
@@ -249,7 +276,19 @@ private struct CharacterSheet: View {
                     let age = store.state.physical?.stats["age"] ?? ""
                     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 18))
                     layout {
-                        PortraitView(portrait: profile.portrait, size: 94)
+                        NavigationLink {
+                            PortraitStudio(avatar: profile.avatar ?? Avatar()) { avatar in
+                                store.change { state in
+                                    state.profile.avatar = avatar
+                                    state.profile.useIllustration = true
+                                }
+                            }
+                        } label: {
+                            PortraitView(profile: profile, size: 94)
+                                .overlay(alignment: .bottomTrailing) {
+                                    Image(systemName: "pencil").padding(6).background(RPGTheme.paper, in: Circle())
+                                }
+                        }.accessibilityLabel("Create portrait")
                         VStack(alignment: .leading, spacing: 5) {
                             Text(profile.displayName).font(.custom("Georgia", size: 26, relativeTo: .title2))
                                 .foregroundStyle(RPGTheme.gold)
@@ -544,15 +583,14 @@ private extension Date {
 }
 
 struct PortraitView: View {
-    var portrait: String?
+    let profile: Profile
     var size: CGFloat
     var body: some View {
         Group {
-            if let portrait, let data = Data(base64Encoded: String(portrait.split(separator: ",").last ?? "")), let image = UIImage(data: data) {
+            if profile.useIllustration != true, let portrait = profile.portrait, let data = Data(base64Encoded: String(portrait.split(separator: ",").last ?? "")), let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
-                Image(systemName: "diamond").resizable().scaledToFit().padding(size * 0.22)
-                    .foregroundStyle(RPGTheme.gold)
+                FacetedPortrait(avatar: profile.avatar ?? Avatar())
             }
         }
         .frame(width: size, height: size).background(RPGTheme.paper).clipShape(RoundedRectangle(cornerRadius: 7)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(RPGTheme.line))

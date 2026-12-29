@@ -22,6 +22,124 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(app.buttons["questLog"].waitForExistence(timeout: 5))
     }
 
+    func testHaircuts() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Character sheet"].waitForExistence(timeout: 10))
+        func snapshot(_ name: String) {
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        var previous = "Swept"
+        for cut in ["Buzzed", "Bald Top"] {
+            app.buttons["Character sheet"].tap()
+            app.buttons["Create portrait"].tap()
+            app.segmentedControls.buttons["Hair"].tap()
+            XCTAssertTrue(app.buttons[previous].isSelected)
+            app.buttons[cut].tap()
+            XCTAssertTrue(app.buttons[cut].isSelected)
+            snapshot(cut)
+            app.buttons["Save"].tap()
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 5))
+            snapshot(cut + "HUD")
+            previous = cut
+        }
+    }
+
+    func testPortraitSliders() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Character sheet"].waitForExistence(timeout: 10))
+        app.buttons["Character sheet"].tap()
+        app.buttons["Create portrait"].tap()
+        app.buttons["Soft"].swipeUp()
+        app.sliders["Nose size"].adjust(toNormalizedSliderPosition: 0.9)
+        app.sliders["Ear size"].adjust(toNormalizedSliderPosition: 0.85)
+        app.segmentedControls.buttons["Eyes"].tap()
+        app.sliders["Eye size"].adjust(toNormalizedSliderPosition: 0.8)
+        app.segmentedControls.buttons["Style"].tap()
+        for item in ["Glasses", "Scar", "Earring"] { app.buttons[item].tap() }
+        app.sliders["Glasses color"].adjust(toNormalizedSliderPosition: 0.57)
+        app.sliders["Scar color"].adjust(toNormalizedSliderPosition: 0.35)
+        app.sliders["Earring color"].adjust(toNormalizedSliderPosition: 0.75)
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = "Details"
+        image.lifetime = .keepAlways
+        add(image)
+        app.buttons["Save"].tap()
+        app.buttons["Create portrait"].tap()
+        app.segmentedControls.buttons["Style"].tap()
+        for item in ["Glasses", "Scar", "Earring"] { XCTAssertTrue(app.buttons[item].isSelected) }
+        app.buttons["Plain"].tap()
+        XCTAssertFalse(app.sliders["Glasses color"].exists)
+    }
+
+    func testAvatarAndHUD() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot"]
+        app.launch()
+        func snapshot(_ name: String) {
+            let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        XCTAssertTrue(app.buttons["Character sheet"].waitForExistence(timeout: 10))
+        snapshot("DefaultHUD")
+        app.buttons["Character sheet"].tap()
+        app.buttons["Create portrait"].tap()
+        XCTAssertTrue(app.buttons["Soft"].waitForExistence(timeout: 5))
+        snapshot("Creator")
+        app.buttons["Soft"].tap()
+        app.buttons["Medium olive"].tap()
+        snapshot("Skin")
+        app.segmentedControls.buttons["Hair"].tap()
+        app.buttons["Long"].tap()
+        app.buttons["None"].tap()
+        app.buttons["Copper"].tap()
+        snapshot("Hair")
+        app.segmentedControls.buttons["Style"].tap()
+        app.buttons["Glasses"].tap()
+        app.segmentedControls.buttons["Eyes"].tap()
+        app.buttons["Blue"].tap()
+        app.buttons["Arched"].tap()
+        snapshot("Eyes")
+        app.segmentedControls.buttons["Outfit"].tap()
+        app.buttons["Hoodie"].tap()
+        app.buttons["Ocean"].firstMatch.tap()
+        snapshot("Outfit")
+        app.segmentedControls.buttons["Style"].tap()
+        app.buttons["Moonrise"].tap()
+        for scene in ["City", "Forest", "Castle"] {
+            app.buttons[scene].tap()
+            snapshot(scene)
+        }
+        app.buttons["Save"].tap()
+        app.buttons["Create portrait"].tap()
+        XCTAssertTrue(app.buttons["Soft"].isSelected)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Done"].tap()
+        snapshot("CustomHUD")
+        for minimal in [true, false] {
+            app.buttons["Menu"].tap()
+            app.buttons["Settings & about"].tap()
+            let toggle = app.switches.firstMatch
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            if (toggle.value as? String == "1") != minimal {
+                toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            }
+            app.buttons["homeShortcut"].tap()
+            XCTAssertTrue(app.buttons["Character sheet"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.buttons["Character sheet"].value as? String, minimal ? "Minimal HUD" : "Portrait and bars")
+            snapshot(minimal ? "MinimalHUD" : "PortraitHUD")
+        }
+    }
+
     func testCharacterSheet() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo-screenshot", "--critical-health"]

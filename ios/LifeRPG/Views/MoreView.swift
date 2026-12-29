@@ -5,8 +5,13 @@ import UniformTypeIdentifiers
 import UIKit
 
 struct MoreView: View {
+    @AppStorage("minimalHUD") private var minimalHUD = false
     var body: some View {
         List {
+            Toggle(isOn: $minimalHUD) {
+                Text("Minimal HUD")
+                Text("Show health rings in place of the portrait and bars.").font(.caption)
+            }
             NavigationLink("Profile") { ProfileView() }
             NavigationLink("Domain health") { HealthView() }
             NavigationLink("Physical stats") { StatsView(kind: .physical) }
@@ -30,6 +35,7 @@ struct ProfileView: View {
     @State private var profile = Profile()
     @State private var age = ""
     @State private var photo: PhotosPickerItem?
+    @State private var editingAvatar = false
     @State private var photoError: String?
     @State private var saved = false
     var body: some View {
@@ -37,8 +43,22 @@ struct ProfileView: View {
             Section("Portrait") {
                 HStack {
                     Spacer()
-                    PortraitView(portrait: profile.portrait, size: 120)
+                    PortraitView(profile: profile, size: 120)
                     Spacer()
+                }
+                Button("Create portrait") { editingAvatar = true }
+                    .sheet(isPresented: $editingAvatar) {
+                        NavigationStack {
+                            PortraitStudio(avatar: profile.avatar ?? Avatar(), action: "Apply") { avatar in
+                                profile.avatar = avatar
+                                profile.useIllustration = true
+                                return true
+                            }
+                        }
+                    }
+                if profile.portrait != nil {
+                    Toggle("Use illustration", isOn: Binding(get: { profile.useIllustration == true },
+                                                           set: { profile.useIllustration = $0 }))
                 }
                 PhotosPicker("Choose photo", selection: $photo, matching: .images)
                 if profile.portrait != nil { Button("Remove photo", role: .destructive) { profile.portrait = nil } }
@@ -83,6 +103,7 @@ struct ProfileView: View {
                     let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
                     let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
                     guard let jpeg = resized.jpegData(compressionQuality: 0.7) else { throw SaveError.invalid("Could not resize photo.") }
+                    profile.useIllustration = false
                     profile.portrait = "data:image/jpeg;base64," + jpeg.base64EncodedString()
                     photoError = nil
                 } catch { photoError = error.localizedDescription }
@@ -190,7 +211,7 @@ struct StatsView: View {
             }.listRowBackground(RPGTheme.panel)
             if kind == .physical {
                 Section {
-                    PortraitView(portrait: store.state.profile.portrait, size: 110).frame(maxWidth: .infinity)
+                    PortraitView(profile: store.state.profile, size: 110).frame(maxWidth: .infinity)
                     Picker("Units", selection: $units) { Text("Imperial").tag("imperial"); Text("Metric").tag("metric") }
                         .onChange(of: units) { _, value in store.change { state in
                             var p = state.physical ?? PhysicalProfile(); p.units = value; state.physical = p
