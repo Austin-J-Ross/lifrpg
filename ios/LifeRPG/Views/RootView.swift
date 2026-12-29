@@ -105,15 +105,31 @@ struct RootView: View {
 struct HealthRing: View {
     let domain: Domain
     let hp: Int
+    var compact = false
+
+    private var icon: String {
+        switch domain {
+        case .physical: "heart.fill"
+        case .mental: "brain"
+        case .financial: "dollarsign"
+        }
+    }
+
     var body: some View {
         let fraction = min(1, max(0, Double(hp) / 100))
         let color = domain.meterColor
+        let diameter: CGFloat = compact ? 32 : 42
         ZStack {
-            Circle().fill(RPGTheme.paper).overlay(Circle().stroke(RPGTheme.slate, lineWidth: 3))
+            Circle().fill(RPGTheme.paper).overlay(Circle().stroke(color.opacity(0.19), lineWidth: 3))
             Circle().trim(from: 0, to: fraction).stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Image(systemName: domain.symbol).font(.title3).foregroundStyle(color)
-        }.frame(width: 42, height: 42).padding(3)
+            Image(systemName: compact ? icon : domain.symbol)
+                .font(compact ? .system(size: 14, weight: .bold) : .title3)
+                .foregroundStyle(color)
+        }
+        .frame(width: diameter, height: diameter)
+        .padding(compact ? 6 : 3)
+        .contentShape(Rectangle())
     }
 }
 
@@ -154,10 +170,9 @@ private struct MeterTrack: Shape {
 private struct HealthMeter: View {
     let domain: Domain
     let reading: DomainReading
-    var expanded = false
 
     var body: some View {
-        HStack(spacing: expanded ? 10 : 5) {
+        HStack(spacing: 10) {
             Text(domain.points)
                 .font(.system(.headline, design: .rounded, weight: .heavy))
                 .foregroundStyle(domain.meterColor)
@@ -166,14 +181,12 @@ private struct HealthMeter: View {
                 MeterTrack().fill(.black.opacity(0.65))
                 MeterTrack(fraction: CGFloat(reading.hp) / 100).fill(domain.meterColor.gradient)
                 MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
-            }.frame(height: expanded ? 13 : 9)
-            if expanded {
-                Text("\(reading.hp)/100").font(.subheadline.bold().monospacedDigit())
-                    .foregroundStyle(RPGTheme.ink)
-            }
+            }.frame(height: 13)
+            Text("\(reading.hp)/100").font(.subheadline.bold().monospacedDigit())
+                .foregroundStyle(RPGTheme.ink)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .frame(minHeight: expanded ? 24 : 44)
+        .frame(minHeight: 24)
         .contentShape(Rectangle())
     }
 }
@@ -194,10 +207,10 @@ private struct CharacterBanner: View {
             } label: {
                 Image(systemName: "line.3.horizontal").font(.title2).frame(width: 44, height: 44)
             }.accessibilityLabel("Menu")
-            HStack(spacing: 12) {
+            HStack(spacing: 2) {
                 ForEach(Domain.allCases) { domain in
                     let reading = store.state.reading(domain)
-                    let meter = HealthMeter(domain: domain, reading: reading)
+                    let meter = HealthRing(domain: domain, hp: reading.hp, compact: true)
                     Group {
                         if reading.critical {
                             Button { focus = domain } label: { meter }
@@ -211,11 +224,13 @@ private struct CharacterBanner: View {
                     .accessibilityValue("\(reading.hp) of 100 \(domain.points)")
                 }
             }
+            Spacer(minLength: 0)
             Button { showingSheet = true } label: {
-                Image(systemName: "person.text.rectangle").font(.title2).frame(width: 44, height: 44)
+                Image(systemName: "person.text.rectangle").resizable().scaledToFit()
+                    .frame(width: 34, height: 30).frame(width: 44, height: 44)
             }.accessibilityLabel("Character sheet")
         }
-        .padding(.horizontal, 7).padding(.vertical, 4).background(RPGTheme.panel)
+        .padding(.leading, 7).padding(.trailing, 12).padding(.vertical, 10).background(RPGTheme.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
         .sheet(isPresented: $showingSheet) { CharacterSheet() }
     }
@@ -255,7 +270,7 @@ private struct CharacterSheet: View {
                                         Spacer()
                                         Image(systemName: "chevron.right").font(.caption)
                                     }
-                                    HealthMeter(domain: domain, reading: reading, expanded: true)
+                                    HealthMeter(domain: domain, reading: reading)
                                 }.contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
