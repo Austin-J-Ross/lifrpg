@@ -139,12 +139,13 @@ private struct MeterTrack: Shape {
     var fraction: CGFloat = 1
 
     func path(in rect: CGRect) -> Path {
-        // Interpolate both edges so a near-empty meter still has a solid sliver.
+        // Measure from the bottom of the bevel so low values remain visible.
         let inset = min(rect.height * 0.22, rect.width * 0.1)
+        let right = rect.minX + inset + (rect.width - inset) * fraction
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.minX + rect.width * fraction, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.minX + inset + (rect.width - 2 * inset) * fraction, y: rect.maxY))
+        path.addLine(to: CGPoint(x: right, y: rect.minY))
+        path.addLine(to: CGPoint(x: right, y: rect.maxY))
         path.addLine(to: CGPoint(x: rect.minX + inset, y: rect.maxY))
         path.closeSubpath()
         return path
