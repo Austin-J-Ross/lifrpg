@@ -139,14 +139,13 @@ private struct MeterTrack: Shape {
     var fraction: CGFloat = 1
 
     func path(in rect: CGRect) -> Path {
-        // Measure from the bottom of the bevel so low values remain visible.
         let inset = min(rect.height * 0.22, rect.width * 0.1)
-        let right = rect.minX + inset + (rect.width - inset) * fraction
+        let right = rect.minX + (rect.width - inset) * fraction
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-        path.addLine(to: CGPoint(x: right, y: rect.minY))
+        path.move(to: CGPoint(x: rect.minX + inset, y: rect.minY))
+        path.addLine(to: CGPoint(x: right + inset, y: rect.minY))
         path.addLine(to: CGPoint(x: right, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX + inset, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
         return path
     }
@@ -163,16 +162,10 @@ private struct HealthMeter: View {
                 .font(.system(.headline, design: .rounded, weight: .heavy))
                 .foregroundStyle(domain.meterColor)
                 .fixedSize()
-            ZStack(alignment: .trailing) {
+            ZStack {
                 MeterTrack().fill(.black.opacity(0.65))
                 MeterTrack(fraction: CGFloat(reading.hp) / 100).fill(domain.meterColor.gradient)
                 MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
-                if reading.critical {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.black, RPGTheme.damage)
-                        .font(.system(size: 16, weight: .bold))
-                }
             }.frame(height: expanded ? 13 : 12)
             if expanded {
                 Text("\(reading.hp)/100").font(.subheadline.bold().monospacedDigit())
