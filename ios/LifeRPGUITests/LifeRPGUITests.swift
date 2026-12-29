@@ -72,3 +72,37 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertFalse(complete.exists)
     }
 }
+
+extension LifeRPGUITests {
+    func testCriticalRecovery() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot", "--critical-health"]
+        app.launch()
+        let recovery = app.buttons["Mental recovery"]
+        XCTAssertTrue(recovery.waitForExistence(timeout: 10))
+        app.buttons["Later"].tap()
+        XCTAssertFalse(app.buttons["Later"].exists)
+        recovery.tap()
+        app.buttons["Create healing quest"].tap()
+        let title = app.textFields["What will you do?"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Take a walk")
+        app.buttons["Save"].tap()
+        let complete = app.buttons["Complete Take a walk"]
+        if !complete.waitForExistence(timeout: 2) || !complete.isHittable { app.swipeUp() }
+        XCTAssertTrue(complete.waitForExistence(timeout: 5))
+        complete.tap()
+        app.buttons["Confirm completion"].tap()
+        XCTAssertTrue(app.staticTexts["Mental · +15 HP"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        let healed = app.buttons["Mental healing quest"]
+        if !healed.waitForExistence(timeout: 2) { app.swipeDown() }
+        XCTAssertTrue(healed.waitForExistence(timeout: 5))
+        XCTAssertEqual(healed.value as? String, "20 of 100 HP")
+        XCTAssertFalse(recovery.exists)
+        app.buttons["newHealingQuest"].tap()
+        XCTAssertTrue(app.navigationBars["Healing quest"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+    }
+}

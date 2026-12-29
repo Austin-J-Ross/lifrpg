@@ -168,7 +168,7 @@ private struct QuestCard: View {
         let damage = quest.damageDealt ?? 0
         HStack(alignment: .top, spacing: 6) {
             Button(action: complete) {
-                Image(systemName: kind.symbol).font(.title3.bold()).foregroundStyle(kind.color)
+                Image(systemName: quest.healingDomain == nil ? kind.symbol : "heart.fill").font(.title3.bold()).foregroundStyle(quest.healingDomain == nil ? kind.color : .green)
                     .frame(width: 34, height: 34).background(kind.color.opacity(0.09), in: Circle())
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.borderless).accessibilityLabel("Complete \(quest.title)")
@@ -176,9 +176,15 @@ private struct QuestCard: View {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
                 layout {
                     Text(quest.title).font(.headline).foregroundStyle(RPGTheme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("+\(quest.xp) XP").font(.subheadline.bold()).foregroundStyle(RPGTheme.xp).fixedSize()
+                    if quest.healingDomain != nil, let size = quest.size {
+                        Text("+\(size.healingHP) HP").font(.subheadline.bold()).foregroundStyle(.green).fixedSize()
+                    } else {
+                        Text("+\(quest.xp) XP").font(.subheadline.bold()).foregroundStyle(RPGTheme.xp).fixedSize()
+                    }
                 }
-                if let entry {
+                if let domain = quest.healingDomain {
+                    Text("\(domain.rawValue) · Healing quest").font(.subheadline)
+                } else if let entry {
                     Text("\(entry.name) · \(entry.skills.first(where: { $0.id == quest.skillId })?.name ?? "")")
                         .font(.subheadline)
                     let targets = quest.targets(in: entry).map(\.rawValue).joined(separator: ", ")
@@ -187,7 +193,7 @@ private struct QuestCard: View {
                 HStack {
                     Text(quest.due, format: .dateTime.month().day().year()).foregroundStyle(overdue ? RPGTheme.damage : RPGTheme.gold)
                     Spacer()
-                    Text("Damage: \(damage) HP").foregroundStyle(damage > 0 ? RPGTheme.damage : RPGTheme.muted)
+                    if quest.healingDomain == nil { Text("Damage: \(damage) HP").foregroundStyle(damage > 0 ? RPGTheme.damage : RPGTheme.muted) }
                 }
             }.font(.caption).foregroundStyle(RPGTheme.muted).padding(.vertical, 5)
         }
@@ -201,14 +207,28 @@ private struct QuestCard: View {
 struct QuestsView: View {
     @EnvironmentObject var store: RPGStore
     var home: Bool
+    @State private var healing: Domain?
     @State private var editing: Quest?
     @State private var newQuest = false
     @State private var firstClass = false
     @State private var completing: Quest?
     @State private var filter: QuestKind?
     @State private var deleting: Quest?
+    @State private var focus: Domain?
+
+    private var critical: Domain? {
+        if let focus, store.state.reading(focus).critical { return focus }
+        return Domain.allCases.first {
+            let reading = store.state.reading($0)
+            return reading.critical && reading.recoveryDismissed != true
+        }
+    }
+
     private var active: [Quest] {
-        store.state.quests.filter { $0.active && (filter == nil || ($0.kind ?? .quest) == filter) }.sorted { $0.deadline < $1.deadline }
+        store.state.quests.filter { $0.active && (filter == nil || ($0.kind ?? .quest) == filter) }.sorted { a, b in
+            if a.deadline != b.deadline { return a.deadline < b.deadline }
+            return a.healingDomain != nil && b.healingDomain == nil
+        }
     }
     private var controls: some View {
         HStack(spacing: 10) {
@@ -225,6 +245,12 @@ struct QuestsView: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer()
+            if !home || critical == nil {
+                Button { healing = .physical } label: {
+                    Label("Heal", systemImage: "heart.fill").font(.subheadline.bold())
+                        .foregroundStyle(RPGTheme.gold).frame(minHeight: 44)
+                }.accessibilityIdentifier("newHealingQuest")
+            }
             Button {
                 if store.state.classes.isEmpty { firstClass = true } else { newQuest = true }
             } label: {
@@ -250,6 +276,10 @@ struct QuestsView: View {
             }
             List {
                 Group {
+                    if home {
+                        PersonalHUD(healing: $healing, completing: $completing, focus: $focus, critical: critical)
+                            .listRowInsets(EdgeInsets())
+                    }
                     VStack(alignment: .leading, spacing: 8) {
                         controls
                         if !active.isEmpty {
@@ -323,7 +353,16 @@ struct QuestsView: View {
             if !store.state.classes.isEmpty { newQuest = true }
         }) { ClassEditor(entry: nil) }
         .sheet(isPresented: $newQuest) { QuestEditor(quest: nil, initialKind: filter ?? .quest) }
-        .sheet(item: $editing) { QuestEditor(quest: $0) }
+        .sheet(item: $healing) { domain in
+            HealingEditor(domain: domain) {
+                focus = nil
+                if filter == .habit { filter = nil }
+            }
+        }
+        .sheet(item: $editing) { quest in
+            if let domain = quest.healingDomain { HealingEditor(domain: domain, original: quest) }
+            else { QuestEditor(quest: quest) }
+        }
         .fullScreenCover(item: $completing) { QuestCompletion(quest: $0) }
         .confirmationDialog("Delete this quest?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -446,5 +485,139 @@ struct QuestEditor: View {
             if let i = state.quests.firstIndex(where: { $0.id == next.id }) { state.quests[i] = next }
             else { state.quests.append(next) }
         }) { dismiss() }
+    }
+}
+
+private struct PersonalHUD: View {
+    @EnvironmentObject var store: RPGStore
+    @Binding var healing: Domain?
+    @Binding var completing: Quest?
+    @Binding var focus: Domain?
+    let critical: Domain?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 14) {
+                ForEach(Domain.allCases) { domain in
+                    let reading = store.state.reading(domain)
+                    Button {
+                        if reading.critical { focus = domain }
+                        else { healing = domain }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 3) {
+                                if reading.critical { Image(systemName: "exclamationmark.circle.fill") }
+                                Text(domain.rawValue).font(.caption.weight(.semibold))
+                            }
+                            .foregroundStyle(reading.critical ? RPGTheme.damage : RPGTheme.muted)
+                            ProgressView(value: Double(reading.hp), total: 100)
+                                .tint(reading.hp < 25 ? RPGTheme.damage : reading.hp < 50 ? RPGTheme.gold : .green)
+                            Text("\(reading.hp)/100").font(.caption.bold().monospacedDigit())
+                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(domain.rawValue) \(reading.critical ? "recovery" : "healing quest")")
+                    .accessibilityValue("\(reading.hp) of 100 HP")
+                }
+            }
+            if let domain = critical {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("\(domain.rawValue) health · 5/100", systemImage: "exclamationmark.circle.fill")
+                        .font(.headline).foregroundStyle(RPGTheme.damage)
+                    if let quest = Rules.recommendedQuest(for: domain, in: store.state) {
+                        Button { completing = quest } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Clear first · \(quest.rate) HP/day").font(.caption).foregroundStyle(RPGTheme.muted)
+                                    Text(quest.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                            }.frame(minHeight: 44)
+                        }.buttonStyle(.plain)
+                    } else {
+                        Text("No overdue tasks are causing damage.").font(.subheadline)
+                    }
+                    HStack {
+                        Button("Create healing quest") { healing = domain }
+                            .buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
+                        Spacer()
+                        Button("Later") {
+                            focus = nil
+                            store.change { $0.domainHealth?.domains[domain.rawValue]?.recoveryDismissed = true }
+                        }.buttonStyle(.borderless)
+                    }.font(.subheadline.weight(.semibold))
+                }.padding(12).metalPanel()
+            }
+        }.padding(.horizontal, 16).padding(.top, 10)
+    }
+}
+
+private struct HealingEditor: View {
+    @EnvironmentObject var store: RPGStore
+    @Environment(\.dismiss) private var dismiss
+    let original: Quest?
+    let onSave: () -> Void
+    @State private var domain: Domain
+    @State private var title: String
+    @State private var due: Date
+    @State private var size: QuestSize
+
+    init(domain: Domain, original: Quest? = nil, onSave: @escaping () -> Void = {}) {
+        self.onSave = onSave
+        self.original = original
+        _domain = State(initialValue: domain)
+        _title = State(initialValue: original?.title ?? "")
+        _size = State(initialValue: original?.size ?? .medium)
+        _due = State(initialValue: original?.due ?? Date())
+    }
+
+    private var clean: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("One-time quest") {
+                    TextField("What will you do?", text: $title)
+                    Picker("Health", selection: $domain) {
+                        ForEach(Domain.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    DatePicker("Due", selection: $due, displayedComponents: .date)
+                }
+                Section("Healing reward") {
+                    Picker("Size", selection: $size) {
+                        ForEach(QuestSize.allCases) { Text("\($0.label) · +\($0.healingHP) HP").tag($0) }
+                    }
+                    let hp = store.state.reading(domain).hp
+                    let next = min(100, hp + size.healingHP)
+                    LabeledContent(domain.rawValue, value: "\(hp) → \(next) HP")
+                    ProgressView(value: Double(next), total: 100).tint(.green)
+                    Text("Restores up to \(size.healingHP) HP on completion. No XP or late penalty.")
+                        .font(.footnote).foregroundStyle(RPGTheme.muted)
+                }
+                if clean.count > 90 { Text("Use 90 characters or fewer.") }
+            }.rpgPage()
+            .navigationTitle("Healing quest").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        var quest = Quest.healing(domain, title: clean, size: size, due: due)
+                        if store.change({ state in
+                            if let original {
+                                guard let i = state.quests.firstIndex(where: { $0.id == original.id && $0.active }) else { return }
+                                quest.id = original.id
+                                state.quests[i] = quest
+                            } else {
+                                state.quests.append(quest)
+                                if state.reading(domain).critical {
+                                    state.domainHealth?.domains[domain.rawValue]?.recoveryDismissed = true
+                                }
+                            }
+                        }) { onSave(); dismiss() }
+                    }.disabled(clean.isEmpty || clean.count > 90)
+                }
+            }
+        }
     }
 }

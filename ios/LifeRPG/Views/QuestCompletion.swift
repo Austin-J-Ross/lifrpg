@@ -4,6 +4,7 @@ struct QuestCompletion: View {
     @EnvironmentObject var store: RPGStore
     @Environment(\.dismiss) private var dismiss
     let quest: Quest
+    @State private var restored: Int?
     @State private var award: SkillAward?
     @State private var start = Date()
     @State private var finished = false
@@ -19,14 +20,37 @@ struct QuestCompletion: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Image(systemName: award == nil ? (quest.kind ?? .quest).symbol : "checkmark.seal.fill")
-                        Text(award == nil ? (habit ? "Complete habit?" : "Complete quest?") :
+                        Image(systemName: award == nil && restored == nil ? (quest.kind ?? .quest).symbol : "checkmark.seal.fill")
+                        Text(award == nil && restored == nil ? (habit ? "Complete habit?" : "Complete quest?") :
                                 (habit ? "Habit complete" : "Quest complete"))
                             .font(.custom("Georgia", size: 25, relativeTo: .title2))
                             .accessibilityAddTraits(.isHeader)
                     }.foregroundStyle(RPGTheme.gold)
                     Text(quest.title).font(.headline).foregroundStyle(RPGTheme.ink)
-                    if let award {
+                    if let domain = quest.healingDomain, let size = quest.size {
+                        let hp = store.state.reading(domain).hp
+                        if let restored {
+                            Text("\(domain.rawValue) · +\(restored) HP").font(.title2.bold()).foregroundStyle(.green)
+                            ProgressView(value: Double(hp), total: 100).tint(.green)
+                            Text("\(hp)/100 HP")
+                            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
+                        } else {
+                            Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) HP")
+                            Button("Confirm completion") {
+                                var gain: Int?
+                                if store.change({ state in
+                                    guard state.quests.contains(where: { $0.id == quest.id && $0.active }) else { return }
+                                    let before = state.reading(domain).hp
+                                    Rules.complete(quest.id, in: &state)
+                                    gain = state.reading(domain).hp - before
+                                }), let gain {
+                                    restored = gain
+                                    store.playSound()
+                                } else { dismiss() }
+                            }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
+                            Button("Cancel", role: .cancel) { dismiss() }
+                        }
+                    } else if let award {
                         SkillAwardView(award: award, start: start, finished: finished)
                         Button { dismiss() } label: {
                             Text("Done").frame(maxWidth: .infinity)

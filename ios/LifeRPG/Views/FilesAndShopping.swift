@@ -26,7 +26,7 @@ struct BackupView: View {
                     do { document = JSONBackup(data: try store.originalData()); exporting = true }
                     catch { store.error = error.localizedDescription }
                 }
-            } footer: { Text("Backups use the web app’s JSON format. Import replaces current progress after keeping a local copy.") }
+            } footer: { Text("Healing quests are iPhone-only. The web app ignores them and drops them on re-export. Import replaces current progress after keeping a local copy.") }
         }
         .rpgPage()
         .navigationTitle("Backups")

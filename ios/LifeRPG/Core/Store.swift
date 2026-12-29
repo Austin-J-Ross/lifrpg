@@ -52,7 +52,18 @@ enum Backup {
         var profile = raw["profile"] as? [String: Any] ?? [:]
         for key in ["firstName", "lastName", "pronouns", "location", "bio"] where profile[key] == nil { profile[key] = "" }
         raw["profile"] = profile
-        let state = try JSONDecoder().decode(AppState.self, from: JSONSerialization.data(withJSONObject: raw))
+        if let extra = raw["healingQuests"] {
+            guard let healing = extra as? [[String: Any]], let quests = raw["quests"] as? [[String: Any]],
+                  healing.allSatisfy({ $0["healingDomain"] is String }) else {
+                throw SaveError.invalid("Invalid healing quests.")
+            }
+            raw["quests"] = quests + healing
+        }
+        var state = try JSONDecoder().decode(AppState.self, from: JSONSerialization.data(withJSONObject: raw))
+        // Older saves allowed zero HP. Reject invalid readings outside the legacy range.
+        for d in Domain.allCases where (0..<DomainReading.floor).contains(state.reading(d).hp) {
+            state.domainHealth?.domains[d.rawValue]?.hp = DomainReading.floor
+        }
         try validate(state)
         return state
     }
@@ -73,8 +84,16 @@ enum Backup {
             }
         }
         for q in state.quests {
-            guard let entry = state.classes.first(where: { $0.id == q.classId }),
-                  entry.skills.contains(where: { $0.id == q.skillId }), !q.title.isEmpty, q.title.count <= 90,
+            if q.healingDomain != nil {
+                guard q.classId.isEmpty, q.skillId.isEmpty, q.kind == .quest, q.size != nil,
+                      q.noDamage, q.xp == 0 else { throw SaveError.invalid("Invalid healing quest.") }
+            } else {
+                guard let entry = state.classes.first(where: { $0.id == q.classId }),
+                      entry.skills.contains(where: { $0.id == q.skillId }) else {
+                    throw SaveError.invalid("Missing class or skill.")
+                }
+            }
+            guard !q.title.isEmpty, q.title.count <= 90,
                   q.deadline.isFinite, abs(q.deadline) < 8_640_000_000_000_000,
                   q.xp >= 0, q.xp <= 9_007_199_254_740_991, q.rate >= 0, q.rate <= 9_007_199_254_740_991,
                   !q.noDamage || q.rate == 0,
@@ -87,7 +106,7 @@ enum Backup {
             guard health.at.isFinite, health.at >= 0, health.at < 253_402_300_800_000,
                   Domain.allCases.allSatisfy({ domain in
                       guard let reading = health.domains[domain.rawValue] else { return false }
-                      return (0...100).contains(reading.hp) && (0...100).contains(reading.healing)
+                      return (DomainReading.floor...100).contains(reading.hp) && (0...100).contains(reading.healing)
                   }) else { throw SaveError.invalid("Invalid domain health.") }
         }
         guard (state.shoppingItems ?? []).allSatisfy({ !$0.name.isEmpty && $0.name.count <= 90 && ($0.price.map { (0...99_999_999_999).contains($0.cents) } ?? true) }),
@@ -99,7 +118,14 @@ enum Backup {
         try validate(state)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(state)
+        let data = try encoder.encode(state)
+        // The web app requires class and skill references on every ordinary quest.
+        guard state.quests.contains(where: { $0.healingDomain != nil }) else { return data }
+        guard var raw = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let quests = raw["quests"] as? [[String: Any]] else { throw SaveError.invalid("Invalid quests.") }
+        raw["quests"] = quests.filter { $0["healingDomain"] == nil }
+        raw["healingQuests"] = quests.filter { $0["healingDomain"] != nil }
+        return try JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys])
     }
 }
 

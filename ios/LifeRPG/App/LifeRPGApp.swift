@@ -10,7 +10,19 @@ extension RPGStore {
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("LifeRPG-Screenshot")
             try? FileManager.default.removeItem(at: dir)
             let store = RPGStore(directory: dir, badgeUpdate: { _ in })
-            store.change { $0 = .screenshotExample() }
+            store.change { state in
+                state = .screenshotExample()
+                if ProcessInfo.processInfo.arguments.contains("--critical-health") {
+                    var health = DomainHealth(at: Rules.millis())
+                    health.domains["Physical"] = DomainReading(hp: 84)
+                    health.domains["Mental"] = DomainReading(hp: 5)
+                    health.domains["Financial"] = DomainReading(hp: 72)
+                    state.domainHealth = health
+                    state.quests.append(Quest(title: "Plan tomorrow’s priorities", classId: "writer",
+                        skillId: "writing", deadline: Rules.deadline(Date().addingTimeInterval(-86400)),
+                        xp: 100, rate: 4, noDamage: false, damageTargets: [.mental]))
+                }
+            }
             return store
         }
         if ProcessInfo.processInfo.arguments.contains("--ui-testing") {

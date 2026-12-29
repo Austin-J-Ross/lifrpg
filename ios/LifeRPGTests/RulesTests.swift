@@ -184,3 +184,70 @@ extension RulesTests {
         } catch is CancellationError {}
     }
 }
+
+extension RulesTests {
+    func testHealingWithoutClassAndNoDuplicateCredit() throws {
+        for (size, points) in zip(QuestSize.allCases, [5, 10, 15, 25, 40]) {
+            var state = AppState()
+            state.domainHealth = DomainHealth(at: Rules.millis())
+            state.domainHealth?.domains["Mental"] = DomainReading(hp: 5, recoveryDismissed: true)
+            let quest = Quest.healing(.mental, title: "Take a break", size: size, due: Date())
+            state.quests = [quest]
+            state = try Backup.decode(Backup.encode(state))
+            Rules.complete(quest.id, in: &state)
+            Rules.complete(quest.id, in: &state)
+            XCTAssertEqual(state.reading(.mental).hp, 5 + points)
+            XCTAssertNil(state.reading(.mental).recoveryDismissed)
+            XCTAssertEqual(state.reading(.physical).hp, 100)
+            XCTAssertEqual(state.outstanding, 0)
+            XCTAssertTrue(state.classes.isEmpty)
+        }
+    }
+
+    func testHealingCapAndValidation() throws {
+        var state = fixture()
+        state.domainHealth = DomainHealth(at: Rules.millis())
+        state.domainHealth?.domains["Financial"]?.hp = 97
+        let quest = Quest.healing(.financial, title: "Plan budget", size: .large, due: Date())
+        state.quests.append(quest)
+        Rules.complete(quest.id, in: &state)
+        XCTAssertEqual(state.reading(.financial).hp, 100)
+        XCTAssertEqual(state.classes[0].xp, 0)
+        state.quests[1].xp = 50
+        XCTAssertThrowsError(try Backup.encode(state))
+    }
+
+    func testDailyDamageDoesNotStackAndFloorHasNoDebt() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        func noon(_ day: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 2, day: day, hour: 12))! }
+        var state = fixture()
+        state.domainHealth = DomainHealth(at: Rules.millis(noon(1)))
+        state.domainHealth?.domains["Financial"]?.healing = 0
+        Rules.advanceHealth(&state, now: noon(4), calendar: cal)
+        XCTAssertEqual(state.reading(.financial).hp, 88)
+        state.quests[0].rate = 100
+        Rules.advanceHealth(&state, now: noon(6), calendar: cal)
+        XCTAssertEqual(state.reading(.financial).hp, 5)
+        state.quests = []
+        state.domainHealth?.domains["Financial"]?.healing = 5
+        Rules.advanceHealth(&state, now: noon(7), calendar: cal)
+        XCTAssertEqual(state.reading(.financial).hp, 10)
+        state.domainHealth?.domains["Financial"]?.hp = 0
+        let legacy = try JSONEncoder().encode(state)
+        XCTAssertEqual(try Backup.decode(legacy).reading(.financial).hp, 5)
+    }
+
+    func testRecoveryPrioritizesOverdueDamageToSelectedDomain() {
+        var state = fixture()
+        let now = Date()
+        let urgent = Quest(title: "Urgent", classId: "c", skillId: "s", deadline: Rules.millis(now)-1,
+                           xp: 100, rate: 10, noDamage: false, damageTargets: [.financial])
+        state.quests.append(urgent)
+        state.quests.append(.healing(.financial, title: "Rest", size: .medium, due: .distantPast))
+        XCTAssertEqual(Rules.recommendedQuest(for: .financial, in: state, now: now)?.id, urgent.id)
+        XCTAssertNil(Rules.recommendedQuest(for: .mental, in: state, now: now))
+        state.quests[1].deadline = Rules.millis(now)+1000
+        XCTAssertEqual(Rules.recommendedQuest(for: .financial, in: state, now: now)?.id, "q")
+    }
+}

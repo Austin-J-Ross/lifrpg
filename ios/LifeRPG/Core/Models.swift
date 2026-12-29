@@ -25,6 +25,15 @@ enum QuestSize: String, Codable, CaseIterable, Identifiable, Sendable {
     var label: String { self == .veryLarge ? "Very large" : rawValue.capitalized }
     var xp: Int { [25, 50, 100, 200, 400][Self.allCases.firstIndex(of: self)!] }
     var rate: Int { xp / 25 }
+    var healingHP: Int {
+        switch self {
+        case .tiny: 5
+        case .small: 10
+        case .medium: 15
+        case .large: 25
+        case .veryLarge: 40
+        }
+    }
     static func nearest(_ xp: Int) -> Self {
         allCases.min { abs(Double($0.xp) - Double(xp)) < abs(Double($1.xp) - Double(xp)) } ?? .medium
     }
@@ -60,6 +69,11 @@ struct Quest: Codable, Identifiable {
     var kind: QuestKind? = .quest, size: QuestSize? = .medium
     var completedAt: Double? = nil, damageTargets: [Domain]? = nil
     var damageDealt: Int? = nil, damageByDomain: [String: Int]? = nil
+    var healingDomain: Domain? = nil
+    static func healing(_ domain: Domain, title: String, size: QuestSize, due: Date) -> Quest {
+        Quest(title: title, classId: "", skillId: "", deadline: Rules.deadline(due),
+              xp: 0, rate: 0, noDamage: true, size: size, damageTargets: [], healingDomain: domain)
+    }
     var active: Bool { completedAt == nil }
     var due: Date { Date(timeIntervalSince1970: deadline / 1000) }
     func targets(in entry: CharacterClass) -> [Domain] {
@@ -67,7 +81,14 @@ struct Quest: Codable, Identifiable {
     }
 }
 struct DomainReading: Codable {
+    static let floor = 5
     var hp = 100, healing = 5
+    var critical: Bool { hp <= Self.floor }
+    var recoveryDismissed: Bool?
+    mutating func restore(_ amount: Int) {
+        hp = min(100, hp + amount)
+        if !critical { recoveryDismissed = nil }
+    }
 }
 struct DomainHealth: Codable {
     var at: Double
@@ -117,5 +138,8 @@ struct AppState: Codable {
     var shoppingItems: [ShoppingItem]? = nil, measurements: [Measurement]? = nil
     var physical: PhysicalProfile? = nil, mental: MentalProfile? = nil
     var life: [String: Int]? = nil, domainHealth: DomainHealth? = nil
+    func reading(_ domain: Domain) -> DomainReading {
+        domainHealth?.domains[domain.rawValue] ?? DomainReading()
+    }
     var outstanding: Int { quests.filter(\.active).count }
 }

@@ -22,6 +22,12 @@ For “Siri, new quest” on the signed iPhone build, choose **Save New Quest to
 
 Give Siri the title when prompted. With multiple classes, choose one when asked. The creation actions default to General, today, Medium (100 XP) and the selected class’s domain. Shortcuts can supply an existing skill name, due date, class and size. The summary returns the total and up to five active tasks ordered by deadline. These actions require authentication and use the same local store as the interface.
 
+## Personal health playtest
+
+Launch the Debug simulator build with both `--demo-screenshot` and `--critical-health` to try a disposable character at 5 mental HP. The home screen recommends the highest daily damage among overdue tasks for that domain, breaking ties by earliest deadline. Tap Later to collapse the card, or tap the critical bar to reopen it.
+
+Use Heal or tap a healthy bar to create a one-time healing quest. Tiny, small, medium, large and very large quests restore 5, 10, 15, 25 and 40 HP respectively. They grant no XP and have no late damage. Each personal domain stays between 5 and 100 HP. On iPhone, version 2 backups store class-independent healing quests in a separate `healingQuests` array. The existing web app ignores that field and does not preserve it on export.
+
 ## Screenshots
 
 The populated screenshots use a disposable sample character.
