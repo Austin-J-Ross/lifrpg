@@ -1,0 +1,426 @@
+import AppIntents
+import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+import UIKit
+
+struct MoreView: View {
+    var body: some View {
+        List {
+            NavigationLink("Profile") { ProfileView() }
+            NavigationLink("Domain health") { HealthView() }
+            NavigationLink("Physical stats") { StatsView(kind: .physical) }
+            NavigationLink("Mental stats") { StatsView(kind: .mental) }
+            NavigationLink("Life stats") { StatsView(kind: .life) }
+            NavigationLink("Backups") { BackupView() }
+            NavigationLink("Completion sound") { SoundView() }
+            NavigationLink("Badge settings") { BadgeSettingsView() }
+            NavigationLink("Error log") { ErrorLogView() }
+            NavigationLink("About") {
+                Form {
+                    Text("LifeRPG")
+                    Text("Your character and quests are stored on this device. Export a backup to keep a separate copy.")
+                }.rpgPage().navigationTitle("About")
+            }
+        }.rpgPage().navigationTitle("More")
+    }
+}
+struct ProfileView: View {
+    @EnvironmentObject var store: RPGStore
+    @State private var profile = Profile()
+    @State private var photo: PhotosPickerItem?
+    @State private var photoError: String?
+    @State private var saved = false
+    var body: some View {
+        Form {
+            Section("Portrait") {
+                HStack {
+                    Spacer()
+                    PortraitView(portrait: profile.portrait, size: 120)
+                    Spacer()
+                }
+                PhotosPicker("Choose photo", selection: $photo, matching: .images)
+                if profile.portrait != nil { Button("Remove photo", role: .destructive) { profile.portrait = nil } }
+                if let photoError { Text(photoError).foregroundStyle(.red) }
+            }
+            Section("Identity") {
+                TextField("First name", text: $profile.firstName)
+                TextField("Last name", text: $profile.lastName)
+                TextField("Pronouns", text: $profile.pronouns)
+                TextField("Location", text: $profile.location)
+                TextField("Bio", text: $profile.bio, axis: .vertical)
+            }
+            Button("Save profile") {
+                guard profile.firstName.count <= 40, profile.lastName.count <= 40,
+                      profile.pronouns.count <= 40, profile.location.count <= 80, profile.bio.count <= 300 else {
+                    store.error = "One or more profile fields exceed their length limit."; return
+                }
+                saved = store.change { $0.profile = profile }
+            }
+        }
+        .rpgPage()
+        .navigationTitle("Profile")
+        .onAppear { profile = store.state.profile }
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw SaveError.invalid("Could not read photo.") }
+                    let ratio = min(1, 900 / max(image.size.width, image.size.height))
+                    let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+                    let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+                    guard let jpeg = resized.jpegData(compressionQuality: 0.7) else { throw SaveError.invalid("Could not resize photo.") }
+                    profile.portrait = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+                    photoError = nil
+                } catch { photoError = error.localizedDescription }
+            }
+        }
+        .alert("Profile saved", isPresented: $saved) { Button("OK", role: .cancel) {} }
+    }
+}
+struct HealthView: View {
+    @EnvironmentObject var store: RPGStore
+    @State private var editing = false
+    @State private var healing: [String: String] = [:]
+    var body: some View {
+        List {
+            Section {
+                ForEach(Domain.allCases) { domain in
+                    let reading = store.state.domainHealth?.domains[domain.rawValue] ?? DomainReading()
+                    VStack(alignment: .leading) {
+                        HStack { Text(domain.rawValue).font(.headline); Spacer(); Text("\(reading.hp) / 100 HP") }
+                        ProgressView(value: Double(reading.hp), total: 100).tint(.green)
+                        Text("+\(reading.healing) HP daily").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } footer: { Text("Quest damage at midnight. Healing at 7 a.m. local time.") }
+        }
+        .rpgPage()
+        .navigationTitle("Domain health")
+        .toolbar {
+            Button("Edit healing") {
+                healing = Dictionary(uniqueKeysWithValues: Domain.allCases.map { ($0.rawValue, String(store.state.domainHealth?.domains[$0.rawValue]?.healing ?? 5)) })
+                editing = true
+            }
+        }
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                Form {
+                    ForEach(Domain.allCases) { domain in
+                        TextField(domain.rawValue, text: Binding(get: { healing[domain.rawValue] ?? "" }, set: { healing[domain.rawValue] = $0 }))
+                            .keyboardType(.numberPad)
+                    }
+                }
+                .rpgPage()
+                .navigationTitle("Daily healing")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            guard Domain.allCases.allSatisfy({ (0...100).contains(Int(healing[$0.rawValue] ?? "") ?? -1) }) else {
+                                store.error = "Enter whole numbers from 0 to 100."; return
+                            }
+                            if store.change({ state in
+                                var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
+                                for d in Domain.allCases { health.domains[d.rawValue, default: DomainReading()].healing = Int(healing[d.rawValue]!)! }
+                                state.domainHealth = health
+                            }) { editing = false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+enum StatsKind: String, CaseIterable {
+    case physical, mental, life
+    var domain: Domain { self == .life ? .financial : self == .physical ? .physical : .mental }
+    var groups: [(String, [(String, String)])] {
+        switch self {
+        case .physical:
+            return [("General", [("age","Age"),("sex","Sex"),("height","Height"),("weight","Weight")]),
+                    ("Physical stats", [("sight","Sight"),("hearing","Hearing"),("speed","Speed"),("legStrength","Strength (legs)"),("armStrength","Strength (arms)"),("coreStrength","Strength (core)"),("endurance","Endurance"),("flexibility","Flexibility")])]
+        case .mental:
+            return [("Weekly activity average", [("sleep","Sleep"),("readingHours","Reading hours")]),
+                    ("Mental stats", [("acuity","Acuity"),("focus","Focus"),("delayedRecall","Delayed recall"),("readingSpeed","Reading speed")]),
+                    ("Personality · Big Five", [("extroversion","Extroversion"),("emotionalStability","Emotional stability"),("agreeableness","Agreeableness"),("conscientiousness","Conscientiousness"),("intellect","Intellect / Imagination")])]
+        case .life:
+            return [("Monthly cost targets", [("subscriptions","Subscriptions"),("food","Food"),("housing","Housing"),("utilities","Utilities"),("stuffFun","Stuff / Fun"),("shopping","Shopping target")]),
+                    ("Home", [("clutter","Clutter"),("cleanliness","Cleanliness"),("maintenance","Maintenance"),("stock","Stock")])]
+        }
+    }
+    var title: String { self == .life ? "Life stats" : self == .physical ? "Physical stats" : "Mental stats" }
+}
+struct StatsView: View {
+    @EnvironmentObject var store: RPGStore
+    let kind: StatsKind
+    @State private var editing = false
+    @State private var draft: [String: String] = [:]
+    @State private var logging = false
+    @State private var logTitle = ""
+    @State private var logMessage = ""
+    @State private var sentiment = "neutral"
+    @State private var section = "Head"
+    @State private var units = "imperial"
+    private let bodyParts = ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
+    var body: some View {
+        List {
+            let reading = store.state.domainHealth?.domains[kind.domain.rawValue] ?? DomainReading()
+            NavigationLink { HealthView() } label: {
+                HStack(spacing: 14) {
+                    HealthRing(domain: kind.domain, hp: reading.hp)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(kind.domain.rawValue) health").font(.custom("Georgia", size: 19, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
+                        Text("\(reading.hp) / 100 HP · +\(reading.healing) daily").font(.subheadline).foregroundStyle(RPGTheme.muted)
+                    }
+                }.padding(.vertical, 6)
+            }.listRowBackground(RPGTheme.panel)
+            if kind == .physical {
+                Section {
+                    PortraitView(portrait: store.state.profile.portrait, size: 110).frame(maxWidth: .infinity)
+                    Picker("Units", selection: $units) { Text("Imperial").tag("imperial"); Text("Metric").tag("metric") }
+                        .onChange(of: units) { _, value in store.change { state in
+                            var p = state.physical ?? PhysicalProfile(); p.units = value; state.physical = p
+                        } }
+                }
+            }
+            ForEach(kind.groups, id: \.0) { group in
+                Section {
+                    ForEach(group.1, id: \.0) { field in
+                        LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
+                    }
+                    Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
+                } header: { Text(group.0) }
+            }
+            if kind != .life {
+                Section("Status log") {
+                    Button("Add log", systemImage: "plus") { logTitle = ""; logMessage = ""; logging = true }
+                    if kind == .physical {
+                        ForEach(store.state.physical?.statuses ?? []) { log in
+                            VStack(alignment: .leading) {
+                                Text(log.section).font(.headline); Text(log.message)
+                                Text(Rules.date(log.at), style: .date).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        ForEach(store.state.mental?.logs ?? []) { log in
+                            VStack(alignment: .leading) {
+                                Text(log.title).font(.headline); Text(log.description)
+                                Text(log.sentiment).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .rpgPage()
+        .navigationTitle(kind.title)
+        .onAppear { units = store.state.physical?.units ?? "imperial" }
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                Form {
+                    ForEach(draft.keys.sorted(), id: \.self) { key in
+                        TextField(label(key), text: Binding(get: { draft[key] ?? "" }, set: { draft[key] = $0 }))
+                            .keyboardType(kind == .life ? .decimalPad : .default)
+                    }
+                }
+                .rpgPage()
+                .navigationTitle("Edit stats")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Save") { saveStats() } }
+                }
+            }
+        }
+        .sheet(isPresented: $logging) {
+            NavigationStack {
+                Form {
+                    if kind == .physical {
+                        Picker("Body section", selection: $section) { ForEach(bodyParts, id: \.self) { Text($0) } }
+                    } else {
+                        TextField("Title", text: $logTitle)
+                        Picker("Sentiment", selection: $sentiment) { ForEach(["positive","negative","neutral"], id: \.self) { Text($0.capitalized) } }
+                    }
+                    TextField("Description", text: $logMessage, axis: .vertical)
+                }
+                .rpgPage()
+                .navigationTitle("Add log")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { logging = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            guard logMessage.count <= 500, logTitle.count <= 90,
+                                  kind == .physical ? !logMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : !logTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                                store.error = "Enter a valid log entry."; return
+                            }
+                            if store.change({ state in
+                                if kind == .physical {
+                                    var p = state.physical ?? PhysicalProfile()
+                                    p.statuses.insert(BodyStatus(at: Rules.millis(), section: section, message: logMessage), at: 0); state.physical = p
+                                } else {
+                                    var p = state.mental ?? MentalProfile()
+                                    p.logs.insert(MentalLog(at: Rules.millis(), title: logTitle, description: logMessage, sentiment: sentiment), at: 0); state.mental = p
+                                }
+                            }) { logging = false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private func label(_ key: String) -> String { kind.groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }
+    private func display(_ key: String, currency: Bool) -> String {
+        if kind == .life {
+            guard let value = store.state.life?[key] else { return "—" }
+            return currency ? (Double(value) / 100).formatted(.currency(code: "USD")) : "\(value) HP total"
+        }
+        let value = kind == .physical ? store.state.physical?.stats[key] : store.state.mental?.stats[key]
+        guard let value, !value.isEmpty else { return "—" }
+        if kind == .physical && (key == "height" || key == "weight") { return StatUnits.display(value, height: key == "height", metric: units == "metric") }
+        return value
+    }
+    private func beginEdit(_ fields: [(String, String)]) {
+        draft = [:]
+        for (key, _) in fields {
+            if kind == .life {
+                if let value = store.state.life?[key] {
+                    let currency = kind.groups[0].1.contains { $0.0 == key }
+                    draft[key] = currency ? String(format: "%.2f", Double(value) / 100) : String(value)
+                } else { draft[key] = "" }
+            } else { draft[key] = (kind == .physical ? store.state.physical?.stats[key] : store.state.mental?.stats[key]) ?? "" }
+        }
+    }
+    private func saveStats() {
+        if kind == .life {
+            var values: [String: Int] = [:]
+            for (key, raw) in draft where !raw.isEmpty {
+                let currency = kind.groups[0].1.contains { $0.0 == key }
+                guard raw.range(of: currency ? #"^\d+(\.\d{1,2})?$"# : #"^\d+$"#, options: .regularExpression) != nil,
+                      let value = Double(raw), value.isFinite, value <= (currency ? 999_999_999.99 : 99_999_999_999) else {
+                    store.error = "Enter a nonnegative value with the appropriate precision."; return
+                }
+                values[key] = Int((value * (currency ? 100 : 1)).rounded())
+            }
+            if store.change({ state in
+                var life = state.life ?? [:]
+                for key in draft.keys { life[key] = values[key] }
+                state.life = life
+            }) { editing = false }
+        } else {
+            guard draft.values.allSatisfy({ $0.count <= 80 }) else { store.error = "Stats can contain up to 80 characters."; return }
+            if store.change({ state in
+                let values = draft.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                if kind == .physical {
+                    var p = state.physical ?? PhysicalProfile()
+                    for (key, value) in values {
+                        var stored = value
+                        if (key == "height" || key == "weight"), Double(value.replacingOccurrences(of: ",", with: ".")) != nil {
+                            let unit = key == "height" ? (units == "metric" ? "cm" : "in") : (units == "metric" ? "kg" : "lb")
+                            stored += " " + unit
+                        }
+                        p.stats[key] = stored.isEmpty ? nil : stored
+                    }
+                    state.physical = p
+                } else {
+                    var p = state.mental ?? MentalProfile()
+                    for (key, value) in values { p.stats[key] = value.isEmpty ? nil : value }
+                    state.mental = p
+                }
+            }) { editing = false }
+        }
+    }
+}
+enum StatUnits {
+    static func display(_ value: String, height: Bool, metric: Bool) -> String {
+        let input = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        let pattern = #"^(\d+(?:\.\d+)?)\s*(ft|feet|'|′)\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inches?|["″])?)?$"#
+        func captures(_ pattern: String) -> [String]? {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: input, range: NSRange(input.startIndex..., in: input)) else { return nil }
+            return (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: input).map { String(input[$0]) } ?? "" }
+        }
+        func format(_ n: Double) -> String { n.formatted(.number.precision(.fractionLength(0...1))) }
+        if height {
+            let cm: Double
+            if let m = captures(pattern), let n = Double(m[1]) { cm = (n * 12 + (Double(m[3]) ?? 0)) * 2.54 }
+            else if let m = captures(#"^(\d+(?:\.\d+)?)\s*(cm|m|in|inches?|["″])?$"#), let n = Double(m[1]) {
+                cm = n * (m[2] == "m" ? 100 : ["in","inch","inches","\"","″"].contains(m[2]) ? 2.54 : 1)
+            } else { return value }
+            if metric { return format(cm) + " cm" }
+            let inches = (cm / 2.54 * 10).rounded() / 10
+            return "\(Int(inches / 12)) ft \(format(inches.truncatingRemainder(dividingBy: 12))) in"
+        }
+        guard let m = captures(#"^(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)?$"#), let n = Double(m[1]) else { return value }
+        let kg = m[2].isEmpty || m[2] == "kg"
+        return metric ? format(kg ? n : n * 0.45359237) + " kg" : format(kg ? n / 0.45359237 : n) + " lb"
+    }
+}
+
+struct BadgeSettingsView: View {
+    @EnvironmentObject var store: RPGStore
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        Form {
+            Text("The app icon badge shows your outstanding quest count.")
+            Button("Request badge permission") { Task { await store.requestBadge() } }
+            Button("Open iPhone settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+        }.rpgPage().navigationTitle("Badge settings")
+    }
+}
+struct ErrorLogView: View {
+    @EnvironmentObject var store: RPGStore
+    var body: some View {
+        List {
+            if store.logs.isEmpty { Text("No errors recorded.").foregroundStyle(.secondary) }
+            ForEach(store.logs) { entry in
+                VStack(alignment: .leading) {
+                    Text(entry.message)
+                    Text(entry.at, format: .dateTime.month().day().hour().minute()).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .rpgPage()
+        .navigationTitle("Error log")
+        .toolbar { Button("Clear") { store.clearLogs() }.disabled(store.logs.isEmpty) }
+    }
+}
+
+private struct ShortcutExporter: UIViewControllerRepresentable {
+    let file: URL
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+    }
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+}
+
+struct SiriHelpView: View {
+    @State private var exporting = false
+    var body: some View {
+        List {
+            if let file = Bundle.main.url(forResource: "New Quest", withExtension: "shortcut"),
+               Bundle.main.bundleIdentifier == "com.lifrpg.quest" {
+                Section("“Siri, new quest”") {
+                    Button("Save New Quest to Files", systemImage: "square.and.arrow.down") {
+                        exporting = true
+                    }
+                    .sheet(isPresented: $exporting) { ShortcutExporter(file: file) }
+                    Text("Save to On My iPhone. Open New Quest in Files and tap Add Shortcut. Keep the name New Quest. You only need to do this once.")
+                    Text("Say “Siri, new quest” and give the title when asked.")
+                }.listRowBackground(RPGTheme.panel)
+            }
+            Section("Try saying") {
+                Label("“Siri, create a quest in LifeRPG”", systemImage: "scroll")
+                Label("“Siri, LifeRPG quest time”", systemImage: "waveform")
+                Label("“Siri, add a habit in LifeRPG”", systemImage: "arrow.clockwise")
+                Label("“Siri, show my quests in LifeRPG”", systemImage: "list.bullet")
+            }.listRowBackground(RPGTheme.panel)
+            Section("Creating tasks") {
+                Text("Create a class first. Siri asks for the title and lets you choose a class if you have more than one.")
+                Text("New tasks are due today, earn 100 XP for General and target the class domain. In Shortcuts, you can set a different date, size or existing skill.")
+                ShortcutsLink()
+            }
+        }.rpgPage().navigationTitle("Siri & Shortcuts")
+    }
+}
