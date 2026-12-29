@@ -28,6 +28,7 @@ struct MoreView: View {
 struct ProfileView: View {
     @EnvironmentObject var store: RPGStore
     @State private var profile = Profile()
+    @State private var age = ""
     @State private var photo: PhotosPickerItem?
     @State private var photoError: String?
     @State private var saved = false
@@ -46,6 +47,9 @@ struct ProfileView: View {
             Section("Identity") {
                 TextField("First name", text: $profile.firstName)
                 TextField("Last name", text: $profile.lastName)
+                LabeledContent("Age") {
+                    TextField("Optional", text: $age).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                }
                 TextField("Pronouns", text: $profile.pronouns)
                 TextField("Location", text: $profile.location)
                 TextField("Bio", text: $profile.bio, axis: .vertical)
@@ -55,12 +59,21 @@ struct ProfileView: View {
                       profile.pronouns.count <= 40, profile.location.count <= 80, profile.bio.count <= 300 else {
                     store.error = "One or more profile fields exceed their length limit."; return
                 }
-                saved = store.change { $0.profile = profile }
+                let value = age.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard value.isEmpty || (0...150).contains(Int(value) ?? -1) else {
+                    store.error = "Enter an age between 0 and 150."; return
+                }
+                saved = store.change { state in
+                    state.profile = profile
+                    var physical = state.physical ?? PhysicalProfile()
+                    physical.stats["age"] = value.isEmpty ? nil : value
+                    state.physical = physical
+                }
             }
         }
         .rpgPage()
         .navigationTitle("Profile")
-        .onAppear { profile = store.state.profile }
+        .onAppear { profile = store.state.profile; age = store.state.physical?.stats["age"] ?? "" }
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {
@@ -88,9 +101,9 @@ struct HealthView: View {
                 ForEach(Domain.allCases) { domain in
                     let reading = store.state.domainHealth?.domains[domain.rawValue] ?? DomainReading()
                     VStack(alignment: .leading) {
-                        HStack { Text(domain.rawValue).font(.headline); Spacer(); Text("\(reading.hp) / 100 HP") }
-                        ProgressView(value: Double(reading.hp), total: 100).tint(.green)
-                        Text("+\(reading.healing) HP daily").font(.caption).foregroundStyle(.secondary)
+                        HStack { Text(domain.rawValue).font(.headline); Spacer(); Text("\(reading.hp) / 100 \(domain.points)") }
+                        ProgressView(value: Double(reading.hp), total: 100).tint(domain.meterColor)
+                        Text("+\(reading.healing) \(domain.points) daily").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             } footer: { Text("Quest damage at midnight. Healing at 7 a.m. local time.") }
@@ -171,7 +184,7 @@ struct StatsView: View {
                     HealthRing(domain: kind.domain, hp: reading.hp)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(kind.domain.rawValue) health").font(.custom("Georgia", size: 19, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
-                        Text("\(reading.hp) / 100 HP · +\(reading.healing) daily").font(.subheadline).foregroundStyle(RPGTheme.muted)
+                        Text("\(reading.hp) / 100 \(kind.domain.points) · +\(reading.healing) daily").font(.subheadline).foregroundStyle(RPGTheme.muted)
                     }
                 }.padding(.vertical, 6)
             }.listRowBackground(RPGTheme.panel)

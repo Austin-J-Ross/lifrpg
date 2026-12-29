@@ -132,7 +132,20 @@ struct Measurement: Codable {
     var value: Double
     var unit: String
 }
+struct StatusEffect: Codable, Identifiable {
+    var id = UUID().uuidString
+    var name: String
+    var domain: Domain
+    var expiresAt: Double
+}
+
 struct AppState: Codable {
+    var statusEffects: [StatusEffect]?
+    func activeEffects(at date: Date) -> [StatusEffect] {
+        (statusEffects ?? []).filter { $0.expiresAt > Rules.millis(date) }
+            .sorted { $0.expiresAt < $1.expiresAt }
+    }
+
     var version = 2, profile = Profile()
     var classes: [CharacterClass] = [], quests: [Quest] = []
     var shoppingItems: [ShoppingItem]? = nil, measurements: [Measurement]? = nil

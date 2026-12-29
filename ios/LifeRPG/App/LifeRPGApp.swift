@@ -12,6 +12,10 @@ extension RPGStore {
             let store = RPGStore(directory: dir, badgeUpdate: { _ in })
             store.change { state in
                 state = .screenshotExample()
+                state.statusEffects = [
+                    StatusEffect(name: "Health Conscious", domain: .physical, expiresAt: Rules.millis(Date().addingTimeInterval(2 * 86400)))
+                ]
+                state.physical = PhysicalProfile(stats: ["age": "29"])
                 if ProcessInfo.processInfo.arguments.contains("--critical-health") {
                     var health = DomainHealth(at: Rules.millis())
                     health.domains["Physical"] = DomainReading(hp: 84)

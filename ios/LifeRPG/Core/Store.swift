@@ -73,6 +73,11 @@ enum Backup {
               unique(state.classes.map { $0.name.lowercased() }),
               state.profile.firstName.count <= 40, state.profile.lastName.count <= 40,
               state.profile.bio.count <= 300 else { throw SaveError.invalid("Invalid character data.") }
+        if let effects = state.statusEffects {
+            guard unique(effects.map(\.id)), effects.allSatisfy({
+                !$0.name.isEmpty && $0.name.count <= 90 && (0..<253_402_300_800_000).contains($0.expiresAt)
+            }) else { throw SaveError.invalid("Invalid status effects.") }
+        }
         for entry in state.classes {
             guard !entry.name.isEmpty, entry.name.count <= 50, entry.level >= 1,
                   entry.level <= 45_035_996_273_703, entry.max > 0, entry.max <= 9_007_199_254_740_991,

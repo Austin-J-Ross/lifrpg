@@ -30,12 +30,12 @@ struct QuestCompletion: View {
                     if let domain = quest.healingDomain, let size = quest.size {
                         let hp = store.state.reading(domain).hp
                         if let restored {
-                            Text("\(domain.rawValue) · +\(restored) HP").font(.title2.bold()).foregroundStyle(.green)
+                            Text("\(domain.rawValue) · +\(restored) \(domain.points)").font(.title2.bold()).foregroundStyle(.green)
                             ProgressView(value: Double(hp), total: 100).tint(.green)
-                            Text("\(hp)/100 HP")
+                            Text("\(hp)/100 \(domain.points)")
                             Button("Done") { dismiss() }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
                         } else {
-                            Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) HP")
+                            Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) \(domain.points)")
                             Button("Confirm completion") {
                                 var gain: Int?
                                 if store.change({ state in
@@ -136,8 +136,10 @@ struct SkillAward {
         stages = fills
     }
 
-    var stageTime: Double { stages.count > 2 ? 0.96 : 1.36 }
-    var duration: Double { Double(stages.count) * stageTime }
+    static let totalTime = 1.0
+    static let arrival = 0.45
+    var duration: Double { Self.totalTime - Self.arrival }
+    var stageTime: Double { duration / Double(stages.count) }
 
     struct Frame {
         let level, xp, target: Int
@@ -253,8 +255,8 @@ private struct MeterBounds: PreferenceKey {
 
 // Draw in screen coordinates so the fire can travel beyond the reward card.
 private struct FireTrail: View {
-    static let arrival = 2.0
-    static let trailTime = 0.84
+    static let arrival = SkillAward.arrival
+    static let trailTime = arrival * 0.42
     let award: SkillAward
     let start: Date
     let meter: CGRect
@@ -341,7 +343,7 @@ private struct FireTrail: View {
         for i in 0..<118 {
             let seed = Double(i) * 0.618034
             let age = (time * 1.7 + seed).truncatingRemainder(dividingBy: 1)
-            let source = point(time - age * 1.1, width: width)
+            let source = point(time - age * Self.arrival * 0.55, width: width)
             let x = source.x + sin(seed * 19) * age * 55
             let y = source.y + cos(seed * 33) * age * 105 - 76 * age * age
             let r = (1 - age) * 4.4

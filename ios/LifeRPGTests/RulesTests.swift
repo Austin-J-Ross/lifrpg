@@ -13,7 +13,10 @@ final class RulesTests: XCTestCase {
         let start = Skill(name: "Writing", xp: 90)
         let award = SkillAward(before: start, after: Skill(name: "Writing", xp: 490))
         XCTAssertEqual(award.frame(at: 0).xp, 90)
-        XCTAssertTrue(award.frame(at: 0.3).charging)
+        XCTAssertEqual(SkillAward.arrival + award.duration, 1, accuracy: 0.001)
+        let single = SkillAward(before: start, after: Skill(name: "Writing", xp: 95))
+        XCTAssertEqual(SkillAward.arrival + single.duration, 1, accuracy: 0.001)
+        XCTAssertTrue(award.frame(at: award.stageTime * 0.3).charging)
         let impact = award.frame(at: award.stageTime * 0.7)
         XCTAssertEqual(impact.fraction, 1)
         XCTAssertTrue(impact.levelUp)
@@ -249,5 +252,19 @@ extension RulesTests {
         XCTAssertNil(Rules.recommendedQuest(for: .mental, in: state, now: now))
         state.quests[1].deadline = Rules.millis(now)+1000
         XCTAssertEqual(Rules.recommendedQuest(for: .financial, in: state, now: now)?.id, "q")
+    }
+}
+
+extension RulesTests {
+    func testCharacterSheetEffectsExpireAndSurviveBackup() throws {
+        var state = fixture()
+        state.statusEffects = [
+            StatusEffect(name: "Rested", domain: .mental, expiresAt: 3000),
+            StatusEffect(name: "Expired", domain: .financial, expiresAt: 1000),
+            StatusEffect(name: "Health Conscious", domain: .physical, expiresAt: 2000)
+        ]
+        let saved = try Backup.decode(Backup.encode(state))
+        XCTAssertEqual(saved.activeEffects(at: Rules.date(1000)).map(\.name), ["Health Conscious", "Rested"])
+        XCTAssertTrue(saved.activeEffects(at: Rules.date(3000)).isEmpty)
     }
 }

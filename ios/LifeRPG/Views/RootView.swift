@@ -2,17 +2,18 @@ import SwiftUI
 import UIKit
 
 enum RPGTheme {
-    static let gold = Color(red: 0.94, green: 0.81, blue: 0.54)
-    static let ink = Color(red: 0.95, green: 0.91, blue: 0.84)
-    static let muted = Color(red: 0.79, green: 0.74, blue: 0.66)
-    static let line = Color(red: 0.40, green: 0.34, blue: 0.25)
+    static let gold = Color(red: 1, green: 0.81, blue: 0.29)
+    static let ink = Color(red: 0.95, green: 0.97, blue: 1)
+    static let muted = Color(red: 0.71, green: 0.76, blue: 0.84)
+    static let line = Color(red: 0.94, green: 0.70, blue: 0.18)
     static let xp = Color(red: 0.56, green: 0.82, blue: 1)
-    static let damage = Color(red: 0.96, green: 0.61, blue: 0.53)
-    static let paper = Color(red: 0.07, green: 0.065, blue: 0.08)
-    static let panel = LinearGradient(colors: [Color(red: 0.21, green: 0.19, blue: 0.17),
-        Color(red: 0.145, green: 0.135, blue: 0.15)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let background = RadialGradient(colors: [Color(red: 0.19, green: 0.16, blue: 0.13), paper],
-                                           center: .top, startRadius: 0, endRadius: 550)
+    static let damage = Color(red: 1, green: 0.52, blue: 0.49)
+    static let paper = Color(red: 0.013, green: 0.018, blue: 0.029)
+    static let slate = Color(red: 0.13, green: 0.17, blue: 0.23)
+    static let panel = LinearGradient(colors: [slate, Color(red: 0.055, green: 0.075, blue: 0.11)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let background = LinearGradient(colors: [Color(red: 0.035, green: 0.045, blue: 0.065), .black],
+                                           startPoint: .top, endPoint: .bottom)
 }
 
 extension View {
@@ -24,7 +25,7 @@ extension View {
 
     func metalPanel() -> some View {
         background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(RPGTheme.line))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(RPGTheme.line.gradient, lineWidth: 1))
             .overlay(RoundedRectangle(cornerRadius: 8).inset(by: 3).strokeBorder(.black.opacity(0.32)))
     }
 }
@@ -60,6 +61,15 @@ struct RootView: View {
         return []
     }()
 
+    private func shortcut(_ title: String, _ icon: String, _ route: [Destination]) -> some View {
+        Button { path = route } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.title3)
+                Text(title).font(.caption2.weight(.medium))
+            }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }.accessibilityLabel(title)
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             QuestsView(home: true)
@@ -74,24 +84,10 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 0) {
-                Button { path = [] } label: {
-                    Image(systemName: "exclamationmark").font(.title2.bold())
-                        .frame(width: 44, height: 44).metalPanel()
-                }.accessibilityLabel("Home").accessibilityIdentifier("homeShortcut").frame(maxWidth: .infinity)
-                ForEach([Domain.financial, .mental, .physical]) { domain in
-                    let hp = store.state.domainHealth?.domains[domain.rawValue]?.hp ?? 100
-                    Button { path = [.stats(domain)] } label: {
-                        HealthRing(domain: domain, hp: hp)
-                    }
-                    .accessibilityLabel("\(domain.rawValue) health")
-                    .accessibilityValue("\(hp) of 100 HP")
-                    .accessibilityHint("Open \(domain.stats.title)")
-                    .frame(maxWidth: .infinity)
-                }
-                Button { path = [.shopping] } label: {
-                    Image(systemName: "shippingbox").font(.title2)
-                        .frame(width: 44, height: 44).metalPanel()
-                }.accessibilityLabel("Shopping").frame(maxWidth: .infinity)
+                shortcut("Home", "house", []).accessibilityIdentifier("homeShortcut")
+                shortcut("Classes", "shield", [.classes])
+                shortcut("Quest log", "scroll", [.quests]).accessibilityIdentifier("questLog")
+                shortcut("Shopping", "shippingbox", [.shopping])
             }
             .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
             .padding(.horizontal, 8).padding(.vertical, 9)
@@ -111,9 +107,9 @@ struct HealthRing: View {
     let hp: Int
     var body: some View {
         let fraction = min(1, max(0, Double(hp) / 100))
-        let color = Color(hue: fraction / 3, saturation: 0.56, brightness: 0.91)
+        let color = domain.meterColor
         ZStack {
-            Circle().fill(RPGTheme.paper).overlay(Circle().stroke(RPGTheme.line, lineWidth: 3))
+            Circle().fill(RPGTheme.paper).overlay(Circle().stroke(RPGTheme.slate, lineWidth: 3))
             Circle().trim(from: 0, to: fraction).stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Image(systemName: domain.symbol).font(.title3).foregroundStyle(color)
@@ -121,24 +117,81 @@ struct HealthRing: View {
     }
 }
 
+extension Domain {
+    var points: String {
+        switch self {
+        case .physical: "HP"
+        case .mental: "MP"
+        case .financial: "FP"
+        }
+    }
+
+    var meterColor: Color {
+        switch self {
+        case .physical: Color(red: 1, green: 0.32, blue: 0.30)
+        case .mental: Color(red: 0.25, green: 0.64, blue: 1)
+        case .financial: Color(red: 1, green: 0.77, blue: 0.25)
+        }
+    }
+}
+
+private struct MeterTrack: Shape {
+    var fraction: CGFloat = 1
+
+    func path(in rect: CGRect) -> Path {
+        // Interpolate both edges so a near-empty meter still has a solid sliver.
+        let inset = min(rect.height * 0.22, rect.width * 0.1)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX + rect.width * fraction, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.minX + inset + (rect.width - 2 * inset) * fraction, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX + inset, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct HealthMeter: View {
+    let domain: Domain
+    let reading: DomainReading
+    var expanded = false
+
+    var body: some View {
+        HStack(spacing: expanded ? 10 : 5) {
+            Text(domain.points)
+                .font(.system(.headline, design: .rounded, weight: .heavy))
+                .foregroundStyle(domain.meterColor)
+                .fixedSize()
+            ZStack(alignment: .trailing) {
+                MeterTrack().fill(.black.opacity(0.65))
+                MeterTrack(fraction: CGFloat(reading.hp) / 100).fill(domain.meterColor.gradient)
+                MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
+                if reading.critical {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.black, RPGTheme.damage)
+                        .font(.system(size: 16, weight: .bold))
+                }
+            }.frame(height: expanded ? 13 : 12)
+            if expanded {
+                Text("\(reading.hp)/100").font(.subheadline.bold().monospacedDigit())
+                    .foregroundStyle(RPGTheme.ink)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .frame(minHeight: expanded ? 24 : 44)
+        .contentShape(Rectangle())
+    }
+}
+
 private struct CharacterBanner: View {
     @EnvironmentObject var store: RPGStore
+    @Binding var focus: Domain?
+    @State private var showingSheet = false
+
     var body: some View {
-        HStack(spacing: 12) {
-            NavigationLink { ProfileView() } label: {
-                PortraitView(portrait: store.state.profile.portrait, size: 58)
-            }.accessibilityLabel("Edit profile")
-            VStack(alignment: .leading, spacing: 4) {
-                Text(store.state.profile.displayName)
-                    .font(.custom("Georgia", size: 23, relativeTo: .title2)).foregroundStyle(RPGTheme.gold)
-                if let level = store.state.classes.map(\.level).max() {
-                    Text("Top class level \(level)").foregroundStyle(RPGTheme.muted).font(.subheadline)
-                }
-            }
-            Spacer()
+        HStack(spacing: 6) {
             Menu {
-                NavigationLink("Quest log", value: Destination.quests)
-                NavigationLink("Classes", value: Destination.classes)
                 NavigationLink("Domain health") { HealthView() }
                 NavigationLink("Completion sound") { SoundView() }
                 NavigationLink("Siri & Shortcuts") { SiriHelpView() }
@@ -147,14 +200,108 @@ private struct CharacterBanner: View {
             } label: {
                 Image(systemName: "line.3.horizontal").font(.title2).frame(width: 44, height: 44)
             }.accessibilityLabel("Menu")
-        }.padding(.horizontal, 16).padding(.vertical, 12).background(RPGTheme.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
+            HStack(spacing: 12) {
+                ForEach(Domain.allCases) { domain in
+                    let reading = store.state.reading(domain)
+                    let meter = HealthMeter(domain: domain, reading: reading)
+                    Group {
+                        if reading.critical {
+                            Button { focus = domain } label: { meter }
+                                .accessibilityLabel("\(domain.rawValue) recovery")
+                        } else {
+                            NavigationLink(value: Destination.stats(domain)) { meter }
+                                .accessibilityLabel("\(domain.rawValue) health")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue("\(reading.hp) of 100 \(domain.points)")
+                }
+            }
+            Button { showingSheet = true } label: {
+                Image(systemName: "person.text.rectangle").font(.title2).frame(width: 44, height: 44)
+            }.accessibilityLabel("Character sheet")
+        }
+        .padding(.horizontal, 7).padding(.vertical, 1).background(RPGTheme.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
+        .sheet(isPresented: $showingSheet) { CharacterSheet() }
+    }
+}
+
+private struct CharacterSheet: View {
+    @EnvironmentObject var store: RPGStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    let profile = store.state.profile
+                    let age = store.state.physical?.stats["age"] ?? ""
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 18))
+                    layout {
+                        PortraitView(portrait: profile.portrait, size: 94)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(profile.displayName).font(.custom("Georgia", size: 26, relativeTo: .title2))
+                                .foregroundStyle(RPGTheme.gold)
+                            Text(age.isEmpty ? "Age not set" : "Age \(age)").foregroundStyle(RPGTheme.muted)
+                            NavigationLink("Edit profile") { ProfileView() }.font(.subheadline.bold())
+                        }
+                    }
+                    heading("Personal")
+                    VStack(spacing: 12) {
+                        ForEach(Domain.allCases) { domain in
+                            let reading = store.state.reading(domain)
+                            NavigationLink {
+                                StatsView(kind: domain.stats)
+                            } label: {
+                                VStack(spacing: 5) {
+                                    HStack {
+                                        Text(domain.rawValue).font(.subheadline.bold())
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.caption)
+                                    }
+                                    HealthMeter(domain: domain, reading: reading, expanded: true)
+                                }.contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(domain.rawValue) health")
+                            .accessibilityValue("\(reading.hp) of 100 \(domain.points)")
+                        }
+                    }.padding(16).metalPanel()
+                    StatusEffects()
+                    heading("Classes")
+                    if store.state.classes.isEmpty {
+                        NavigationLink("Create your first class") { ClassesView() }
+                    }
+                    ForEach(store.state.classes) { entry in
+                        NavigationLink { ClassDetail(id: entry.id) } label: {
+                            VStack(spacing: 8) {
+                                HStack {
+                                    Text(entry.name).font(.headline).multilineTextAlignment(.leading)
+                                    Spacer()
+                                    Text("Level \(entry.level)").bold().foregroundStyle(RPGTheme.gold)
+                                }
+                                ProgressView(value: Double(entry.xp), total: Double(entry.max)).tint(RPGTheme.xp)
+                            }.padding(14).metalPanel()
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(18).foregroundStyle(RPGTheme.ink)
+            }
+            .rpgPage().navigationTitle("Character sheet").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }.tint(RPGTheme.gold)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.custom("Georgia", size: 21, relativeTo: .headline))
+            .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
     }
 }
 
 extension QuestKind {
     var symbol: String { self == .habit ? "arrow.clockwise" : "exclamationmark" }
-    var color: Color { self == .habit ? Color(red: 0.73, green: 0.80, blue: 0.63) : Color(red: 0.97, green: 0.79, blue: 0.33) }
+    var color: Color { self == .habit ? Color(red: 0.73, green: 0.80, blue: 0.63) : RPGTheme.gold }
 }
 
 private struct QuestCard: View {
@@ -176,8 +323,8 @@ private struct QuestCard: View {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
                 layout {
                     Text(quest.title).font(.headline).foregroundStyle(RPGTheme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    if quest.healingDomain != nil, let size = quest.size {
-                        Text("+\(size.healingHP) HP").font(.subheadline.bold()).foregroundStyle(.green).fixedSize()
+                    if let domain = quest.healingDomain, let size = quest.size {
+                        Text("+\(size.healingHP) \(domain.points)").font(.subheadline.bold()).foregroundStyle(.green).fixedSize()
                     } else {
                         Text("+\(quest.xp) XP").font(.subheadline.bold()).foregroundStyle(RPGTheme.xp).fixedSize()
                     }
@@ -187,13 +334,15 @@ private struct QuestCard: View {
                 } else if let entry {
                     Text("\(entry.name) · \(entry.skills.first(where: { $0.id == quest.skillId })?.name ?? "")")
                         .font(.subheadline)
-                    let targets = quest.targets(in: entry).map(\.rawValue).joined(separator: ", ")
-                    Text(quest.noDamage ? "No damage" : "−\(quest.rate) HP/day · \(targets)")
+                    let domains = quest.targets(in: entry)
+                    let unit = domains.count == 1 ? domains[0].points : "points"
+                    let targets = domains.map(\.rawValue).joined(separator: ", ")
+                    Text(quest.noDamage ? "No damage" : "−\(quest.rate) \(unit)/day · \(targets)")
                 }
                 HStack {
                     Text(quest.due, format: .dateTime.month().day().year()).foregroundStyle(overdue ? RPGTheme.damage : RPGTheme.gold)
                     Spacer()
-                    if quest.healingDomain == nil { Text("Damage: \(damage) HP").foregroundStyle(damage > 0 ? RPGTheme.damage : RPGTheme.muted) }
+                    if quest.healingDomain == nil { Text("Damage: \(damage) points").foregroundStyle(damage > 0 ? RPGTheme.damage : RPGTheme.muted) }
                 }
             }.font(.caption).foregroundStyle(RPGTheme.muted).padding(.vertical, 5)
         }
@@ -224,8 +373,14 @@ struct QuestsView: View {
         }
     }
 
+    private var priority: Quest? {
+        guard home, let critical else { return nil }
+        return Rules.recommendedQuest(for: critical, in: store.state)
+    }
+
     private var active: [Quest] {
-        store.state.quests.filter { $0.active && (filter == nil || ($0.kind ?? .quest) == filter) }.sorted { a, b in
+        let pinned = priority?.id
+        return store.state.quests.filter { $0.id != pinned && $0.active && (filter == nil || ($0.kind ?? .quest) == filter) }.sorted { a, b in
             if a.deadline != b.deadline { return a.deadline < b.deadline }
             return a.healingDomain != nil && b.healingDomain == nil
         }
@@ -263,21 +418,23 @@ struct QuestsView: View {
     var body: some View {
         VStack(spacing: 0) {
             if home {
-                CharacterBanner()
-                HStack(spacing: 12) {
-                    NavigationLink(value: Destination.classes) {
-                        Label("Classes", systemImage: "shield").frame(maxWidth: .infinity, minHeight: 44).metalPanel()
-                    }
-                    NavigationLink(value: Destination.quests) {
-                        Label("Quest log · \(store.state.outstanding)", systemImage: "scroll")
-                            .frame(maxWidth: .infinity, minHeight: 44).metalPanel()
-                    }.accessibilityIdentifier("questLog")
-                }.font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.top, 12)
+                CharacterBanner(focus: $focus)
             }
             List {
                 Group {
-                    if home {
-                        PersonalHUD(healing: $healing, completing: $completing, focus: $focus, critical: critical)
+                    if home, let critical {
+                        RecoveryCard(healing: $healing, completing: $completing, focus: $focus, domain: critical, quest: priority)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                if let priority {
+                                    Button(role: .destructive) { deleting = priority } label: { Label("Delete", systemImage: "trash") }
+                                    Button { editing = priority } label: { Label("Edit", systemImage: "pencil") }.tint(RPGTheme.slate)
+                                }
+                            }
+                            .swipeActions(edge: .leading) {
+                                if let priority {
+                                    Button { completing = priority } label: { Label("Complete", systemImage: "checkmark") }.tint(.green)
+                                }
+                            }
                             .listRowInsets(EdgeInsets())
                     }
                     VStack(alignment: .leading, spacing: 8) {
@@ -292,7 +449,7 @@ struct QuestsView: View {
                             HStack {
                                 Text(group).font(.custom("Georgia", size: 20, relativeTo: .headline))
                                 Text("\(items.count)").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3)
-                                    .background(RPGTheme.line.opacity(0.4), in: Capsule())
+                                    .background(RPGTheme.slate, in: Capsule())
                                 Rectangle().fill(RPGTheme.line).frame(height: 1)
                             }.foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
                             ForEach(items) { quest in
@@ -302,7 +459,7 @@ struct QuestsView: View {
                                 .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) { deleting = quest } label: { Label("Delete", systemImage: "trash") }
-                                    Button { editing = quest } label: { Label("Edit", systemImage: "pencil") }.tint(.brown)
+                                    Button { editing = quest } label: { Label("Edit", systemImage: "pencil") }.tint(RPGTheme.slate)
                                 }
                                 .swipeActions(edge: .leading) {
                                     Button { completing = quest } label: { Label("Complete", systemImage: "checkmark") }.tint(.green)
@@ -315,7 +472,7 @@ struct QuestsView: View {
                             }
                         }
                     }
-                    if active.isEmpty {
+                    if active.isEmpty && priority == nil {
                         VStack(spacing: 12) {
                             Image(systemName: "scroll").font(.largeTitle).foregroundStyle(RPGTheme.gold)
                             Text(filter == .habit ? "No habits yet" : "No quests yet").font(.title3.bold())
@@ -442,7 +599,7 @@ struct QuestEditor: View {
                             if enabled { targets.insert(domain) } else { targets.remove(domain) }
                         }))
                     }
-                } header: { Text("Daily damage targets") } footer: { Text("Each selected domain takes \(size.rate) HP per day after the deadline.") }
+                } header: { Text("Daily damage targets") } footer: { Text("Each selected domain takes \(size.rate) points per day after the deadline.") }
             }
             .rpgPage()
             .navigationTitle(quest == nil ? "New task" : "Edit task").navigationBarTitleDisplayMode(.inline)
@@ -488,68 +645,43 @@ struct QuestEditor: View {
     }
 }
 
-private struct PersonalHUD: View {
+private struct RecoveryCard: View {
     @EnvironmentObject var store: RPGStore
     @Binding var healing: Domain?
     @Binding var completing: Quest?
     @Binding var focus: Domain?
-    let critical: Domain?
+    let domain: Domain
+    let quest: Quest?
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 14) {
-                ForEach(Domain.allCases) { domain in
-                    let reading = store.state.reading(domain)
-                    Button {
-                        if reading.critical { focus = domain }
-                        else { healing = domain }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 3) {
-                                if reading.critical { Image(systemName: "exclamationmark.circle.fill") }
-                                Text(domain.rawValue).font(.caption.weight(.semibold))
-                            }
-                            .foregroundStyle(reading.critical ? RPGTheme.damage : RPGTheme.muted)
-                            ProgressView(value: Double(reading.hp), total: 100)
-                                .tint(reading.hp < 25 ? RPGTheme.damage : reading.hp < 50 ? RPGTheme.gold : .green)
-                            Text("\(reading.hp)/100").font(.caption.bold().monospacedDigit())
-                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(domain.rawValue) \(reading.critical ? "recovery" : "healing quest")")
-                    .accessibilityValue("\(reading.hp) of 100 HP")
-                }
-            }
-            if let domain = critical {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("\(domain.rawValue) health · 5/100", systemImage: "exclamationmark.circle.fill")
-                        .font(.headline).foregroundStyle(RPGTheme.damage)
-                    if let quest = Rules.recommendedQuest(for: domain, in: store.state) {
-                        Button { completing = quest } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("Clear first · \(quest.rate) HP/day").font(.caption).foregroundStyle(RPGTheme.muted)
-                                    Text(quest.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                            }.frame(minHeight: 44)
-                        }.buttonStyle(.plain)
-                    } else {
-                        Text("No overdue tasks are causing damage.").font(.subheadline)
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Priority · \(domain.rawValue)", systemImage: "exclamationmark.circle.fill")
+                .font(.headline).foregroundStyle(RPGTheme.damage)
+            if let quest {
+                Button { completing = quest } label: {
                     HStack {
-                        Button("Create healing quest") { healing = domain }
-                            .buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Clear first · \(quest.rate) \(domain.points)/day").font(.caption).foregroundStyle(RPGTheme.muted)
+                            Text(quest.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                        }
                         Spacer()
-                        Button("Later") {
-                            focus = nil
-                            store.change { $0.domainHealth?.domains[domain.rawValue]?.recoveryDismissed = true }
-                        }.buttonStyle(.borderless)
-                    }.font(.subheadline.weight(.semibold))
-                }.padding(12).metalPanel()
+                        Image(systemName: "chevron.right")
+                    }.frame(minHeight: 44)
+                }.buttonStyle(.plain)
+            } else {
+                Text("No overdue tasks are causing damage.").font(.subheadline)
             }
-        }.padding(.horizontal, 16).padding(.top, 10)
+            HStack {
+                Button("Create healing quest") { healing = domain }
+                    .buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
+                Spacer()
+                Button("Later") {
+                    focus = nil
+                    store.change { $0.domainHealth?.domains[domain.rawValue]?.recoveryDismissed = true }
+                }.buttonStyle(.borderless)
+            }.font(.subheadline.weight(.semibold))
+        }.padding(12).metalPanel()
+        .padding(.horizontal, 16).padding(.top, 10)
     }
 }
 
@@ -586,13 +718,13 @@ private struct HealingEditor: View {
                 }
                 Section("Healing reward") {
                     Picker("Size", selection: $size) {
-                        ForEach(QuestSize.allCases) { Text("\($0.label) · +\($0.healingHP) HP").tag($0) }
+                        ForEach(QuestSize.allCases) { Text("\($0.label) · +\($0.healingHP) \(domain.points)").tag($0) }
                     }
                     let hp = store.state.reading(domain).hp
                     let next = min(100, hp + size.healingHP)
-                    LabeledContent(domain.rawValue, value: "\(hp) → \(next) HP")
+                    LabeledContent(domain.rawValue, value: "\(hp) → \(next) \(domain.points)")
                     ProgressView(value: Double(next), total: 100).tint(.green)
-                    Text("Restores up to \(size.healingHP) HP on completion. No XP or late penalty.")
+                    Text("Restores up to \(size.healingHP) \(domain.points) on completion. No XP or late penalty.")
                         .font(.footnote).foregroundStyle(RPGTheme.muted)
                 }
                 if clean.count > 90 { Text("Use 90 characters or fewer.") }
@@ -616,6 +748,37 @@ private struct HealingEditor: View {
                             }
                         }) { onSave(); dismiss() }
                     }.disabled(clean.isEmpty || clean.count > 90)
+                }
+            }
+        }
+    }
+}
+
+private struct StatusEffects: View {
+    @EnvironmentObject var store: RPGStore
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let effects = store.state.activeEffects(at: context.date)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Status effects").font(.custom("Georgia", size: 21, relativeTo: .headline))
+                    .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
+                if effects.isEmpty {
+                    Text("No active effects").font(.subheadline).foregroundStyle(RPGTheme.muted)
+                }
+                ForEach(effects) { effect in
+                    HStack(spacing: 12) {
+                        Image(systemName: effect.domain.symbol).foregroundStyle(effect.domain.meterColor)
+                            .font(.title3)
+                        VStack(alignment: .leading) {
+                            Text(effect.name).font(.headline)
+                            Text(effect.domain.rawValue).font(.caption).foregroundStyle(RPGTheme.muted)
+                        }
+                        Spacer()
+                        let end = Rules.date(effect.expiresAt)
+                        Text("\(end, style: .relative) left")
+                            .font(.caption).foregroundStyle(RPGTheme.muted).multilineTextAlignment(.trailing)
+                    }.padding(14).metalPanel()
                 }
             }
         }
