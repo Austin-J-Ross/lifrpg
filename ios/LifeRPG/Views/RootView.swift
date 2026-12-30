@@ -7,6 +7,7 @@ enum RPGTheme {
     static let muted = Color(red: 0.71, green: 0.76, blue: 0.84)
     static let line = Color(red: 0.94, green: 0.70, blue: 0.18)
     static let xp = Color(red: 0.56, green: 0.82, blue: 1)
+    static let maintenance = Color(red: 0.83, green: 0.56, blue: 0.36)
     static let damage = Color(red: 1, green: 0.52, blue: 0.49)
     static let paper = Color(red: 0.013, green: 0.018, blue: 0.029)
     static let slate = Color(red: 0.13, green: 0.17, blue: 0.23)
@@ -31,8 +32,10 @@ extension View {
     }
 }
 
-private enum Destination: Hashable {
-    case classes, quests, shopping, settings, stats(Domain)
+enum Destination: Hashable {
+    case characterQuests, treasure, siri, about
+    case asset(String)
+    case quests, assets, settings, stats(Domain)
 }
 
 extension Domain {
@@ -52,12 +55,31 @@ extension Domain {
     }
 }
 
+private struct TreasureChestIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRoundedRect(in: CGRect(x: 1, y: 8, width: 22, height: 11), cornerSize: CGSize(width: 2, height: 2))
+        path.move(to: CGPoint(x: 1, y: 10))
+        path.addLine(to: CGPoint(x: 1, y: 7))
+        path.addQuadCurve(to: CGPoint(x: 7, y: 1), control: CGPoint(x: 1, y: 1))
+        path.addLine(to: CGPoint(x: 17, y: 1))
+        path.addQuadCurve(to: CGPoint(x: 23, y: 7), control: CGPoint(x: 23, y: 1))
+        path.addLine(to: CGPoint(x: 23, y: 10))
+        for x in [CGFloat(6), CGFloat(18)] {
+            path.move(to: CGPoint(x: x, y: 1))
+            path.addLine(to: CGPoint(x: x, y: 19))
+        }
+        path.addRoundedRect(in: CGRect(x: 10, y: 8, width: 4, height: 5), cornerSize: CGSize(width: 1, height: 1))
+        return path.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 20))
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject var store: RPGStore
     @State private var path: [Destination] = {
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--screen-classes") { return [.classes] }
-        if ProcessInfo.processInfo.arguments.contains("--screen-quests") { return [.quests] }
+        if ProcessInfo.processInfo.arguments.contains("--screen-assets") { return [.assets] }
+        if ProcessInfo.processInfo.arguments.contains("--screen-quests") { return [.characterQuests] }
         #endif
         return []
     }()
@@ -65,36 +87,52 @@ struct RootView: View {
     private func shortcut(_ title: String, _ icon: String, _ route: [Destination]) -> some View {
         Button { path = route } label: {
             VStack(spacing: 4) {
-                Image(systemName: icon).font(.title3)
-                Text(title).font(.caption2.weight(.medium))
+                if route == [.treasure] {
+                    TreasureChestIcon().stroke(lineWidth: 1.6).frame(width: 23, height: 20)
+                } else {
+                    Image(systemName: icon).font(.title3).frame(height: 21)
+                }
+                Text(title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
             }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel(title)
     }
 
-    var body: some View {
-        NavigationStack(path: $path) {
-            QuestsView(home: true)
-                .navigationDestination(for: Destination.self) { route in
-                    switch route {
-                    case .classes: ClassesView()
-                    case .quests: QuestsView(home: false)
-                    case .shopping: ShoppingView()
-                    case .settings: MoreView()
-                    case .stats(let domain): StatsView(kind: domain.stats)
-                    }
-                }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 0) {
-                shortcut("Home", "house", []).accessibilityIdentifier("homeShortcut")
-                shortcut("Classes", "shield", [.classes])
-                shortcut("Quest log", "scroll", [.quests]).accessibilityIdentifier("questLog")
-                shortcut("Shopping", "shippingbox", [.shopping])
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
+            shortcut("Home", "exclamationmark", []).accessibilityIdentifier("homeShortcut")
+            ForEach(Domain.allCases) { domain in
+                shortcut(domain.rawValue, domain.hudSymbol, [.stats(domain)])
+                    .accessibilityIdentifier("domainShortcut." + domain.rawValue)
             }
-            .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
-            .padding(.horizontal, 8).padding(.vertical, 9)
-            .background(RPGTheme.panel.ignoresSafeArea(edges: .bottom))
-            .overlay(alignment: .top) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
+            shortcut("Rewards", "", [.treasure])
+        }
+        .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
+        .padding(.horizontal, 8).padding(.vertical, 9)
+        .background(RPGTheme.panel.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
+    }
+
+    var body: some View {
+        // Give the stack a viewport that ends above the bar, including when
+        // the Home list sits below the fixed character banner.
+        VStack(spacing: 0) {
+            NavigationStack(path: $path) {
+                QuestsView(home: true)
+                    .navigationDestination(for: Destination.self) { route in
+                        switch route {
+                        case .siri: SiriHelpView()
+                        case .treasure: RewardsView()
+                        case .characterQuests: CharacterQuestHub()
+                        case .assets: AssetsView()
+                        case .asset(let id): AssetDetail(id: id)
+                        case .quests: QuestsView(home: false)
+                        case .about: AboutView()
+                        case .settings: SettingsView()
+                        case .stats(let domain): StatsView(kind: domain.stats)
+                        }
+                    }
+            }
+            bottomBar
         }
         .preferredColorScheme(.dark)
         .tint(RPGTheme.gold)
@@ -198,7 +236,16 @@ private struct HealthMeter: View {
 private struct CharacterBanner: View {
     @EnvironmentObject var store: RPGStore
     @Binding var focus: Domain?
-    @State private var showingSheet = false
+    #if DEBUG
+    @State private var previewPresents = ProcessInfo.processInfo.arguments.contains("--preview-presents")
+    #endif
+    @State private var showingSheet = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--screen-classes")
+        #else
+        return false
+        #endif
+    }()
 
     @AppStorage("minimalHUD") private var minimalHUD = false
 
@@ -234,7 +281,7 @@ private struct CharacterBanner: View {
                     let reading = store.state.reading(domain)
                     let meter = meter(domain, hp: reading.hp)
                     Group {
-                        if reading.critical {
+                        if domain != .financial && reading.critical {
                             Button { focus = domain } label: { meter }
                                 .accessibilityLabel("\(domain.rawValue) recovery")
                         } else {
@@ -247,24 +294,31 @@ private struct CharacterBanner: View {
                 }
             }
             Menu {
-                NavigationLink("Domain health") { HealthView() }
-                NavigationLink("Completion sound") { SoundView() }
-                NavigationLink("Siri & Shortcuts") { SiriHelpView() }
-                NavigationLink("Backups") { BackupView() }
-                NavigationLink("Settings & about", value: Destination.settings)
+                Section {
+                    NavigationLink(value: Destination.assets) { Label("Assets", systemImage: "shippingbox") }
+                    NavigationLink(value: Destination.characterQuests) { Label("Quests", systemImage: "questionmark") }
+                }
+                NavigationLink(value: Destination.siri) { Label("Siri & Shortcuts", systemImage: "waveform") }
+                NavigationLink(value: Destination.settings) { Label("Settings", systemImage: "gearshape") }
+                NavigationLink(value: Destination.about) { Label("About", systemImage: "info.circle") }
             } label: {
                 Image(systemName: "line.3.horizontal").font(.title2).frame(width: 44, height: 44)
-            }.accessibilityLabel("Menu")
+            }.menuOrder(.fixed).accessibilityLabel("Menu")
         }
         .padding(.leading, minimalHUD ? 12 : 18).padding(.trailing, 10)
         .frame(height: minimalHUD ? 64 : 102).background(RPGTheme.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
         .sheet(isPresented: $showingSheet) { CharacterSheet() }
+        #if DEBUG
+        .fullScreenCover(isPresented: $previewPresents) { PresentPreview() }
+        #endif
     }
 }
 
 private struct CharacterSheet: View {
     @EnvironmentObject var store: RPGStore
+    @State private var creatingTrait = false
+    @State private var creatingClass = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -318,27 +372,59 @@ private struct CharacterSheet: View {
                         }
                     }.padding(16).metalPanel()
                     StatusEffects()
-                    heading("Classes")
-                    if store.state.classes.isEmpty {
-                        NavigationLink("Create your first class") { ClassesView() }
+                    VStack(alignment: .leading, spacing: 8) {
+                        heading("Traits")
+                        VStack(spacing: 0) {
+                            ForEach(store.state.traits) { trait in
+                                NavigationLink { TraitDetail(id: trait.id) } label: {
+                                    summaryRow(trait.name, value: trait.label, icon: "leaf", tint: Domain.physical.meterColor)
+                                }.accessibilityIdentifier("trait." + trait.name)
+                                Divider()
+                            }
+                            addButton("New trait", id: "newTrait") { creatingTrait = true }
+                        }.padding(.horizontal, 14).metalPanel()
                     }
-                    ForEach(store.state.classes) { entry in
-                        NavigationLink { ClassDetail(id: entry.id) } label: {
-                            VStack(spacing: 8) {
-                                HStack {
-                                    Text(entry.name).font(.headline).multilineTextAlignment(.leading)
-                                    Spacer()
-                                    Text("Level \(entry.level)").bold().foregroundStyle(RPGTheme.gold)
-                                }
-                                ProgressView(value: Double(entry.xp), total: Double(entry.max)).tint(RPGTheme.xp)
-                            }.padding(14).metalPanel()
-                        }.buttonStyle(.plain)
+                    VStack(alignment: .leading, spacing: 8) {
+                        heading("Classes")
+                        VStack(spacing: 0) {
+                            ForEach(store.state.classes) { entry in
+                                NavigationLink { ClassDetail(id: entry.id) } label: {
+                                    summaryRow(entry.name, value: "Level \(entry.level)", icon: entry.domain.symbol,
+                                               tint: entry.domain.meterColor)
+                                }.accessibilityIdentifier("class." + entry.id)
+                                Divider()
+                            }
+                            addButton("New class", id: "newClass") { creatingClass = true }
+                        }.padding(.horizontal, 14).metalPanel()
                     }
                 }.padding(18).foregroundStyle(RPGTheme.ink)
             }
             .rpgPage().navigationTitle("Character sheet").navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $creatingClass) { ClassEditor(entry: nil) }
+            .sheet(isPresented: $creatingTrait) { TraitEditor() }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }.tint(RPGTheme.gold)
+    }
+
+    private func summaryRow(_ name: String, value: String, icon: String, tint: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
+                AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(name).font(.body.weight(.medium)).foregroundStyle(RPGTheme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(tint).layoutPriority(1)
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted).accessibilityHidden(true)
+        }.multilineTextAlignment(.leading).padding(.vertical, 8).frame(minHeight: 46).contentShape(Rectangle())
+    }
+
+    private func addButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: "plus").font(.subheadline.bold()).foregroundStyle(RPGTheme.gold)
+                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
+        }.accessibilityIdentifier(id)
     }
 
     private func heading(_ title: String) -> some View {
@@ -352,51 +438,232 @@ extension QuestKind {
     var color: Color { self == .habit ? Color(red: 0.73, green: 0.80, blue: 0.63) : RPGTheme.gold }
 }
 
-private struct QuestCard: View {
-    let quest: Quest
-    let entry: CharacterClass?
-    let complete: () -> Void
+enum CardDate {
+    static func compact(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
+        if days == 0 { return "Today" }
+        if days == 1 { return "Tomorrow" }
+        if days == -1 { return "Yesterday" }
+        var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? style : style.year())
+    }
+}
+
+// Keep timing on the left and consequences on the right. Reflow before
+// either the title or an effect would need to be truncated.
+struct TaskCardLines: View {
+    let title: String
+    let tier: PresentTier
+    let duration: String
+    var context: String?
+    var date: Date?
+    var recurring = false
+    var training: String?
+    var effect: String?
+    var tint: Color = RPGTheme.muted
+    var notice: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        let kind = quest.kind ?? .quest
-        let overdue = quest.due < Date()
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(title).font(.headline).foregroundStyle(RPGTheme.ink).fixedSize(horizontal: false, vertical: true)
+            if recurring {
+                Image(systemName: "repeat").accessibilityLabel("Recurring")
+            }
+            if let training {
+                Image(systemName: "link").foregroundStyle(RPGTheme.xp).accessibilityLabel("Training quest, " + training)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: tier.symbol).foregroundStyle(tier.color)
+                .accessibilityLabel(tier.rawValue + " present")
+        }
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
+            AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        layout {
+            subtitle.frame(maxWidth: .infinity, alignment: .leading)
+            if let effect {
+                Text(effect).fontWeight(.medium).foregroundStyle(tint)
+                    .multilineTextAlignment(.trailing).layoutPriority(1)
+                    .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
+            }
+        }.font(.footnote).fixedSize(horizontal: false, vertical: true)
+        if let notice {
+            Text(notice).font(.caption.weight(.medium)).foregroundStyle(RPGTheme.damage)
+                .multilineTextAlignment(.trailing).frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    private var subtitle: Text {
+        var line = Text(duration)
+        if let context { line = line + Text(" · " + context) }
+        if let date, !Calendar.current.isDateInToday(date) {
+            line = Text(CardDate.compact(date)).foregroundColor(date < Date() ? RPGTheme.damage : RPGTheme.gold) + Text(" · ") + line
+        }
+        return line
+    }
+}
+
+struct QuestCard: View {
+    let quest: Quest
+    let edit: () -> Void
+    let complete: () -> Void
+
+    var body: some View {
+        let overdue = quest.due.map { $0 < Date() } ?? false
+        let tint = quest.maintenance != nil ? RPGTheme.maintenance : (quest.healingDomain == nil ? QuestKind.quest.color : .green)
+        let symbol = quest.maintenance != nil ? "hammer.fill" : (quest.healingDomain == nil ? QuestKind.quest.symbol : "heart.fill")
+        if let fetch = quest.fetch {
+            FetchQuestPanel(quest: quest, list: fetch, symbol: symbol, tint: tint, edit: edit, complete: complete) {
+                QuestDetails(quest: quest)
+            }
+        } else {
+            QuestPanel(title: quest.title, symbol: symbol, tint: tint, overdue: overdue, complete: complete) {
+                QuestDetails(quest: quest)
+            }
+        }
+    }
+}
+
+private struct QuestDetails: View {
+    @EnvironmentObject private var store: RPGStore
+    let quest: Quest
+
+    var body: some View {
+        let plan = quest.present
+        let job = quest.maintenance
+        let recurring = quest.character?.scheduleID.map { id in store.state.characterPlans.contains { $0.id == id } } ??
+            job?.scheduleID.map { id in store.state.schedules.contains { $0.id == id } } ?? false
+        let asset = job.map { "\(store.state.asset($0.assetID)?.name ?? "Asset") · \($0.stat.rawValue)" }
         let damage = quest.damageDealt ?? 0
-        HStack(alignment: .top, spacing: 6) {
+        let overdue = quest.due.map { $0 < Date() } ?? false
+        let notice = damage > 0 ? "Damage taken · \(damage) pts" : nil
+        let showSchedule = job != nil && quest.due != nil
+        let tint = quest.healingDomain?.meterColor ?? (job?.applied == true || overdue ? RPGTheme.damage :
+            (job == nil ? RPGTheme.muted : RPGTheme.maintenance))
+        TaskCardLines(title: quest.title, tier: plan.tier, duration: plan.estimate.rawValue,
+                      context: asset, date: showSchedule ? nil : quest.due, recurring: recurring,
+                      effect: showSchedule ? nil : effect, tint: tint, notice: notice)
+        if showSchedule, let due = quest.due {
+            HStack(alignment: .firstTextBaseline) {
+                if !Calendar.current.isDateInToday(due) {
+                    Text("Due " + CardDate.compact(due)).foregroundStyle(overdue ? RPGTheme.damage : RPGTheme.gold)
+                }
+                Spacer(minLength: 4)
+                if let effect { Text(effect).foregroundStyle(tint).multilineTextAlignment(.trailing) }
+            }.font(.caption.weight(.medium))
+        }
+    }
+
+    private var effect: String? {
+        if let job = quest.maintenance {
+            if job.applied { return "Damage applied" }
+            if let end = job.damageAt { return "Damage " + CardDate.compact(Rules.date(end)) }
+            return job.mode == .improve ? "Repair or upgrade" : nil
+        }
+        if let domain = quest.healingDomain, domain != .financial, let size = quest.size {
+            return "+\(size.healingHP) \(domain.points)"
+        }
+        guard quest.fetch == nil, !quest.noDamage, quest.rate > 0, let domains = quest.damageTargets?.filter({ $0 != .financial }), !domains.isEmpty else { return nil }
+        return "−\(quest.rate) \(domains.map(\.points).joined(separator: ", "))/day"
+    }
+}
+
+extension View {
+    // A blocked full swipe stays open on the sign. Never send it to the
+    // completion handler, even if the user taps the revealed action.
+    func completionSwipe(blockedBy reason: String?, action: @escaping () -> Void) -> some View {
+        swipeActions(edge: .leading, allowsFullSwipe: reason == nil) {
+            if let reason {
+                Button {
+                    UIAccessibility.post(notification: .announcement, argument: reason)
+                } label: {
+                    Image(uiImage: CompletionSymbol.stop)
+                }
+                .accessibilityLabel("Cannot complete. " + reason)
+                .accessibilityIdentifier("completionBlocked")
+                .tint(RPGTheme.paper)
+            } else {
+                Button("Complete", systemImage: "checkmark", action: action).tint(.green)
+            }
+        }
+    }
+}
+
+private enum CompletionSymbol {
+    static let stop: UIImage = {
+        // Native swipe actions can replace a symbol's foreground color.
+        // Flatten both layers so the mark stays black in either appearance.
+        let size = CGSize(width: 30, height: 30)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let sign = UIBezierPath()
+            sign.move(to: CGPoint(x: 9, y: 0))
+            for point in [CGPoint(x: 21, y: 0), CGPoint(x: 30, y: 9), CGPoint(x: 30, y: 21),
+                          CGPoint(x: 21, y: 30), CGPoint(x: 9, y: 30), CGPoint(x: 0, y: 21), CGPoint(x: 0, y: 9)] {
+                sign.addLine(to: point)
+            }
+            sign.close()
+            UIColor.systemRed.setFill()
+            sign.fill()
+            UIColor.black.setFill()
+            UIBezierPath(roundedRect: CGRect(x: 13, y: 5, width: 4, height: 13), cornerRadius: 2).fill()
+            UIBezierPath(ovalIn: CGRect(x: 12.75, y: 20.5, width: 4.5, height: 4.5)).fill()
+        }.withRenderingMode(.alwaysOriginal)
+    }()
+}
+
+struct QuestPanel<Content: View>: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    var overdue = false
+    let complete: () -> Void
+    var available = true
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 6) {
             Button(action: complete) {
-                Image(systemName: quest.healingDomain == nil ? kind.symbol : "heart.fill").font(.title3.bold()).foregroundStyle(quest.healingDomain == nil ? kind.color : .green)
-                    .frame(width: 34, height: 34).background(kind.color.opacity(0.09), in: Circle())
+                Image(systemName: symbol)
+                    .font(.title3.bold()).foregroundStyle(tint)
+                    .frame(width: 34, height: 34).background(tint.opacity(0.09), in: Circle())
+                    .overlay(Circle().strokeBorder(tint.opacity(available ? 0.6 : 0.15), lineWidth: 1))
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.borderless).accessibilityLabel("Complete \(quest.title)")
-            VStack(alignment: .leading, spacing: 6) {
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
-                layout {
-                    Text(quest.title).font(.headline).foregroundStyle(RPGTheme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    if let domain = quest.healingDomain, let size = quest.size {
-                        Text("+\(size.healingHP) \(domain.points)").font(.subheadline.bold()).foregroundStyle(.green).fixedSize()
-                    } else {
-                        Text("+\(quest.xp) XP").font(.subheadline.bold()).foregroundStyle(RPGTheme.xp).fixedSize()
-                    }
-                }
-                if let domain = quest.healingDomain {
-                    Text("\(domain.rawValue) · Healing quest").font(.subheadline)
-                } else if let entry {
-                    Text("\(entry.name) · \(entry.skills.first(where: { $0.id == quest.skillId })?.name ?? "")")
-                        .font(.subheadline)
-                    let domains = quest.targets(in: entry)
-                    let unit = domains.count == 1 ? domains[0].points : "points"
-                    let targets = domains.map(\.rawValue).joined(separator: ", ")
-                    Text(quest.noDamage ? "No damage" : "−\(quest.rate) \(unit)/day · \(targets)")
-                }
-                HStack {
-                    Text(quest.due, format: .dateTime.month().day().year()).foregroundStyle(overdue ? RPGTheme.damage : RPGTheme.gold)
-                    Spacer()
-                    if quest.healingDomain == nil { Text("Damage: \(damage) points").foregroundStyle(damage > 0 ? RPGTheme.damage : RPGTheme.muted) }
-                }
-            }.font(.caption).foregroundStyle(RPGTheme.muted).padding(.vertical, 5)
+            }.buttonStyle(.borderless).disabled(!available).accessibilityLabel(available ? "Complete \(title)" : "Upcoming \(title)")
+            VStack(alignment: .leading, spacing: 4) {
+                content()
+            }.font(.caption).foregroundStyle(RPGTheme.muted).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.leading, 5).padding(.trailing, 14).padding(.vertical, 9).metalPanel()
         .overlay(alignment: .leading) {
             if overdue { Capsule().fill(RPGTheme.damage).frame(width: 3).padding(.vertical, 12) }
+        }
+    }
+}
+
+private enum TaskFilter: String, CaseIterable {
+    case all = "All tasks", quests = "Quests", habits = "Habits"
+    case healing = "Healing", maintenance = "Maintenance"
+
+    func includes(_ task: Quest) -> Bool {
+        switch self {
+        case .all, .quests: true
+        case .habits: false
+        case .healing: task.healingDomain != nil
+        case .maintenance: task.maintenance != nil
+        }
+    }
+
+    var showsTraining: Bool { self == .all || self == .quests }
+    var showsHabits: Bool { self == .all || self == .habits }
+
+    var emptyTitle: String {
+        switch self {
+        case .all, .quests: "No quests yet"
+        case .habits: "No habits yet"
+        case .healing: "No healing quests"
+        case .maintenance: "No maintenance quests"
         }
     }
 }
@@ -406,71 +673,114 @@ struct QuestsView: View {
     var home: Bool
     @State private var healing: Domain?
     @State private var editing: Quest?
-    @State private var newQuest = false
-    @State private var firstClass = false
+    @State private var personalQuest = false
+    @State private var training: TrainingSheet?
+    @State private var traitSheet: TraitSheet?
+    @AppStorage("trainingCollapsed") private var trainingCollapsed = false
+    private var trainingItems: [Practice] {
+        guard filter.showsTraining else { return [] }
+        return store.state.practices.filter { !$0.archived && $0.goal != nil }
+    }
+    private var routines: [RoutineItem] {
+        RoutineItem.items(in: store.state, practices: filter.showsTraining, habits: filter.showsHabits)
+    }
     @State private var completing: Quest?
-    @State private var filter: QuestKind?
+    @State private var filter = TaskFilter.all
     @State private var deleting: Quest?
     @State private var focus: Domain?
 
     private var critical: Domain? {
-        if let focus, store.state.reading(focus).critical { return focus }
-        return Domain.allCases.first {
+        if let focus, focus != .financial, store.state.reading(focus).critical { return focus }
+        return Domain.taskDomains.first {
             let reading = store.state.reading($0)
             return reading.critical && reading.recoveryDismissed != true
         }
     }
 
-    private var priority: Quest? {
+    private var recoveryDomain: Domain? {
         guard home, let critical else { return nil }
-        return Rules.recommendedQuest(for: critical, in: store.state)
+        if let quest = Rules.recommendedQuest(for: critical, in: store.state), !filter.includes(quest) { return nil }
+        return critical
+    }
+
+    private var priority: Quest? {
+        guard let recoveryDomain else { return nil }
+        return Rules.recommendedQuest(for: recoveryDomain, in: store.state)
     }
 
     private var active: [Quest] {
         let pinned = priority?.id
-        return store.state.quests.filter { $0.id != pinned && $0.active && (filter == nil || ($0.kind ?? .quest) == filter) }.sorted { a, b in
-            if a.deadline != b.deadline { return a.deadline < b.deadline }
+        return store.state.quests.filter { $0.id != pinned && $0.active && filter.includes($0) }.sorted { a, b in
+            if a.deadline != b.deadline { return (a.due ?? .distantFuture) < (b.due ?? .distantFuture) }
             return a.healingDomain != nil && b.healingDomain == nil
         }
     }
     private var controls: some View {
-        HStack(spacing: 10) {
-            ForEach(QuestKind.allCases) { kind in
-                let selected = filter == kind
-                Button { filter = selected ? nil : kind } label: {
-                    Image(systemName: kind.symbol).font(.title3.bold())
-                        .foregroundStyle(selected ? RPGTheme.paper : kind.color)
-                        .frame(width: 44, height: 44)
-                        .background(selected ? kind.color : .clear, in: Circle())
-                        .overlay(Circle().strokeBorder(kind.color))
+        HStack(spacing: 0) {
+            Menu {
+                Picker("Show", selection: $filter) {
+                    ForEach(TaskFilter.allCases, id: \.self) { option in
+                        Text(option.rawValue).tag(option)
+                    }
                 }
-                .accessibilityLabel(kind == .quest ? "Quests" : "Habits")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-            Spacer()
-            if !home || critical == nil {
-                Button { healing = .physical } label: {
-                    Label("Heal", systemImage: "heart.fill").font(.subheadline.bold())
-                        .foregroundStyle(RPGTheme.gold).frame(minHeight: 44)
-                }.accessibilityIdentifier("newHealingQuest")
-            }
-            Button {
-                if store.state.classes.isEmpty { firstClass = true } else { newQuest = true }
             } label: {
-                Image(systemName: "plus").font(.title3.bold()).foregroundStyle(RPGTheme.paper)
-                    .frame(width: 44, height: 44).background(RPGTheme.gold.gradient, in: RoundedRectangle(cornerRadius: 7))
-            }.accessibilityLabel(store.state.classes.isEmpty ? "Create a class" : "Add task").accessibilityIdentifier("newQuest")
-        }.buttonStyle(.plain)
+                HStack(spacing: 0) {
+                    Image(systemName: filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        .font(.title2).frame(width: 44, height: 44)
+                    if filter != .all {
+                        Text(filter.rawValue).font(.subheadline.weight(.medium))
+                    }
+                }.contentShape(Rectangle())
+            }
+            .accessibilityLabel("Filter tasks")
+            .accessibilityValue(filter.rawValue)
+            .accessibilityIdentifier("taskFilter")
+
+            Spacer()
+            Menu {
+                Button("Character quest", systemImage: "exclamationmark.circle") {
+                    if !filter.showsTraining { filter = .all }
+                    personalQuest = true
+                }
+                Button("Habit", systemImage: "arrow.clockwise") {
+                    if !filter.showsHabits { filter = .all }
+                    traitSheet = .edit(nil, nil)
+                }
+                Button("Practice", systemImage: "scope") {
+                    if !filter.showsTraining { filter = .all }
+                    training = .practice
+                }
+                Button("Training quest", systemImage: "figure.fencing") {
+                    if !filter.showsTraining { filter = .all }
+                    training = .goal
+                }
+                Button("Healing quest", systemImage: "heart") {
+                    healing = critical ?? .physical
+                }
+            } label: {
+                Image(systemName: "plus").font(.title2.weight(.semibold))
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Add task").accessibilityIdentifier("newQuest")
+        }
+        .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
+        .padding(.horizontal, 10)
+        .background(RPGTheme.paper)
+        .overlay(alignment: .bottom) { Divider().overlay(RPGTheme.slate) }
     }
 
     var body: some View {
         VStack(spacing: 0) {
             if home {
                 CharacterBanner(focus: $focus)
+                    .onChange(of: focus) { _, domain in
+                        if domain != nil { filter = .all }
+                    }
             }
+            controls
             List {
                 Group {
-                    if home, let critical {
+                    if let critical = recoveryDomain {
                         RecoveryCard(healing: $healing, completing: $completing, focus: $focus, domain: critical, quest: priority)
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 if let priority {
@@ -485,23 +795,51 @@ struct QuestsView: View {
                             }
                             .listRowInsets(EdgeInsets())
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        controls
-                        if !active.isEmpty {
-                            Text("Swipe left to edit · right to complete").font(.caption).foregroundStyle(RPGTheme.muted)
+                    if !trainingItems.isEmpty {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) { trainingCollapsed.toggle() }
+                        } label: {
+                            HStack {
+                                Text("Training").font(.custom("Georgia", size: 20, relativeTo: .headline))
+                                Rectangle().fill(RPGTheme.line).frame(height: 1)
+                                Image(systemName: trainingCollapsed ? "chevron.right" : "chevron.down").font(.caption.bold())
+                            }.foregroundStyle(RPGTheme.gold).frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("trainingSection")
+                            .accessibilityValue(trainingCollapsed ? "Collapsed" : "Expanded")
+                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        if !trainingCollapsed {
+                            ForEach(trainingItems) { practice in
+                                if let goal = practice.goal {
+                                    let remaining = practice.remaining(goal)
+                                    let blocked = remaining > 0 ? "Finish the remaining practice sessions first." :
+                                        (goal.fetch?.ready == true ? nil : "Collect all items first.")
+                                    TrainingGoalRow(practice: practice, goal: goal, sheet: $training)
+                                        .completionSwipe(blockedBy: blocked) { training = .detail(practice.id) }
+                                        .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                                }
+                            }
                         }
-                    }.listRowInsets(EdgeInsets(top: 12, leading: 15, bottom: 4, trailing: 15))
-                    ForEach(["Today", "Upcoming"], id: \.self) { group in
-                        let items = active.filter { ($0.due < Calendar.current.startOfDay(for: Date()).nextDay) == (group == "Today") }
-                        if !items.isEmpty {
+                    }
+                    ForEach(["Today", "Anytime", "Upcoming"], id: \.self) { group in
+                        let tomorrow = Calendar.current.startOfDay(for: Date()).nextDay
+                        let items = active.filter { quest in
+                            guard let due = quest.due else { return group == "Anytime" }
+                            return group == (due < tomorrow ? "Today" : "Upcoming")
+                        }
+                        let recurring = routines.filter { group == ($0.today ? "Today" : "Upcoming") }
+                        if !items.isEmpty || !recurring.isEmpty {
                             HStack {
                                 Text(group).font(.custom("Georgia", size: 20, relativeTo: .headline))
-                                Text("\(items.count)").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3)
+                                Text("\(items.count + recurring.count)").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3)
                                     .background(RPGTheme.slate, in: Capsule())
                                 Rectangle().fill(RPGTheme.line).frame(height: 1)
                             }.foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
+                            ForEach(recurring) { item in
+                                RoutineCard(item: item, training: $training, traitSheet: $traitSheet)
+                                    .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                            }
                             ForEach(items) { quest in
-                                QuestCard(quest: quest, entry: store.state.classes.first { $0.id == quest.classId }) {
+                                QuestCard(quest: quest, edit: { editing = quest }) {
                                     completing = quest
                                 }
                                 .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
@@ -509,36 +847,45 @@ struct QuestsView: View {
                                     Button(role: .destructive) { deleting = quest } label: { Label("Delete", systemImage: "trash") }
                                     Button { editing = quest } label: { Label("Edit", systemImage: "pencil") }.tint(RPGTheme.slate)
                                 }
-                                .swipeActions(edge: .leading) {
-                                    Button { completing = quest } label: { Label("Complete", systemImage: "checkmark") }.tint(.green)
+                                .completionSwipe(blockedBy: quest.ready ? nil : "Collect all items first.") {
+                                    completing = quest
                                 }
                                 .contextMenu {
-                                    Button("Complete") { completing = quest }
+                                    if quest.ready { Button("Complete") { completing = quest } }
                                     Button("Edit") { editing = quest }
                                     Button("Delete", role: .destructive) { deleting = quest }
                                 }
                             }
                         }
                     }
-                    if active.isEmpty && priority == nil {
+                    if active.isEmpty && priority == nil && trainingItems.isEmpty && routines.isEmpty {
                         VStack(spacing: 12) {
                             Image(systemName: "scroll").font(.largeTitle).foregroundStyle(RPGTheme.gold)
-                            Text(filter == .habit ? "No habits yet" : "No quests yet").font(.title3.bold())
-                            if store.state.classes.isEmpty {
-                                NavigationLink("Create your first class", value: Destination.classes)
+                            Text(filter.emptyTitle).font(.title3.bold())
+                            if filter == .maintenance {
+                                NavigationLink("Open assets", value: Destination.assets)
+                            } else if filter == .healing {
+                                Button("Add a healing quest") { healing = critical ?? .physical }
+                            } else if filter == .habits {
+                                Button("Add a habit") { traitSheet = .edit(nil, nil) }
                             } else {
-                                Button(filter == .habit ? "Add a habit" : "Add a quest") { newQuest = true }
+                                Button("Add a character quest") { personalQuest = true }
                             }
                         }.buttonStyle(.bordered).frame(maxWidth: .infinity).padding(.vertical, 28).metalPanel()
                     }
                     if !home {
                         let completed = store.state.quests.filter {
-                            !$0.active && (filter == nil || ($0.kind ?? .quest) == filter)
+                            !$0.active && filter.includes($0)
                         }.sorted { ($0.completedAt ?? 0) > ($1.completedAt ?? 0) }
                         DisclosureGroup("Completed · \(completed.count)") {
                             ForEach(completed) { quest in
                                 VStack(alignment: .leading) {
-                                    Text(quest.title)
+                                    if quest.maintenance != nil {
+                                        Label(quest.title, systemImage: "hammer.fill").foregroundStyle(RPGTheme.maintenance)
+                                    } else { Text(quest.title) }
+                                    if let reward = quest.reward {
+                                        Label(reward.description, systemImage: reward.categoryID.flatMap { store.state.rewardChest?.category($0)?.symbol } ?? reward.tier.symbol).font(.subheadline).foregroundStyle(reward.tier.color)
+                                    }
                                     if let at = quest.completedAt { Text(Rules.date(at), style: .date).font(.caption).foregroundStyle(.secondary) }
                                 }
                                 .swipeActions { Button("Delete", role: .destructive) { deleting = quest } }
@@ -548,25 +895,27 @@ struct QuestsView: View {
                 }.listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             .listStyle(.plain)
+            .contentMargins(.bottom, home ? 10 : nil, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 32)
         }
         .rpgPage()
         .navigationTitle(home ? "Home" : "Quest log")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(home ? .hidden : .visible, for: .navigationBar)
-        .sheet(isPresented: $firstClass, onDismiss: {
-            if !store.state.classes.isEmpty { newQuest = true }
-        }) { ClassEditor(entry: nil) }
-        .sheet(isPresented: $newQuest) { QuestEditor(quest: nil, initialKind: filter ?? .quest) }
+        .sheet(item: $training) { $0.screen }
+        .sheet(item: $traitSheet) { $0.screen }
+        .sheet(isPresented: $personalQuest) { CharacterQuestEditor(state: store.state) }
         .sheet(item: $healing) { domain in
             HealingEditor(domain: domain) {
                 focus = nil
-                if filter == .habit { filter = nil }
+                if filter == .habits || filter == .maintenance { filter = .all }
             }
         }
         .sheet(item: $editing) { quest in
-            if let domain = quest.healingDomain { HealingEditor(domain: domain, original: quest) }
-            else { QuestEditor(quest: quest) }
+            if quest.character != nil { CharacterQuestEditor(state: store.state, quest: quest) }
+            else if let job = quest.maintenance {
+                MaintenanceEditor(assetID: job.assetID, original: quest)
+            } else if let domain = quest.healingDomain { HealingEditor(domain: domain, original: quest) }
         }
         .fullScreenCover(item: $completing) { QuestCompletion(quest: $0) }
         .confirmationDialog("Delete this quest?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
@@ -597,101 +946,6 @@ struct PortraitView: View {
     }
 }
 
-struct QuestEditor: View {
-    @EnvironmentObject var store: RPGStore
-    @Environment(\.dismiss) var dismiss
-    let quest: Quest?
-    @State private var title: String
-    @State private var classId: String
-    @State private var skillId: String
-    @State private var date: Date
-    @State private var size: QuestSize
-    @State private var kind: QuestKind
-    @State private var targets: Set<Domain>
-    @State private var choseTargets = false
-    @State private var initialized = false
-    init(quest: Quest?, initialKind: QuestKind = .quest) {
-        self.quest = quest
-        _title = State(initialValue: quest?.title ?? "")
-        _classId = State(initialValue: quest?.classId ?? "")
-        _skillId = State(initialValue: quest?.skillId ?? "")
-        _date = State(initialValue: quest?.due ?? Date())
-        _size = State(initialValue: quest?.size ?? QuestSize.nearest(quest?.xp ?? 100))
-        _kind = State(initialValue: quest?.kind ?? initialKind)
-        _targets = State(initialValue: Set(quest?.damageTargets ?? []))
-    }
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Task") {
-                    TextField("Title", text: $title)
-                    Picker("Type", selection: $kind) { ForEach(QuestKind.allCases) { Text($0.rawValue.capitalized).tag($0) } }
-                    DatePicker("Due date", selection: $date, displayedComponents: .date)
-                }
-                Section("Class and skill") {
-                    Picker("Class", selection: $classId) {
-                        ForEach(store.state.classes) { Text($0.name).tag($0.id) }
-                    }
-                    Picker("Skill", selection: $skillId) {
-                        ForEach(store.state.classes.first { $0.id == classId }?.skills ?? []) { Text($0.name).tag($0.id) }
-                    }
-                }
-                Section("Reward") {
-                    Picker("Size", selection: $size) { ForEach(QuestSize.allCases) { Text("\($0.label) · \($0.xp) XP").tag($0) } }
-                }
-                Section {
-                    ForEach(Domain.allCases) { domain in
-                        Toggle(domain.rawValue, isOn: Binding(get: { targets.contains(domain) }, set: { enabled in
-                            choseTargets = true
-                            if enabled { targets.insert(domain) } else { targets.remove(domain) }
-                        }))
-                    }
-                } header: { Text("Daily damage targets") } footer: { Text("Each selected domain takes \(size.rate) points per day after the deadline.") }
-            }
-            .rpgPage()
-            .navigationTitle(quest == nil ? "New task" : "Edit task").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || skillId.isEmpty)
-                        .accessibilityIdentifier("saveQuest")
-                }
-            }
-            .onAppear {
-                guard !initialized else { return }
-                initialized = true
-                if quest == nil {
-                    classId = store.state.classes.first?.id ?? ""
-                    skillId = store.state.classes.first?.skills.first?.id ?? ""
-                    targets = Set(store.state.classes.first.map { [$0.domain] } ?? [])
-                } else if let quest, let entry = store.state.classes.first(where: { $0.id == quest.classId }) {
-                    targets = Set(quest.targets(in: entry))
-                }
-            }
-            .onChange(of: classId) { _, value in
-                let entry = store.state.classes.first { $0.id == value }
-                skillId = entry?.skills.first?.id ?? ""
-                if quest == nil && !choseTargets { targets = Set(entry.map { [$0.domain] } ?? []) }
-            }
-        }
-    }
-    private func save() {
-        let unchangedSize = quest.map { ($0.size ?? QuestSize.nearest($0.xp)) == size } ?? false
-        var next = quest ?? Quest(title: "", classId: classId, skillId: skillId, deadline: 0, xp: size.xp, rate: size.rate, noDamage: false)
-        next.title = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(90))
-        next.classId = classId; next.skillId = skillId; next.kind = kind; next.size = size
-        next.deadline = quest.map { Calendar.current.isDate($0.due, inSameDayAs: date) ? $0.deadline : Rules.deadline(date) } ?? Rules.deadline(date)
-        next.xp = unchangedSize ? (quest?.xp ?? size.xp) : size.xp
-        next.rate = targets.isEmpty ? 0 : (unchangedSize && quest?.noDamage == false ? quest!.rate : size.rate)
-        next.noDamage = targets.isEmpty
-        next.damageTargets = Domain.allCases.filter { targets.contains($0) }
-        if store.change({ state in
-            if let i = state.quests.firstIndex(where: { $0.id == next.id }) { state.quests[i] = next }
-            else { state.quests.append(next) }
-        }) { dismiss() }
-    }
-}
-
 private struct RecoveryCard: View {
     @EnvironmentObject var store: RPGStore
     @Binding var healing: Domain?
@@ -708,8 +962,8 @@ private struct RecoveryCard: View {
                 Button { completing = quest } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Clear first · \(quest.rate) \(domain.points)/day").font(.caption).foregroundStyle(RPGTheme.muted)
-                            Text(quest.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                            QuestDetails(quest: quest)
+                                .multilineTextAlignment(.leading).foregroundStyle(RPGTheme.muted)
                         }
                         Spacer()
                         Image(systemName: "chevron.right")
@@ -740,14 +994,20 @@ private struct HealingEditor: View {
     @State private var domain: Domain
     @State private var title: String
     @State private var due: Date
-    @State private var size: QuestSize
+    @State private var fetch: FetchDraft
+    @State private var present: PresentPlan
+    private var size: QuestSize {
+        // A full day keeps the existing maximum healing amount.
+        QuestSize.allCases.first { $0.estimate == present.estimate } ?? .veryLarge
+    }
 
     init(domain: Domain, original: Quest? = nil, onSave: @escaping () -> Void = {}) {
         self.onSave = onSave
         self.original = original
-        _domain = State(initialValue: domain)
+        _domain = State(initialValue: domain == .financial ? .physical : domain)
         _title = State(initialValue: original?.title ?? "")
-        _size = State(initialValue: original?.size ?? .medium)
+        _present = State(initialValue: original?.present ?? PresentPlan(estimate: .hour))
+        _fetch = State(initialValue: FetchDraft(original?.fetch))
         _due = State(initialValue: original?.due ?? Date())
     }
 
@@ -759,14 +1019,15 @@ private struct HealingEditor: View {
                 Section("One-time quest") {
                     TextField("What will you do?", text: $title)
                     Picker("Health", selection: $domain) {
-                        ForEach(Domain.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(Domain.taskDomains) { Text($0.rawValue).tag($0) }
                     }
-                    DatePicker("Due", selection: $due, displayedComponents: .date)
+                    FetchFields(draft: $fetch)
+                    if !fetch.enabled { DatePicker("Due", selection: $due, displayedComponents: .date) }
+                }
+                Section {
+                    PresentOptions(estimate: $present.estimate, overrideTier: $present.overrideTier)
                 }
                 Section("Healing reward") {
-                    Picker("Size", selection: $size) {
-                        ForEach(QuestSize.allCases) { Text("\($0.label) · +\($0.healingHP) \(domain.points)").tag($0) }
-                    }
                     let hp = store.state.reading(domain).hp
                     let next = min(100, hp + size.healingHP)
                     LabeledContent(domain.rawValue, value: "\(hp) → \(next) \(domain.points)")
@@ -782,6 +1043,8 @@ private struct HealingEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         var quest = Quest.healing(domain, title: clean, size: size, due: due)
+                        quest.presentPlan = present
+                        quest.setFetch(fetch.list)
                         if store.change({ state in
                             if let original {
                                 guard let i = state.quests.firstIndex(where: { $0.id == original.id && $0.active }) else { return }
@@ -794,7 +1057,7 @@ private struct HealingEditor: View {
                                 }
                             }
                         }) { onSave(); dismiss() }
-                    }.disabled(clean.isEmpty || clean.count > 90)
+                    }.disabled(clean.isEmpty || clean.count > 90 || !fetch.valid)
                 }
             }
         }

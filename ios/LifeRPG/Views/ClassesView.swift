@@ -1,92 +1,83 @@
 import SwiftUI
 
-struct ClassesView: View {
-    @EnvironmentObject var store: RPGStore
-    @State private var creating = false
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                Text("Your classes").font(.custom("Georgia", size: 29, relativeTo: .title)).foregroundStyle(RPGTheme.gold)
-                if store.state.classes.isEmpty {
-                    Text("Create a class to start earning XP and building skills.").foregroundStyle(RPGTheme.muted)
-                    Button("Create a class") { creating = true }.buttonStyle(.bordered)
-                }
-                ForEach(store.state.classes) { entry in
-                    NavigationLink { ClassDetail(id: entry.id) } label: {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Image(systemName: entry.domain.symbol)
-                                Text(entry.name).font(.custom("Georgia", size: 20, relativeTo: .headline))
-                                Spacer()
-                                Text("Level \(entry.level)").font(.subheadline.bold())
-                                Image(systemName: "chevron.right").font(.caption)
-                            }.foregroundStyle(RPGTheme.gold)
-                            Text("\(entry.category.rawValue.capitalized) · \(entry.domain.rawValue)").font(.caption).foregroundStyle(RPGTheme.muted)
-                            if !entry.summary.isEmpty { Text(entry.summary).font(.subheadline) }
-                            ProgressView(value: Double(entry.xp), total: Double(entry.max)).tint(RPGTheme.xp)
-                            Text("\(entry.xp) / \(entry.max) XP").font(.caption.bold()).foregroundStyle(RPGTheme.xp)
-                            Divider()
-                            ForEach(entry.skills) { skill in
-                                let progress = Rules.skillProgress(skill.xp)
-                                HStack {
-                                    Text(skill.name)
-                                    Spacer()
-                                    Text("Lv. \(progress.level)").foregroundStyle(RPGTheme.gold)
-                                    Text("\(progress.xp)/\(progress.next)").monospacedDigit().foregroundStyle(RPGTheme.muted)
-                                }.font(.footnote)
-                                ProgressView(value: Double(progress.xp), total: Double(progress.next))
-                                    .tint(RPGTheme.gold).accessibilityLabel("\(skill.name) experience")
-                            }
-                        }.multilineTextAlignment(.leading).foregroundStyle(RPGTheme.ink).padding(18).metalPanel()
-                    }.buttonStyle(.plain)
-                }
-            }.padding(16)
-        }
-        .rpgPage()
-        .navigationTitle("Classes")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button { creating = true } label: { Label("New class", systemImage: "plus") }.accessibilityIdentifier("newClass") }
-        .sheet(isPresented: $creating) { ClassEditor(entry: nil) }
-    }
-}
 struct ClassDetail: View {
     @EnvironmentObject var store: RPGStore
     let id: String
     @State private var editing: CharacterClass?
     @State private var skill: Skill?
     @State private var adding = false
+    @State private var skills = false
+    @State private var newPractice = false
+
     var body: some View {
         if let entry = store.state.classes.first(where: { $0.id == id }) {
-            List {
-                Section("Class") {
-                    Label(entry.domain.rawValue, systemImage: entry.domain.symbol)
-                    if !entry.summary.isEmpty { Text(entry.summary) }
-                    Text("Level \(entry.level) · \(entry.xp) / \(entry.max) XP")
-                    ProgressView(value: Double(entry.xp), total: Double(entry.max))
-                    Button("Edit class") { editing = entry }
-                }
-                Section {
-                    ForEach(entry.skills) { item in
-                        Button { skill = item } label: {
-                            let progress = Rules.skillProgress(item.xp)
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack { Text(item.name).font(.headline); Spacer(); Text("Level \(progress.level)") }
-                                ProgressView(value: Double(progress.xp), total: Double(progress.next))
-                                Text("\(progress.xp) / \(progress.next) XP").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }.tint(.primary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Label(entry.domain.rawValue, systemImage: entry.domain.symbol)
+                            .foregroundStyle(entry.domain.meterColor)
+                        Spacer()
+                        Text("Level \(entry.level)").foregroundStyle(RPGTheme.gold)
+                    }.font(.subheadline.bold())
+                    Picker("Class view", selection: $skills) {
+                        Text("Progress").tag(false)
+                        Text("Skills").tag(true)
+                    }.pickerStyle(.segmented)
+                    if skills { skillList(entry) }
+                    else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Class XP")
+                                Spacer()
+                                Text("\(entry.xp.formatted()) / \(entry.max.formatted())").monospacedDigit()
+                            }.font(.subheadline.weight(.medium))
+                            ProgressView(value: Double(entry.xp), total: Double(entry.max))
+                                .tint(RPGTheme.xp).accessibilityLabel("Class experience")
+                        }.foregroundStyle(RPGTheme.xp)
+                        ClassProgressView(entry: entry, newPractice: $newPractice)
                     }
-                    Button("Add skill", systemImage: "plus") { adding = true }
-                } header: { Text("Skills") } footer: { Text("Skill levels start at 100 XP. Each level costs 50% more.") }
+                }.padding(16)
+            }.rpgPage()
+                .navigationTitle(entry.name).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    Button("Edit class", systemImage: "pencil") { editing = entry }
+                }
+                .sheet(item: $editing) { ClassEditor(entry: $0) }
+                .sheet(item: $skill) { SkillEditor(classId: id, skill: $0) }
+                .sheet(isPresented: $adding) { SkillEditor(classId: id, skill: nil) }
+                .sheet(isPresented: $newPractice) { PracticeEditor(startingClassID: id) }
+        }
+    }
+
+    private func skillList(_ entry: CharacterClass) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if !entry.summary.isEmpty { Text(entry.summary).foregroundStyle(RPGTheme.muted) }
+            HStack {
+                Button("Add skill", systemImage: "plus") { adding = true }
+                Spacer()
+                Button("New practice", systemImage: "scope") { newPractice = true }
+            }.font(.subheadline.bold()).frame(minHeight: 44)
+            ForEach(entry.skills) { item in
+                Button { skill = item } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(item.name).font(.headline)
+                            Spacer()
+                            Image(systemName: "pencil").font(.caption).foregroundStyle(RPGTheme.muted)
+                        }
+                        PracticeMeter(total: store.state.practiceTotal(classID: id, skillID: item.id))
+                        if item.xp > 0 {
+                            let progress = Rules.skillProgress(item.xp)
+                            Text("Legacy level \(progress.level) · \(progress.xp) / \(progress.next) XP")
+                                .font(.caption).foregroundStyle(RPGTheme.muted)
+                        }
+                    }.padding(16).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 12))
+                }.buttonStyle(.plain)
             }
-            .rpgPage()
-            .navigationTitle(entry.name)
-            .sheet(item: $editing) { ClassEditor(entry: $0) }
-            .sheet(item: $skill) { SkillEditor(classId: id, skill: $0) }
-            .sheet(isPresented: $adding) { SkillEditor(classId: id, skill: nil) }
         }
     }
 }
+
 struct ClassEditor: View {
     @EnvironmentObject var store: RPGStore
     @Environment(\.dismiss) var dismiss
@@ -96,7 +87,7 @@ struct ClassEditor: View {
     @State private var selectedDomain: Domain?
     private var domain: Domain { selectedDomain ?? category.domain(.physical) }
     @State private var summary: String
-    @State private var level: Int
+    @State private var metrics: [ClassMetric]
     @State private var levelText: String
     @State private var validation = ""
     init(entry: CharacterClass?) {
@@ -105,7 +96,7 @@ struct ClassEditor: View {
         _category = State(initialValue: entry?.category ?? .personal)
         _selectedDomain = State(initialValue: entry?.domain)
         _summary = State(initialValue: entry?.summary ?? "")
-        _level = State(initialValue: entry?.level ?? 1)
+        _metrics = State(initialValue: entry?.metrics ?? [])
         _levelText = State(initialValue: String(entry?.level ?? 1))
     }
     var body: some View {
@@ -130,6 +121,25 @@ struct ClassEditor: View {
                 } header: { Text("Domain") } footer: {
                     Text("New tasks start with this damage target. You can change it for each task.")
                 }
+                Section {
+                    ForEach($metrics) { $metric in
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextField("Measurement name", text: $metric.name)
+                            TextField("Unit", text: $metric.unit)
+                            if metric.readings.isEmpty {
+                                Button("Remove", role: .destructive) { [id = metric.id] in metrics.removeAll { $0.id == id } }
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                    Button("Add measurement", systemImage: "plus") {
+                        metrics.append(ClassMetric(name: "", unit: ""))
+                    }
+                } header: { Text("Measurements") } footer: {
+                    Text(metrics.contains { !$0.readings.isEmpty }
+                         ? "Label changes apply to past results. Values stay the same."
+                         : "Optional. Try Rapid rating in Elo or Reading speed in WPM. Log results in Progress.")
+                }
                 TextField("Summary", text: $summary, axis: .vertical)
                 if entry != nil { TextField("Class level", text: $levelText).keyboardType(.numberPad) }
                 else { Text("Starts at level 1 with a General skill.").foregroundStyle(.secondary) }
@@ -151,6 +161,13 @@ struct ClassEditor: View {
         }
         guard let chosenLevel = Int(levelText), (1...45_035_996_273_703).contains(chosenLevel) else { validation = "Enter a valid level."; return }
         var updated = entry ?? CharacterClass(name: clean, category: category, domain: domain)
+        if !metrics.isEmpty || entry?.measurements != nil {
+            updated.metrics = metrics.map(\.trimmed)
+            do { try updated.validateMeasurements() } catch {
+                validation = "Give each measurement a unique name up to 50 characters and a unit up to 24 characters."
+                return
+            }
+        }
         updated.name = clean
         updated.domain = domain
         updated.category = category; updated.summary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -181,7 +198,7 @@ struct SkillEditor: View {
         NavigationStack {
             Form {
                 TextField("Skill name", text: $name).disabled(skill?.name == "General")
-                if skill != nil { TextField("Skill level", text: $level).keyboardType(.numberPad) }
+                if skill != nil { TextField("Legacy skill level", text: $level).keyboardType(.numberPad) }
                 if !validation.isEmpty { Text(validation).foregroundStyle(.red) }
             }
             .rpgPage()

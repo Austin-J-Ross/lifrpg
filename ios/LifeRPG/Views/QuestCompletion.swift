@@ -1,106 +1,76 @@
 import SwiftUI
 
 struct QuestCompletion: View {
-    @EnvironmentObject var store: RPGStore
+    @EnvironmentObject private var store: RPGStore
     @Environment(\.dismiss) private var dismiss
-    let quest: Quest
-    @State private var restored: Int?
-    @State private var award: SkillAward?
-    @State private var start = Date()
-    @State private var finished = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var habit: Bool { quest.kind == .habit }
-    private var skill: Skill? {
-        store.state.classes.first { $0.id == quest.classId }?.skills.first { $0.id == quest.skillId }
-    }
+    let quest: Quest
+    @State private var reward: QuestReward?
+    @State private var restored: Int?
+    @State private var finished = false
+    @State private var failure: String?
 
     var body: some View {
         GeometryReader { screen in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Image(systemName: award == nil && restored == nil ? (quest.kind ?? .quest).symbol : "checkmark.seal.fill")
-                        Text(award == nil && restored == nil ? (habit ? "Complete habit?" : "Complete quest?") :
-                                (habit ? "Habit complete" : "Quest complete"))
-                            .font(.custom("Georgia", size: 25, relativeTo: .title2))
-                            .accessibilityAddTraits(.isHeader)
-                    }.foregroundStyle(RPGTheme.gold)
-                    Text(quest.title).font(.headline).foregroundStyle(RPGTheme.ink)
-                    if let domain = quest.healingDomain, let size = quest.size {
-                        let hp = store.state.reading(domain).hp
-                        if let restored {
-                            Text("\(domain.rawValue) · +\(restored) \(domain.points)").font(.title2.bold()).foregroundStyle(.green)
-                            ProgressView(value: Double(hp), total: 100).tint(.green)
-                            Text("\(hp)/100 \(domain.points)")
-                            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
-                        } else {
-                            Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) \(domain.points)")
-                            Button("Confirm completion") {
-                                var gain: Int?
-                                if store.change({ state in
-                                    guard state.quests.contains(where: { $0.id == quest.id && $0.active }) else { return }
-                                    let before = state.reading(domain).hp
-                                    Rules.complete(quest.id, in: &state)
-                                    gain = state.reading(domain).hp - before
-                                }), let gain {
-                                    restored = gain
-                                    store.playSound()
-                                } else { dismiss() }
-                            }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
-                            Button("Cancel", role: .cancel) { dismiss() }
+                VStack(spacing: 14) {
+                    Text(quest.title).font(.title2.bold())
+                    if let reward {
+                        if let restored, let domain = quest.healingDomain {
+                            Text("\(domain.rawValue) · +\(restored) \(domain.points)").font(.headline).foregroundStyle(domain.meterColor)
+                            ProgressView(value: Double(store.state.reading(domain).hp), total: 100).tint(domain.meterColor)
                         }
-                    } else if let award {
-                        SkillAwardView(award: award, start: start, finished: finished)
-                        Button { dismiss() } label: {
-                            Text("Done").frame(maxWidth: .infinity)
+                        RewardReveal(reward: reward, tier: quest.present.tier, finished: $finished)
+                        Button(finished ? "Done" : "Skip") {
+                            if finished { dismiss() } else { finished = true }
                         }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
+                    } else if !quest.ready {
+                        Text("Collect all items before completing this quest.")
+                        Button("Back") { dismiss() }
                     } else {
-                        Text("Earn \(quest.xp) XP for \(skill?.name ?? "the linked skill").")
-                            .foregroundStyle(RPGTheme.muted)
-                        Button(action: complete) {
-                            Text("Confirm completion").frame(maxWidth: .infinity)
-                        }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
-                        Button("Cancel", role: .cancel) { dismiss() }.frame(maxWidth: .infinity)
+                        effect
+                        let tier = quest.present.tier
+                        Label("\(tier.rawValue) present", systemImage: tier.symbol).foregroundStyle(tier.color)
+                        Button("Confirm completion", action: complete)
+                            .buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
+                        Button("Cancel") { dismiss() }
+                        if let message = failure ?? store.error { Text(message).foregroundStyle(RPGTheme.damage) }
                     }
-                }
-                .controlSize(.large).padding(20).metalPanel()
-                .frame(maxWidth: 460).padding(.horizontal, 14)
-                .frame(maxWidth: .infinity, minHeight: screen.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .background(Color.black.opacity(0.72), ignoresSafeAreaEdges: .all)
-        .presentationBackground(.clear)
-        .overlayPreferenceValue(MeterBounds.self) { anchor in
-            if let anchor, let award, !reduceMotion, !finished {
-                GeometryReader { proxy in
-                    FireTrail(award: award, start: start, meter: proxy[anchor])
-                }
-                .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
-        .task(id: award != nil) {
-            guard let award else { return }
-            do {
-                try await Task.sleep(for: .seconds(FireTrail.arrival + award.duration))
-                finished = true
-            } catch { return }
+                }.multilineTextAlignment(.center).padding().frame(maxWidth: 460)
+                    .frame(maxWidth: .infinity, minHeight: screen.size.height)
+            }.scrollBounceBehavior(.basedOnSize)
+        }.rpgPage().tint(RPGTheme.gold)
+    }
+
+    @ViewBuilder private var effect: some View {
+        if let job = store.state.quests.first(where: { $0.id == quest.id })?.maintenance,
+           let asset = store.state.asset(job.assetID) {
+            Label("\(asset.name) · \(job.stat.rawValue)", systemImage: "hammer.fill").foregroundStyle(RPGTheme.maintenance)
+            Text(job.mode == .improve ? "Apply this improvement to the asset." :
+                 quest.fetch != nil ? "Finish this maintenance quest." : job.applied ? "Existing damage will remain." : "Clear the risk of damage from this quest.")
+        } else if let domain = quest.healingDomain, domain != .financial, let size = quest.size {
+            let hp = store.state.reading(domain).hp
+            Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) \(domain.points)")
         }
     }
 
     private func complete() {
-        guard award == nil, let before = skill,
-              store.state.quests.contains(where: { $0.id == quest.id && $0.active }) else {
-            dismiss()
+        var gain: Int?
+        var earned: QuestReward?
+        let saved = store.change { state in
+            guard let i = state.quests.firstIndex(where: { $0.id == quest.id && $0.active && $0.ready }) else { return }
+            let before = quest.healingDomain.map { state.reading($0).hp }
+            Rules.complete(quest.id, in: &state)
+            earned = state.quests[i].reward
+            if let before, let domain = quest.healingDomain, domain != .financial { gain = state.reading(domain).hp - before }
+        }
+        guard saved, let earned else {
+            failure = store.error ?? "Couldn't complete this quest. Check its requirements and reward table."
             return
         }
-        guard store.change({ Rules.complete(quest.id, in: &$0) }), let after = skill else {
-            dismiss()
-            return
-        }
-        start = Date()
-        award = SkillAward(before: before, after: after)
+        restored = gain
+        reward = earned
+        finished = reduceMotion
         store.playSound()
     }
 }
@@ -111,28 +81,24 @@ struct SkillAward {
         let start, end, target: Int
     }
 
-    let name: String
+    // Like the practice log, animation values are hundredths of an hour.
     let gained: Int
-    let before: (level: Int, xp: Int, next: Int)
-    let after: (level: Int, xp: Int, next: Int)
+    let before: PracticeProgress
+    let after: PracticeProgress
     let stages: [Stage]
 
-    init(before: Skill, after: Skill) {
-        name = after.name
-        gained = after.xp - before.xp
-        self.before = Rules.skillProgress(before.xp)
-        self.after = Rules.skillProgress(after.xp)
-        var progress = self.before
-        var total = before.xp
+    init(total: Int, gained: Int) {
+        self.gained = gained
+        before = PracticeProgress(total: total - gained)
+        after = PracticeProgress(total: total)
         var fills: [Stage] = []
-        // Bound the playback time even for unusually large imported rewards.
-        while progress.level < self.after.level && fills.count < 3 {
-            fills.append(Stage(level: progress.level, start: progress.xp, end: progress.next, target: progress.next))
-            total += progress.next - progress.xp
-            progress = Rules.skillProgress(total)
+        for level in before.level...after.level {
+            let base = PracticeProgress.thresholds[level] * 100
+            let cap = PracticeProgress.thresholds.last! * 100
+            let target = level == PracticeProgress.thresholds.count - 1 ? cap : PracticeProgress.thresholds[level + 1] * 100
+            fills.append(Stage(level: level, start: min(target, max(base, before.total)),
+                               end: min(target, total), target: target))
         }
-        fills.append(Stage(level: self.after.level, start: fills.isEmpty ? self.before.xp : 0,
-                           end: self.after.xp, target: self.after.next))
         stages = fills
     }
 
@@ -146,7 +112,10 @@ struct SkillAward {
         let charging: Bool
         let burst: Double
         let levelUp: Bool
-        var fraction: Double { Double(xp) / Double(target) }
+        var fraction: Double {
+            let base = PracticeProgress.thresholds[level] * 100
+            return target == base ? 1 : Double(xp - base) / Double(target - base)
+        }
     }
 
     func frame(at elapsed: Double) -> Frame {
@@ -164,11 +133,11 @@ struct SkillAward {
     }
 }
 
-private struct SkillAwardView: View {
+struct PracticeAwardView: View {
     let award: SkillAward
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let start: Date
-    let finished: Bool
+    @State private var start = Date()
+    @State private var finished = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduceMotion || finished)) { clock in
@@ -176,23 +145,23 @@ private struct SkillAwardView: View {
             let frame = award.frame(at: elapsed)
             VStack(alignment: .leading, spacing: 13) {
                 HStack {
-                    Text(award.name).font(.headline)
+                    Text("Practice XP").font(.headline)
                     Spacer()
-                    Text("+\(award.gained) XP").font(.headline.bold()).foregroundStyle(RPGTheme.xp)
+                    Text("+\(hours(award.gained)) h").font(.headline.bold()).foregroundStyle(RPGTheme.xp)
                         .scaleEffect(1 + 0.15 * sin(.pi * frame.burst))
                 }
                 HStack {
                     Text(award.before.level == frame.level ? "Level \(frame.level)" : "Level \(award.before.level) → \(frame.level)")
                         .foregroundStyle(RPGTheme.gold)
                     Spacer()
-                    Text("\(frame.xp) / \(frame.target) XP").monospacedDigit()
+                    Text(frame.level == 20 ? "Max" : "\(hours(frame.xp)) / \(hours(frame.target)) h").monospacedDigit()
                 }.font(.subheadline)
                 ExperienceMeter(frame: frame)
                     .frame(height: 18)
                     .anchorPreference(key: MeterBounds.self, value: .bounds) { $0 }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(award.name) experience")
-                    .accessibilityValue("Level \(award.after.level), \(award.after.xp) of \(award.after.next) XP")
+                    .accessibilityLabel("Practice experience")
+                    .accessibilityValue("Level \(award.after.level), \(hours(award.after.total)) hours")
                     .accessibilityIdentifier("skillExperience")
                 HStack {
                     if frame.levelUp {
@@ -202,13 +171,28 @@ private struct SkillAwardView: View {
                             .transition(.identity)
                     }
                     Spacer(minLength: 0)
-                    Text("\(frame.target - frame.xp) XP to next level")
-                        .font(.caption).foregroundStyle(RPGTheme.muted)
+                    if frame.level < 20 {
+                        Text("\(hours(frame.target - frame.xp)) h to next level")
+                            .font(.caption).foregroundStyle(RPGTheme.muted)
+                    }
                 }
             }
-            .padding(16).metalPanel()
             .shadow(color: RPGTheme.gold.opacity(0.55 * (1 - frame.burst)), radius: 14)
             .sensoryFeedback(.success, trigger: frame.levelUp)
+        }
+        .overlayPreferenceValue(MeterBounds.self) { anchor in
+            if let anchor, !reduceMotion, !finished {
+                GeometryReader { proxy in
+                    FireTrail(award: award, start: start, meter: proxy[anchor])
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .task {
+            guard !reduceMotion else { return }
+            do {
+                try await Task.sleep(for: .seconds(SkillAward.totalTime))
+                finished = true
+            } catch { return }
         }
     }
 }

@@ -59,12 +59,35 @@ enum Backup {
             }
             raw["quests"] = quests + healing
         }
+        if let extra = raw["maintenanceQuests"] {
+            guard let maintenance = extra as? [[String: Any]], let quests = raw["quests"] as? [[String: Any]],
+                  maintenance.allSatisfy({ $0["maintenance"] is [String: Any] }) else {
+                throw SaveError.invalid("Invalid maintenance quests.")
+            }
+            raw["quests"] = quests + maintenance
+        }
+        if let extra = raw["characterQuests"] {
+            guard let personal = extra as? [[String: Any]], let quests = raw["quests"] as? [[String: Any]],
+                  personal.allSatisfy({ $0["character"] is [String: Any] }) else {
+                throw SaveError.invalid("Invalid character quests.")
+            }
+            raw["quests"] = quests + personal
+        }
         var state = try JSONDecoder().decode(AppState.self, from: JSONSerialization.data(withJSONObject: raw))
         // Older saves allowed zero HP. Reject invalid readings outside the legacy range.
-        for d in Domain.allCases where (0..<DomainReading.floor).contains(state.reading(d).hp) {
+        for d in Domain.taskDomains where (0..<DomainReading.floor).contains(state.reading(d).hp) {
             state.domainHealth?.domains[d.rawValue]?.hp = DomainReading.floor
         }
         try validate(state)
+        if state.quests.contains(where: \.isOpenClassTask) {
+            state.migrateClassTasks()
+            try validate(state)
+        }
+        if state.rewardChest == nil {
+            state.rewardChest = state.chest
+            state.rewardTable = nil
+            try state.rewardChest?.validate()
+        }
         return state
     }
     static func validate(_ state: AppState) throws {
@@ -73,12 +96,16 @@ enum Backup {
               unique(state.classes.map { $0.name.lowercased() }),
               state.profile.firstName.count <= 40, state.profile.lastName.count <= 40,
               state.profile.bio.count <= 300 else { throw SaveError.invalid("Invalid character data.") }
+        if let finances = state.finances, !finances.valid {
+            throw SaveError.invalid("Invalid monthly finances.")
+        }
         if let effects = state.statusEffects {
             guard unique(effects.map(\.id)), effects.allSatisfy({
                 !$0.name.isEmpty && $0.name.count <= 90 && (0..<253_402_300_800_000).contains($0.expiresAt)
             }) else { throw SaveError.invalid("Invalid status effects.") }
         }
         for entry in state.classes {
+            try entry.validateMeasurements()
             guard !entry.name.isEmpty, entry.name.count <= 50, entry.level >= 1,
                   entry.level <= 45_035_996_273_703, entry.max > 0, entry.max <= 9_007_199_254_740_991,
                   entry.xp >= 0, entry.xp < entry.max, unique(entry.skills.map(\.id)),
@@ -88,18 +115,35 @@ enum Backup {
                 throw SaveError.invalid("Invalid class or skill data.")
             }
         }
+        try validateAssets(state)
+        try validateCharacterQuests(state)
+        try state.rewardChest?.validate()
+        try state.validateTraining()
+        try state.validateTraits()
         for q in state.quests {
-            if q.healingDomain != nil {
+            if q.presentPlan != nil || q.bonusReward != nil {
+                guard q.healingDomain != nil || q.maintenance != nil,
+                      q.character == nil, !q.active || q.bonusReward == nil,
+                      q.bonusReward.map({ (1...90).contains($0.name.count) }) ?? true else {
+                    throw SaveError.invalid("Invalid quest present.")
+                }
+            }
+            if q.maintenance != nil {
+                guard q.classId.isEmpty, q.skillId.isEmpty, q.kind == .quest, q.healingDomain == nil,
+                      q.noDamage, q.xp == 0 else { throw SaveError.invalid("Invalid maintenance quest.") }
+            } else if q.healingDomain != nil {
                 guard q.classId.isEmpty, q.skillId.isEmpty, q.kind == .quest, q.size != nil,
                       q.noDamage, q.xp == 0 else { throw SaveError.invalid("Invalid healing quest.") }
-            } else {
+            } else if q.character == nil {
                 guard let entry = state.classes.first(where: { $0.id == q.classId }),
                       entry.skills.contains(where: { $0.id == q.skillId }) else {
                     throw SaveError.invalid("Missing class or skill.")
                 }
             }
             guard !q.title.isEmpty, q.title.count <= 90,
-                  q.deadline.isFinite, abs(q.deadline) < 8_640_000_000_000_000,
+                  (q.deadline == nil) == (q.fetch != nil),
+                  q.deadline.map({ $0.isFinite && abs($0) < 8_640_000_000_000_000 }) ?? true,
+                  q.fetch.map({ $0.valid && q.kind != .habit && q.noDamage && (q.active || $0.ready) }) ?? true,
                   q.xp >= 0, q.xp <= 9_007_199_254_740_991, q.rate >= 0, q.rate <= 9_007_199_254_740_991,
                   !q.noDamage || q.rate == 0,
                   q.completedAt.map({ $0.isFinite && $0 >= 0 }) ?? true,
@@ -111,7 +155,8 @@ enum Backup {
             guard health.at.isFinite, health.at >= 0, health.at < 253_402_300_800_000,
                   Domain.allCases.allSatisfy({ domain in
                       guard let reading = health.domains[domain.rawValue] else { return false }
-                      return (DomainReading.floor...100).contains(reading.hp) && (0...100).contains(reading.healing)
+                      let floor = domain == .financial ? 0 : DomainReading.floor
+                      return (floor...100).contains(reading.hp) && (0...100).contains(reading.healing)
                   }) else { throw SaveError.invalid("Invalid domain health.") }
         }
         guard (state.shoppingItems ?? []).allSatisfy({ !$0.name.isEmpty && $0.name.count <= 90 && ($0.price.map { (0...99_999_999_999).contains($0.cents) } ?? true) }),
@@ -119,16 +164,37 @@ enum Backup {
             throw SaveError.invalid("Invalid shopping or life data.")
         }
     }
+    static func export(_ state: AppState, includeAllowance: Bool) throws -> Data {
+        var copy = state
+        if !includeAllowance, let plan = state.finances {
+            // Keep the score when omitting all allowance and spending data.
+            var health = copy.domainHealth ?? DomainHealth(at: Rules.millis())
+            health.domains[Domain.financial.rawValue]?.hp = plan.fp
+            copy.domainHealth = health
+            copy.finances = nil
+        }
+        return try encode(copy)
+    }
+
     static func encode(_ state: AppState) throws -> Data {
+        let data = try encodedState(state)
+        guard data.count <= 20_000_000 else {
+            throw SaveError.invalid("This save exceeds 20 MB. Remove an asset photo or choose a smaller picture.")
+        }
+        return data
+    }
+    private static func encodedState(_ state: AppState) throws -> Data {
         try validate(state)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(state)
         // The web app requires class and skill references on every ordinary quest.
-        guard state.quests.contains(where: { $0.healingDomain != nil }) else { return data }
+        guard state.quests.contains(where: { $0.healingDomain != nil || $0.maintenance != nil || $0.character != nil }) else { return data }
         guard var raw = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let quests = raw["quests"] as? [[String: Any]] else { throw SaveError.invalid("Invalid quests.") }
-        raw["quests"] = quests.filter { $0["healingDomain"] == nil }
+        raw["quests"] = quests.filter { $0["healingDomain"] == nil && $0["maintenance"] == nil && $0["character"] == nil }
+        raw["characterQuests"] = quests.filter { $0["character"] != nil }
+        raw["maintenanceQuests"] = quests.filter { $0["maintenance"] != nil }
         raw["healingQuests"] = quests.filter { $0["healingDomain"] != nil }
         return try JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys])
     }
@@ -202,21 +268,28 @@ final class RPGStore: ObservableObject {
         var next = state
         Rules.advanceHealth(&next)
         // Saving at launch also establishes the health clock.
-        if !blocked && (state.domainHealth == nil || next.domainHealth?.at != state.domainHealth?.at) {
+        let maintenanceChanged = next.maintenanceSchedules != state.maintenanceSchedules ||
+            next.quests.map(\.maintenance) != state.quests.map(\.maintenance)
+        if !blocked && (next.finances != state.finances || next.personalTraits != state.personalTraits || next.characterSchedules != state.characterSchedules || state.domainHealth == nil || next.domainHealth?.at != state.domainHealth?.at || maintenanceChanged) {
             commit(next)
         } else { updateBadge() }
     }
     @discardableResult
-    func change(_ operation: (inout AppState) -> Void) -> Bool {
+    func change(_ operation: (inout AppState) throws -> Void) rethrows -> Bool {
         guard !blocked else { error = "Saving is paused. Import a valid backup first."; return false }
         var next = state
         Rules.advanceHealth(&next)
-        operation(&next)
+        try operation(&next)
         return commit(next)
     }
     @discardableResult
     private func commit(_ next: AppState) -> Bool {
         do {
+            var next = next
+            if next.quests.contains(where: \.isOpenClassTask) {
+                try Backup.validate(next)
+                next.migrateClassTasks()
+            }
             let data = try Backup.encode(next)
             try data.write(to: saveURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             state = next

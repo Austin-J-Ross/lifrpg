@@ -39,40 +39,46 @@ enum Rules {
         return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: tomorrow)!
     }
     static func recommendedQuest(for domain: Domain, in state: AppState, now: Date = Date()) -> Quest? {
-        state.quests.filter { quest in
-            guard quest.active, !quest.noDamage, quest.rate > 0, quest.due < now,
-                  let entry = state.classes.first(where: { $0.id == quest.classId }) else { return false }
-            return quest.targets(in: entry).contains(domain)
+        guard domain != .financial else { return nil }
+        return state.quests.filter { quest in
+            guard quest.active, !quest.noDamage, quest.rate > 0, let due = quest.due, due < now else { return false }
+            return quest.damageTargets?.contains(domain) == true
         }.min { a, b in
-            a.rate == b.rate ? a.deadline < b.deadline : a.rate > b.rate
+            a.rate == b.rate ? (a.due ?? .distantFuture) < (b.due ?? .distantFuture) : a.rate > b.rate
         }
     }
     static func complete(_ id: String, in state: inout AppState, now: Date = Date(), calendar: Calendar = .current) {
-        guard let qi = state.quests.firstIndex(where: { $0.id == id && $0.active }) else { return }
-        if let domain = state.quests[qi].healingDomain, let size = state.quests[qi].size {
+        guard let qi = state.quests.firstIndex(where: { $0.id == id && $0.active && $0.ready }) else { return }
+        let quest = state.quests[qi]
+        guard quest.character != nil || quest.maintenance != nil || (quest.healingDomain != nil && quest.size != nil) else { return }
+        let tier = quest.present.tier.rarity(roll: Int.random(in: 0..<10_000))
+        var chest = state.chest
+        guard let result = chest.award(tier, fp: state.reading(.financial).hp, now: now, calendar: calendar) else { return }
+        state.rewardChest = chest
+        state.rewardTable = nil
+        if quest.character != nil {
+            state.quests[qi].character?.reward = result
+        } else {
+            state.quests[qi].bonusReward = result
+        }
+        if let job = state.quests[qi].maintenance {
+            settleMaintenance(&state, now: now)
+            if job.mode == .improve, let index = state.assets?.firstIndex(where: { $0.id == job.assetID }) {
+                state.assets?[index].apply(job.cents, to: job.stat)
+            }
+        } else if let domain = quest.healingDomain, domain != .financial, let size = quest.size {
             var health = state.domainHealth ?? DomainHealth(at: millis(now))
             health.domains[domain.rawValue, default: DomainReading()].restore(size.healingHP)
             state.domainHealth = health
-            state.quests[qi].completedAt = millis(now)
-            return
         }
-        guard let ci = state.classes.firstIndex(where: { $0.id == state.quests[qi].classId }),
-              let si = state.classes[ci].skills.firstIndex(where: { $0.id == state.quests[qi].skillId }) else { return }
-        let quest = state.quests[qi]
         state.quests[qi].completedAt = millis(now)
-        state.classes[ci].skills[si].xp += quest.xp
-        classProgress(&state.classes[ci], award: quest.xp)
-        if quest.kind == .habit {
-            var next = quest
-            next.id = UUID().uuidString
-            next.deadline = deadline(calendar.date(byAdding: .day, value: 1, to: now)!, calendar: calendar)
-            next.completedAt = nil
-            next.damageDealt = nil
-            next.damageByDomain = nil
-            state.quests.append(next)
-        }
     }
     static func advanceHealth(_ state: inout AppState, now: Date = Date(), calendar: Calendar = .current) {
+        state.finances?.advance(to: now, calendar: calendar)
+        for i in state.traits.indices { state.personalTraits?[i].advance(to: now, calendar: calendar) }
+        state.generateCharacterQuests(now: now, calendar: calendar)
+        generateMaintenance(&state, now: now, calendar: calendar)
+        settleMaintenance(&state, now: now)
         guard let previous = state.domainHealth else {
             state.domainHealth = DomainHealth(at: millis(now))
             return
@@ -83,15 +89,14 @@ enum Rules {
         var morning = nextBoundary(start, hour: 7, calendar: calendar)
         guard min(midnight, morning) <= now else { return }
         var health = previous
-        let classes = Dictionary(state.classes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         while min(midnight, morning) <= now {
             if midnight < morning {
                 var damage: [Domain: Int] = [:]
                 for i in state.quests.indices {
                     let quest = state.quests[i]
-                    guard quest.active, !quest.noDamage, quest.rate > 0,
-                          let entry = classes[quest.classId], quest.due < midnight else { continue }
-                    let targets = quest.targets(in: entry)
+                    guard quest.active, !quest.noDamage, quest.rate > 0, let due = quest.due, due < midnight else { continue }
+                    let targets = (quest.damageTargets ?? []).filter { $0 != .financial }
+                    guard !targets.isEmpty else { continue }
                     for target in targets {
                         damage[target] = min(100, (damage[target] ?? 0) + quest.rate)
                         state.quests[i].damageByDomain = state.quests[i].damageByDomain ?? [:]
@@ -99,7 +104,7 @@ enum Rules {
                     }
                     state.quests[i].damageDealt = min(9_007_199_254_740_991, (quest.damageDealt ?? 0) + quest.rate * targets.count)
                 }
-                for domain in Domain.allCases {
+                for domain in Domain.taskDomains {
                     var reading = health.domains[domain.rawValue] ?? DomainReading()
                     reading.hp = max(DomainReading.floor, reading.hp - (damage[domain] ?? 0))
                     health.domains[domain.rawValue] = reading
@@ -107,7 +112,7 @@ enum Rules {
                 health.at = millis(midnight)
                 midnight = nextBoundary(midnight, hour: 0, calendar: calendar)
             } else {
-                for domain in Domain.allCases {
+                for domain in Domain.taskDomains {
                     var reading = health.domains[domain.rawValue] ?? DomainReading()
                     reading.restore(reading.healing)
                     health.domains[domain.rawValue] = reading

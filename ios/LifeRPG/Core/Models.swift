@@ -2,6 +2,7 @@ import Foundation
 
 enum Domain: String, Codable, CaseIterable, Identifiable {
     case physical = "Physical", mental = "Mental", financial = "Financial"
+    static let taskDomains: [Domain] = [.physical, .mental]
     var id: String { rawValue }
 }
 enum Category: String, Codable, CaseIterable, Identifiable {
@@ -23,8 +24,7 @@ enum QuestSize: String, Codable, CaseIterable, Identifiable, Sendable {
     case tiny, small, medium, large, veryLarge
     var id: String { rawValue }
     var label: String { self == .veryLarge ? "Very large" : rawValue.capitalized }
-    var xp: Int { [25, 50, 100, 200, 400][Self.allCases.firstIndex(of: self)!] }
-    var rate: Int { xp / 25 }
+    var rate: Int { [1, 2, 4, 8, 16][Self.allCases.firstIndex(of: self)!] }
     var healingHP: Int {
         switch self {
         case .tiny: 5
@@ -35,7 +35,7 @@ enum QuestSize: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
     static func nearest(_ xp: Int) -> Self {
-        allCases.min { abs(Double($0.xp) - Double(xp)) < abs(Double($1.xp) - Double(xp)) } ?? .medium
+        allCases.min { abs(Double($0.rate * 25) - Double(xp)) < abs(Double($1.rate * 25) - Double(xp)) } ?? .medium
     }
 }
 struct Avatar: Codable, Equatable {
@@ -126,26 +126,47 @@ struct CharacterClass: Codable, Identifiable {
     var summary = "", level = 1, xp = 0, max = 500
     var color = "#637b56", tint = "#e9eee3"
     var skills: [Skill] = [Skill(name: "General")]
+    var measurements: [ClassMetric]?
 }
+struct PresentPlan: Codable, Equatable {
+    var estimate: QuestEstimate
+    var overrideTier: PresentTier?
+    var tier: PresentTier { overrideTier ?? estimate.suggested }
+}
+
 struct Quest: Codable, Identifiable {
     var id = UUID().uuidString
     var title: String
     var classId: String
     var skillId: String
-    var deadline: Double
+    var deadline: Double?
     var xp: Int
     var rate: Int
     var noDamage: Bool
     var kind: QuestKind? = .quest, size: QuestSize? = .medium
     var completedAt: Double? = nil, damageTargets: [Domain]? = nil
     var damageDealt: Int? = nil, damageByDomain: [String: Int]? = nil
+    var character: CharacterTask?
+    var maintenance: Maintenance?
     var healingDomain: Domain? = nil
+    var fetch: FetchList?
+    // Healing and maintenance saves made before presents have neither field.
+    var presentPlan: PresentPlan?
+    var bonusReward: QuestReward?
+    var reward: QuestReward? { character?.reward ?? bonusReward }
+    var present: PresentPlan {
+        if let options = character?.options {
+            return PresentPlan(estimate: options.estimate, overrideTier: options.overrideTier)
+        }
+        return presentPlan ?? PresentPlan(estimate: healingDomain == nil ? .thirty : (size ?? .medium).estimate)
+    }
     static func healing(_ domain: Domain, title: String, size: QuestSize, due: Date) -> Quest {
         Quest(title: title, classId: "", skillId: "", deadline: Rules.deadline(due),
               xp: 0, rate: 0, noDamage: true, size: size, damageTargets: [], healingDomain: domain)
     }
     var active: Bool { completedAt == nil }
-    var due: Date { Date(timeIntervalSince1970: deadline / 1000) }
+    var isOpenClassTask: Bool { active && character == nil && maintenance == nil && healingDomain == nil }
+    var due: Date? { deadline.map(Rules.date) }
     func targets(in entry: CharacterClass) -> [Domain] {
         damageTargets ?? (noDamage ? [] : [entry.domain])
     }
@@ -210,6 +231,15 @@ struct StatusEffect: Codable, Identifiable {
 }
 
 struct AppState: Codable {
+    var finances: MonthlyFinances?
+    var assets: [Asset]?
+    var characterSchedules: [CharacterSchedule]?
+    var characterDefaults: CharacterOptions?
+    var personalTraits: [PersonalTrait]?
+    var practiceLog: [Practice]?
+    var rewardChest: RewardChest?
+    var rewardTable: [String: [String]]?
+    var maintenanceSchedules: [MaintenanceSchedule]?
     var statusEffects: [StatusEffect]?
     func activeEffects(at date: Date) -> [StatusEffect] {
         (statusEffects ?? []).filter { $0.expiresAt > Rules.millis(date) }
@@ -222,7 +252,9 @@ struct AppState: Codable {
     var physical: PhysicalProfile? = nil, mental: MentalProfile? = nil
     var life: [String: Int]? = nil, domainHealth: DomainHealth? = nil
     func reading(_ domain: Domain) -> DomainReading {
-        domainHealth?.domains[domain.rawValue] ?? DomainReading()
+        var result = domainHealth?.domains[domain.rawValue] ?? DomainReading()
+        if domain == .financial, let finances { result.hp = finances.fp }
+        return result
     }
-    var outstanding: Int { quests.filter(\.active).count }
+    var outstanding: Int { quests.filter(\.active).count + trainingTasks.count + pendingHabits.count }
 }

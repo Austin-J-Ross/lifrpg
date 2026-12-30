@@ -4,32 +4,45 @@ import PhotosUI
 import UniformTypeIdentifiers
 import UIKit
 
-struct MoreView: View {
+struct SettingsView: View {
     @AppStorage("minimalHUD") private var minimalHUD = false
+
     var body: some View {
         List {
-            Toggle(isOn: $minimalHUD) {
-                Text("Minimal HUD")
-                Text("Show health rings in place of the portrait and bars.").font(.caption)
-            }
-            NavigationLink("Profile") { ProfileView() }
-            NavigationLink("Domain health") { HealthView() }
-            NavigationLink("Physical stats") { StatsView(kind: .physical) }
-            NavigationLink("Mental stats") { StatsView(kind: .mental) }
-            NavigationLink("Life stats") { StatsView(kind: .life) }
-            NavigationLink("Backups") { BackupView() }
-            NavigationLink("Completion sound") { SoundView() }
-            NavigationLink("Badge settings") { BadgeSettingsView() }
-            NavigationLink("Error log") { ErrorLogView() }
-            NavigationLink("About") {
-                Form {
-                    Text("LifeRPG")
-                    Text("Your character and quests are stored on this device. Export a backup to keep a separate copy.")
-                }.rpgPage().navigationTitle("About")
-            }
-        }.rpgPage().navigationTitle("More")
+            Section {
+                Toggle(isOn: $minimalHUD) {
+                    Text("Minimal HUD")
+                    Text("Show health rings in place of the portrait and bars.").font(.caption)
+                }
+                NavigationLink("Profile") { ProfileView() }
+                NavigationLink("Completion sound") { SoundView() }
+                NavigationLink("Badge settings") { BadgeSettingsView() }
+            }.listRowBackground(RPGTheme.panel)
+            Section("Data") {
+                NavigationLink("Backups") { BackupView() }
+                NavigationLink("Error log") { ErrorLogView() }
+            }.listRowBackground(RPGTheme.panel)
+        }.rpgPage().navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
     }
 }
+
+struct AboutView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("LifeRPG").font(.custom("Georgia", size: 24, relativeTo: .title2)).foregroundStyle(RPGTheme.gold)
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                    LabeledContent("Version", value: version)
+                }
+            }.listRowBackground(RPGTheme.panel)
+            Section("Your progress") {
+                Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")
+                Text("Use Settings → Backups to export a separate copy or restore your progress.")
+            }.listRowBackground(RPGTheme.panel)
+        }.rpgPage().navigationTitle("About").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct ProfileView: View {
     @EnvironmentObject var store: RPGStore
     @State private var profile = Profile()
@@ -112,60 +125,61 @@ struct ProfileView: View {
         .alert("Profile saved", isPresented: $saved) { Button("OK", role: .cancel) {} }
     }
 }
-struct HealthView: View {
-    @EnvironmentObject var store: RPGStore
+private struct DomainHealthSection: View {
+    @EnvironmentObject private var store: RPGStore
+    let domain: Domain
     @State private var editing = false
-    @State private var healing: [String: String] = [:]
+    @State private var amount = ""
+
+    private var healing: Int? {
+        guard let value = Int(amount), (0...100).contains(value) else { return nil }
+        return value
+    }
+
     var body: some View {
-        List {
-            Section {
-                ForEach(Domain.allCases) { domain in
-                    let reading = store.state.domainHealth?.domains[domain.rawValue] ?? DomainReading()
-                    VStack(alignment: .leading) {
-                        HStack { Text(domain.rawValue).font(.headline); Spacer(); Text("\(reading.hp) / 100 \(domain.points)") }
-                        ProgressView(value: Double(reading.hp), total: 100).tint(domain.meterColor)
-                        Text("+\(reading.healing) \(domain.points) daily").font(.caption).foregroundStyle(.secondary)
-                    }
+        let reading = store.state.reading(domain)
+        Section {
+            HStack(spacing: 14) {
+                HealthRing(domain: domain, hp: reading.hp)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(domain.rawValue) health").font(.custom("Georgia", size: 19, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
+                    Text("\(reading.hp) / 100 \(domain.points)").font(.subheadline).foregroundStyle(RPGTheme.muted)
                 }
-            } footer: { Text("Quest damage at midnight. Healing at 7 a.m. local time.") }
-        }
-        .rpgPage()
-        .navigationTitle("Domain health")
-        .toolbar {
-            Button("Edit healing") {
-                healing = Dictionary(uniqueKeysWithValues: Domain.allCases.map { ($0.rawValue, String(store.state.domainHealth?.domains[$0.rawValue]?.healing ?? 5)) })
+            }.padding(.vertical, 6)
+            Button {
+                amount = String(reading.healing)
                 editing = true
-            }
-        }
-        .sheet(isPresented: $editing) {
-            NavigationStack {
-                Form {
-                    ForEach(Domain.allCases) { domain in
-                        TextField(domain.rawValue, text: Binding(get: { healing[domain.rawValue] ?? "" }, set: { healing[domain.rawValue] = $0 }))
-                            .keyboardType(.numberPad)
-                    }
-                }
-                .rpgPage()
-                .navigationTitle("Daily healing")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            guard Domain.allCases.allSatisfy({ (0...100).contains(Int(healing[$0.rawValue] ?? "") ?? -1) }) else {
-                                store.error = "Enter whole numbers from 0 to 100."; return
-                            }
-                            if store.change({ state in
-                                var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
-                                for d in Domain.allCases { health.domains[d.rawValue, default: DomainReading()].healing = Int(healing[d.rawValue]!)! }
-                                state.domainHealth = health
-                            }) { editing = false }
-                        }
-                    }
+            } label: {
+                HStack {
+                    Text("Daily healing").foregroundStyle(RPGTheme.ink)
+                    Spacer()
+                    Text("+\(reading.healing) \(domain.points)").foregroundStyle(domain.meterColor)
+                    Image(systemName: "pencil").foregroundStyle(RPGTheme.gold)
                 }
             }
-        }
+            .accessibilityIdentifier("dailyHealing")
+            .accessibilityLabel("Daily healing")
+            .accessibilityValue("\(reading.healing) \(domain.points)")
+            .alert("\(domain.rawValue) healing", isPresented: $editing) {
+                TextField("Points per day", text: $amount).keyboardType(.numberPad)
+                Button("Cancel", role: .cancel) {}
+                Button("Save") {
+                    guard let healing else { return }
+                    store.change { state in
+                        var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
+                        health.domains[domain.rawValue, default: DomainReading()].healing = healing
+                        state.domainHealth = health
+                    }
+                }.disabled(healing == nil)
+            } message: {
+                Text("Restore 0–100 \(domain.points) each day at 7 a.m. local time.")
+            }
+        } footer: {
+            Text("Quest damage applies at midnight. Healing applies at 7 a.m.")
+        }.listRowBackground(RPGTheme.panel)
     }
 }
+
 enum StatsKind: String, CaseIterable {
     case physical, mental, life
     var domain: Domain { self == .life ? .financial : self == .physical ? .physical : .mental }
@@ -179,11 +193,11 @@ enum StatsKind: String, CaseIterable {
                     ("Mental stats", [("acuity","Acuity"),("focus","Focus"),("delayedRecall","Delayed recall"),("readingSpeed","Reading speed")]),
                     ("Personality · Big Five", [("extroversion","Extroversion"),("emotionalStability","Emotional stability"),("agreeableness","Agreeableness"),("conscientiousness","Conscientiousness"),("intellect","Intellect / Imagination")])]
         case .life:
-            return [("Monthly cost targets", [("subscriptions","Subscriptions"),("food","Food"),("housing","Housing"),("utilities","Utilities"),("stuffFun","Stuff / Fun"),("shopping","Shopping target")]),
+            return [("Monthly cost targets", [("subscriptions","Subscriptions"),("food","Food"),("housing","Housing"),("utilities","Utilities"),("stuffFun","Stuff / Fun")]),
                     ("Home", [("clutter","Clutter"),("cleanliness","Cleanliness"),("maintenance","Maintenance"),("stock","Stock")])]
         }
     }
-    var title: String { self == .life ? "Life stats" : self == .physical ? "Physical stats" : "Mental stats" }
+    var title: String { self == .life ? "Financial" : self == .physical ? "Physical stats" : "Mental stats" }
 }
 struct StatsView: View {
     @EnvironmentObject var store: RPGStore
@@ -199,16 +213,11 @@ struct StatsView: View {
     private let bodyParts = ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
     var body: some View {
         List {
-            let reading = store.state.domainHealth?.domains[kind.domain.rawValue] ?? DomainReading()
-            NavigationLink { HealthView() } label: {
-                HStack(spacing: 14) {
-                    HealthRing(domain: kind.domain, hp: reading.hp)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(kind.domain.rawValue) health").font(.custom("Georgia", size: 19, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
-                        Text("\(reading.hp) / 100 \(kind.domain.points) · +\(reading.healing) daily").font(.subheadline).foregroundStyle(RPGTheme.muted)
-                    }
-                }.padding(.vertical, 6)
-            }.listRowBackground(RPGTheme.panel)
+            if kind == .life {
+                FinanceSections()
+            } else {
+                DomainHealthSection(domain: kind.domain)
+            }
             if kind == .physical {
                 Section {
                     PortraitView(profile: store.state.profile, size: 110).frame(maxWidth: .infinity)
@@ -218,13 +227,18 @@ struct StatsView: View {
                         } }
                 }
             }
-            ForEach(kind.groups, id: \.0) { group in
+            if kind == .life {
                 Section {
-                    ForEach(group.1, id: \.0) { field in
-                        LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
+                    DisclosureGroup("More stats") {
+                        ForEach(kind.groups, id: \.0) { group in
+                            DisclosureGroup(group.0) { statRows(group) }
+                        }
                     }
-                    Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
-                } header: { Text(group.0) }
+                }.listRowBackground(RPGTheme.panel)
+            } else {
+                ForEach(kind.groups, id: \.0) { group in
+                    Section(group.0) { statRows(group) }
+                }
             }
             if kind != .life {
                 Section("Status log") {
@@ -248,6 +262,7 @@ struct StatsView: View {
             }
         }
         .rpgPage()
+        .id(kind.domain)
         .navigationTitle(kind.title)
         .onAppear { units = store.state.physical?.units ?? "imperial" }
         .sheet(isPresented: $editing) {
@@ -302,6 +317,13 @@ struct StatsView: View {
             }
         }
     }
+    @ViewBuilder private func statRows(_ group: (String, [(String, String)])) -> some View {
+        ForEach(group.1, id: \.0) { field in
+            LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
+        }
+        Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
+    }
+
     private func label(_ key: String) -> String { kind.groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }
     private func display(_ key: String, currency: Bool) -> String {
         if kind == .life {
@@ -451,9 +473,12 @@ struct SiriHelpView: View {
                 Label("“Siri, show my quests in LifeRPG”", systemImage: "list.bullet")
             }.listRowBackground(RPGTheme.panel)
             Section("Creating tasks") {
-                Text("Create a class first. Siri asks for the title and lets you choose a class if you have more than one.")
-                Text("New tasks are due today, earn 100 XP for General and target the class domain. In Shortcuts, you can set a different date, size or existing skill.")
+                Text("Siri creates a character quest due today. Shortcuts can specify a different date or size.")
+                Text("Habits go into Daily habits unless you name a trait in Shortcuts. Only logged practice earns XP.")
                 ShortcutsLink()
+            }
+            Section("Record Expense") {
+                WalletInstructions()
             }
         }.rpgPage().navigationTitle("Siri & Shortcuts")
     }

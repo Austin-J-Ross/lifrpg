@@ -12,6 +12,112 @@ extension RPGStore {
             let store = RPGStore(directory: dir, badgeUpdate: { _ in })
             store.change { state in
                 state = .screenshotExample()
+                if ProcessInfo.processInfo.arguments.contains("--demo-assets") {
+                    let vehicle = Asset(name: "Honda Civic", category: .vehicle, costCents: 2_000_000, function: 15, appearance: 10)
+                    state.assets = [vehicle, Asset(name: "Home", category: .house, costCents: 30_000_000, function: 17, appearance: 13)]
+                    let due = Calendar.current.date(byAdding: .day, value: -5, to: Date())!
+                    let end = Calendar.current.date(byAdding: .day, value: 7, to: due)!
+                    let service = Maintenance(assetID: vehicle.id, stat: .function, mode: .prevent, cents: 400_000, damageAt: Rules.deadline(end))
+                    state.quests.append(Quest(title: "Change engine oil", classId: "", skillId: "", deadline: Rules.deadline(due),
+                                              xp: 0, rate: 0, noDamage: true, maintenance: service))
+                }
+                if ProcessInfo.processInfo.arguments.contains("--demo-cards") {
+                    let due = Calendar.current.date(byAdding: .day, value: -2, to: Date())!
+                    state.quests[0].title = "Review the materials model and send the revised calculations to the team"
+                    state.quests[0].deadline = Rules.deadline(due)
+                    state.quests[0].damageDealt = 8
+                    state.quests.append(.healing(.mental, title: "Take a walk", size: .small, due: Date()))
+                    state.traits[0].habits.append(TraitHabit(name: "Read a chapter"))
+                }
+                if ProcessInfo.processInfo.arguments.contains("--demo-progress") {
+                    var chess = CharacterClass(id: "chess", name: "Chess Player", category: .personal,
+                        domain: .mental, level: 2, xp: 280, max: 700, skills: [
+                            Skill(name: "General"), Skill(id: "tactics", name: "Tactics"), Skill(id: "endgame", name: "Endgames")
+                        ])
+                    var rapid = ClassMetric(name: "Rapid rating", unit: "Elo")
+                    state.classes.insert(chess, at: 0)
+                    state.practices = [Practice(id: "puzzles", name: "Solve chess puzzles", classID: chess.id, skillID: "tactics"),
+                                       Practice(id: "endings", name: "Study endgames", classID: chess.id, skillID: "endgame")]
+                    let ratings = [1130, 1156, 1142, 1178, 1202, 1194, 1232, 1251, 1280]
+                    for day in 0...84 {
+                        let date = Calendar.current.date(byAdding: .day, value: day - 85, to: Date())!
+                        if day % 7 != 0 {
+                            let index = day % 3 == 0 ? 1 : 0
+                            let p = state.practices[index]
+                            _ = state.logPractice(p.id, hundredths: [75, 125, 100, 150][day % 4],
+                                                  expectedCount: p.sessions.count, now: date)
+                        }
+                        if day % 10 == 0 {
+                            rapid.readings.append(ClassReading(at: Rules.millis(date), value: Double(ratings[day / 10])))
+                        }
+                    }
+                    chess.metrics = [rapid]
+                    state.classes[0] = chess
+                }
+                if ProcessInfo.processInfo.arguments.contains("--demo-training") {
+                    state.classes.append(CharacterClass(id: "guitar", name: "Guitarist", category: .artistic,
+                        domain: .mental, skills: [Skill(name: "General"), Skill(id: "pick", name: "Picking")]))
+                    let practice = Practice(id: "alternate", name: "Alternate picking", classID: "guitar", skillID: "pick")
+                    let goals = [TrainingQuest(name: "Picking precision", start: 12, target: 10,
+                        estimate: .five)]
+                    // Seed older sessions before linking the goal.
+                    state.practices = [practice]
+                    for n in 0..<21 {
+                        if n == 12 { state.practices[0].goals = goals }
+                        let date = Calendar.current.date(byAdding: .day, value: n - 21, to: Date())!
+                        _ = state.logPractice(practice.id, hundredths: n < 12 ? 100 : 50, expectedCount: n, now: date)
+                    }
+                }
+                if ProcessInfo.processInfo.arguments.contains("--demo-fetch") {
+                    var camp = Quest.characterQuest("Pack for camp", deadline: 0, options: CharacterOptions(estimate: .hour))
+                    camp.setFetch(FetchList(items: [FetchItem(name: "Tent stakes", needed: 4, acquired: 2),
+                                                   FetchItem(name: "Headlamp", acquired: 1), FetchItem(name: "Trail mix")]))
+                    let car = Asset(name: "Honda Civic", category: .vehicle, costCents: 2_000_000)
+                    state.assets = state.inventory + [car]
+                    let job = Maintenance(assetID: car.id, stat: .function, mode: .prevent, cents: 0)
+                    var maintenance = Quest(title: "Replace wiper blades", classId: "", skillId: "", deadline: nil,
+                                            xp: 0, rate: 0, noDamage: true, maintenance: job)
+                    maintenance.setFetch(FetchList(items: [FetchItem(name: "Driver’s blade", acquired: 1),
+                                                           FetchItem(name: "Passenger’s blade")]))
+                    var kit = Quest.healing(.physical, title: "Restock the first aid kit", size: .small, due: Date())
+                    kit.setFetch(FetchList(items: [FetchItem(name: "Bandages", acquired: 1),
+                                                   FetchItem(name: "Gauze"), FetchItem(name: "Medical tape")]))
+                    state.quests = [camp, maintenance, kit]
+                    state.traits = []
+                    let list = FetchList(items: [FetchItem(name: "Picks", needed: 3, acquired: 2), FetchItem(name: "Metronome")])
+                    if let i = state.practices.firstIndex(where: { $0.id == "alternate" }) {
+                        state.practices[i].goals[0].fetch = list
+                    }
+                }
+                if ProcessInfo.processInfo.arguments.contains("--demo-traits") {
+                    state.traits = [
+                        PersonalTrait(name: "Organized", habits: [
+                            TraitHabit(name: "Make the bed", domains: [.mental])
+                        ], points: 40),
+                        PersonalTrait(name: "Mindful", habits: [
+                            TraitHabit(name: "Evening reflection", domains: [.physical, .mental], estimate: .thirty)
+                        ], points: 16)
+                    ] + state.traits
+                }
+                if ProcessInfo.processInfo.arguments.contains("--demo-rewards") {
+                    var chest = state.chest
+                    chest.monthlyCents = 10_000
+                    let now = Rules.millis()
+                    for (name, icon, amount, tier) in [
+                        ("Hobbies", "guitars.fill", 3250, PresentTier.rare),
+                        ("Treats", "birthday.cake.fill", 875, .uncommon),
+                        ("Luxury items", "diamond.fill", 6000, .legendary)
+                    ] {
+                        let category = RewardCategory(name: name, money: true, symbol: icon)
+                        chest.categories.append(category)
+                        chest.drops.append(RewardDrop(tier: tier, categoryID: category.id, amount: amount))
+                        chest.entries.append(RewardEntry(categoryID: category.id, amount: amount, at: now, tier: tier))
+                    }
+                    for drop in chest.drops where [.common, .epic].contains(drop.tier) {
+                        chest.entries.append(RewardEntry(categoryID: drop.categoryID, amount: 2, at: now, tier: drop.tier))
+                    }
+                    state.rewardChest = chest
+                }
                 state.statusEffects = [
                     StatusEffect(name: "Health Conscious", domain: .physical, expiresAt: Rules.millis(Date().addingTimeInterval(2 * 86400)))
                 ]
@@ -22,9 +128,9 @@ extension RPGStore {
                     health.domains["Mental"] = DomainReading(hp: 5)
                     health.domains["Financial"] = DomainReading(hp: 72)
                     state.domainHealth = health
-                    state.quests.append(Quest(title: "Plan tomorrow’s priorities", classId: "writer",
-                        skillId: "writing", deadline: Rules.deadline(Date().addingTimeInterval(-86400)),
-                        xp: 100, rate: 4, noDamage: false, damageTargets: [.mental]))
+                    state.quests.append(.characterQuest("Plan tomorrow’s priorities",
+                        deadline: Rules.deadline(Date().addingTimeInterval(-86400)),
+                        options: CharacterOptions(estimate: .hour, domain: .mental, dailyDamage: 4)))
                 }
             }
             return store
@@ -69,10 +175,12 @@ extension AppState {
         let keeper = CharacterClass(id: "keeper", name: "Housekeeper", category: .general, domain: .physical, level: 4, xp: 280, max: 1100, skills: [Skill(id: "home", name: "General", xp: 280)])
         let today = Rules.deadline(Date())
         let tomorrow = Rules.deadline(Calendar.current.date(byAdding: .day, value: 1, to: Date())!)
-        return AppState(profile: Profile(firstName: "Alex", lastName: "Morgan"), classes: [engineer, writer, keeper], quests: [
-            Quest(id: "q1", title: "Review materials model", classId: "engineer", skillId: "python", deadline: today, xp: 100, rate: 4, noDamage: false, damageTargets: [.financial]),
-            Quest(id: "q2", title: "Write a scene", classId: "writer", skillId: "writing", deadline: today, xp: 50, rate: 2, noDamage: false, kind: .habit, size: .small, damageTargets: [.mental]),
-            Quest(id: "q3", title: "Clean the desk", classId: "keeper", skillId: "home", deadline: tomorrow, xp: 25, rate: 1, noDamage: false, size: .tiny, damageTargets: [.physical])
+        let writing = TraitHabit(id: "q2", name: "Write a scene", estimate: .thirty)
+        return AppState(personalTraits: [PersonalTrait(name: "Daily habits", habits: [writing])],
+                        profile: Profile(firstName: "Alex", lastName: "Morgan"), classes: [engineer, writer, keeper], quests: [
+            .characterQuest("Review materials model", deadline: today,
+                            options: CharacterOptions(estimate: .hour, domain: .mental, dailyDamage: 4)),
+            .characterQuest("Clean the desk", deadline: tomorrow, options: CharacterOptions(estimate: .ten, domain: .physical))
         ])
     }
 }

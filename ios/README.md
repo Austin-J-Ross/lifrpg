@@ -8,11 +8,17 @@ The web app stores version 2 JSON locally and migrates version 1 saves. Its redu
 
 The native app uses the same JSON field names and supports importing web backups, including the version 1 fixture. Exported version 2 files can be imported by the web app. Portraits are embedded in the JSON. Completion recordings and error logs are stored separately and are not included in character backups, as in the web app.
 
-Capacitor was considered for code reuse. SwiftUI was selected for native iPhone navigation, file handling and badge integration, with no JavaScript runtime or package installation required to build. The offline app uses the included shopping catalog and manual prices. Online price lookup and external web links are unavailable in the native interface.
+Capacitor was considered for code reuse. SwiftUI was selected for native iPhone navigation, file handling and badge integration, with no JavaScript runtime or package installation required to build. Existing shopping items and prices are preserved in backups, even though the shopping list is no longer shown on iPhone. Online price lookup and external web links are unavailable in the native interface.
+
+## Navigation and saves
+
+The bottom bar has **Home**, **Physical**, **Mental**, **Financial** and **Rewards**. The three domain buttons open their respective stats, even when health is critical. The Home menu contains **Assets**, **Quests**, **Siri & Shortcuts**, **Settings** and **About**. Open **Settings** to change the HUD, profile, completion sound or badge, or to view the error log. **Settings → Backups** lets you export or restore progress. LifeRPG saves locally and excludes its data directory from iPhone backups.
+
+Tap a health bar or open the corresponding domain on the character sheet. For HP and MP, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
 
 ## Siri and Shortcuts
 
-Open the Home menu and choose **Siri & Shortcuts** to see the phrases and open the app’s actions in Shortcuts. Create at least one class before adding tasks.
+Open the Home menu and choose **Siri & Shortcuts** to see the phrases and open the app’s actions in Shortcuts.
 
 - “Siri, create a new quest in LifeRPG” or “Siri, LifeRPG quest time”
 - “Siri, add a habit in LifeRPG”
@@ -20,22 +26,130 @@ Open the Home menu and choose **Siri & Shortcuts** to see the phrases and open t
 
 For “Siri, new quest” on the signed iPhone build, choose **Save New Quest to Files**, open the exported file in Files and add it to Shortcuts with its original name. The signed template uses Ask for Input followed by the Create Quest action for `com.lifrpg.quest`. It contains no character data.
 
-Give Siri the title when prompted. With multiple classes, choose one when asked. The creation actions default to General, today, Medium (100 XP) and the selected class’s domain. Shortcuts can supply an existing skill name, due date, class and size. The summary returns the total and up to five active tasks ordered by deadline. These actions require authentication and use the same local store as the interface.
+Give Siri the title when prompted. Siri creates a one-time character quest using the saved quest defaults, due today. Shortcuts can override the date or size. The habit action adds a daily habit under the named trait or **Daily habits**. The summary returns the total and up to five active tasks ordered by deadline. These actions require authentication and use the same local store as the interface.
+
+## Financial health and Wallet
+
+Open **Financial → Set up allowance**. Enter a monthly allowance, a positive buffer worth 50 FP, and optional luxury subscriptions. Available spending equals allowance minus subscriptions. The first month starts with your existing FP. Tap the pencil beside the spending total to include purchases already made this month. Keep subscriptions out of this total.
+
+**Record expense** adds a purchase to this month. Use **Edit allowance** to change settings. **More stats** keeps the previous monthly targets and home stats available separately. Spending above the available amount reduces FP immediately, down to zero. On the first local day of each calendar month, unused allowance restores FP at the same rate, capped at 100, and spending resets. A deficit carries forward through the lower FP score. The app catches up on launch and treats skipped months as having no recorded spending. Editing settings recalculates the current month. There is no savings balance. Tasks and daily healing no longer change FP, including on older saves.
+
+To automate in-store iPhone payments, open **Shortcuts → Automation → + → Transaction**, select your USD cards and choose **Run Immediately**. In a blank automation, add **LifeRPG → Record Expense**. Set **Amount** to **Shortcut Input**, tap that variable and select **Amount**. Allow authentication if prompted. This action interprets every numeric amount as USD. Check the total after the first tap. Use a single automation per card, add missing expenses manually and correct the total for refunds or duplicates.
+
+The app stores the settings, month, opening FP and aggregate spending locally. It keeps no merchant names, card details or transaction history. Normal exports omit the monthly plan unless **Include allowance and spending** is enabled. Original save exports include all data. Keep those files private.
 
 ## Personal health playtest
 
 Launch the Debug simulator build with both `--demo-screenshot` and `--critical-health` to try a disposable character at 5 mental HP. The home screen recommends the highest daily damage among overdue tasks for that domain, breaking ties by earliest deadline. Tap Later to collapse the card, or tap the critical bar to reopen it.
 
-Use Heal or tap a healthy bar to create a one-time healing quest. Tiny, small, medium, large and very large quests restore 5, 10, 15, 25 and 40 HP respectively. They grant no XP and have no late damage. Each personal domain stays between 5 and 100 HP. On iPhone, version 2 backups store class-independent healing quests in a separate `healingQuests` array. The existing web app ignores that field and does not preserve it on export.
+Choose **+ → Healing quest** to create a one-time healing quest. The 10 min, 30 min, 1 hour, 2 hour, 5 hour and 1 day estimates restore up to 5, 10, 15, 25, 40 and 40 points respectively. They grant no XP and have no late damage. Physical and mental health stay between 5 and 100. On iPhone, version 2 backups store class-independent healing quests in a separate `healingQuests` array. The existing web app ignores that field and does not preserve it on export.
+
+## Character quests
+
+On Home, use **+ → Character quest** to create a character quest without a class. The filter and **+** stay below the character panel as you scroll. Choose **All tasks**, **Quests**, **Habits**, **Healing** or **Maintenance** from the filter. The two specialty filters include their matching fetch quests. The full creation menu remains available with any filter selected.
+
+Opening a save or importing a backup converts open class quests into character quests and old daily habits into trait habits. Closed records remain in history without new rewards. Export a separate native backup before moving between platforms.
+
+The time estimate suggests Common for 10 or 30 minutes, Uncommon for 1 or 2 hours, and Rare for 5 hours or 1 day. Tap a gift to override the suggestion. **Use suggested** restores automatic selection. Damage is off by default. Selecting HP or MP applies the chosen amount at each overdue midnight.
+
+Open **Menu → Quests → Quest log** to filter tasks or review completed quests. The Quests page also contains repeating schedules, quest defaults and the reward table. A schedule creates occurrences 14 days ahead by default. Changing or stopping a schedule preserves existing occurrences. Each completed character quest rolls a reward once and records it in Quest log without granting XP. Edit the example rewards in each tier before using them. The native backup stores these quests under `characterQuests`. The web app does not preserve them.
+
+## Home cards and presents
+
+Tap the left icon or swipe right to confirm completion. Swiping right on a blocked task reveals a red stop sign. Finish its requirements or wait for its scheduled day. The symbol at the right of the title shows the present tier. A repeat symbol identifies a recurring task. A link on a practice means it counts toward an active training quest. A habit shows how many of today's habits in its trait are done. The final one shows the points it will earn, up to the rank cap. Upcoming dates and overdue damage appear only when relevant.
+
+Healing and maintenance quests use the same present table as character quests. The estimated time suggests a tier that can be overridden. A recurring maintenance plan copies these settings to future occurrences. Older maintenance tasks default to 30 minutes, and older healing tasks use their saved size. Completed records receive no retroactive rewards. Practice remains the only source of XP.
+
+## Fetch quests
+
+Turn on **Fetch quest** in a character, maintenance, healing or training quest editor. Enter each required item and its quantity. Practices and habits do not have this option.
+
+On Home or in the quest log, look for the small cart beneath the quest icon. Tap the card to show the checklist. Tap a row to mark the entire quantity collected or clear it, or use the plus and minus controls to adjust individual units. Unchecking an item locks completion again. Finishing the checklist unlocks the original quest's completion action and reward.
+
+Undated fetch quests appear under **Anytime**. They have no overdue damage, maintenance risk or damage deadline. For recurring character and maintenance quests, the date sets when each fresh checklist appears. Asset improvements still apply when you confirm completion.
+
+Training quests remain under **Training**. They require both their session target and their items. If you finish the sessions first, collect the remaining items, open **Review and claim present** and tap **Claim quest present**. No extra practice is required. If you collect the items first, the last session awards both presents as usual.
+
+Fetch checklists and quantities are saved in iPhone backups. Keep a native copy when using the web app, which does not support these fields. Try the disposable sample with `--demo-screenshot --demo-fetch --demo-training`.
+
+## Character sheet
+
+Tap the portrait or character sheet icon on Home. The sheet lists trait ranks and class levels. Choose **New trait** or **New class** below the corresponding list, including when the list is empty. Tap an existing trait to manage habits or a class to see its **Progress** and **Skills**.
+
+### Class progress
+
+- The blue chart shows cumulative hours of purposeful practice over time. All skills and paused practices in the class count. The chart uses completed sessions, so estimates, habits and legacy XP never add hours.
+- Tap **Log measurement** to add a baseline, even before your first practice. Give it a name and unit such as Rapid rating in Elo or Reading speed in WPM. You can also set up measurements or correct their labels in the class editor. Tap **Log** for later readings.
+- The gold chart puts each result at the total practice hours logged by its measurement date and time. Adjust the date for past results. Tap the measurement name to switch to a different series or create another one. Tap any history row to correct or delete it. Measurements do not change levels or grant rewards.
+- Open **Skills** to add or edit skills, see practice levels and legacy XP, or start a practice with the class preselected.
+
+Native backups store optional measurement histories on each class. Use Debug arguments `--demo-screenshot --demo-progress --screen-classes` to try a disposable chess example with sample ratings.
+
+### Traits
+
+Open a trait on the character sheet to add recurring habits. **Home → + → Habit** also lets you create a trait. Choose weekdays, time estimate and present tier. Health restoration is off by default. Select HP, MP or both to set the amount restored per bar, or deselect them all to turn it off. Swipe left on the Home card to edit or cancel a habit.
+
+Each completed habit restores the selected bars and awards a present. Completing all scheduled habits for a trait earns 2 points once per day. No skill XP or health damage applies to trait habits. Traits lose 1 point at each local midnight, including days off, down to zero. Rank I starts at 2 points and each further rank takes 10 more, up to Rank X at 92. The first time a trait reaches Rank V or X it awards an additional Epic or Legendary present, respectively.
+
+Native backups include trait schedules, most recent completions, rank points and milestone flags in `personalTraits`. Use `--demo-screenshot --demo-traits` for a disposable example.
+
+## Practices and training quests
+
+Start with **Home → + → Practice**. Choose a class, skill, repeat schedule, planned hours and present. **+ → Training quest** links a session target to one practice. Sessions logged before the quest starts stay in your lifetime skill total. A practice can have one active training quest. Training quests have no due date.
+
+Practices repeat daily by default. After you log one, its next occurrence becomes available at local midnight or on your next scheduled day. Practices share the quest cards in Today and Upcoming on Home. Tap the practice icon or swipe right to log a session. Swipe left to edit or pause. The collapsible Training section shows only active goals with their remaining session counts.
+
+Choose **Log** and confirm the actual focused hours. Every session counts once regardless of length. Only logged practice earns XP. Skill experience is measured in focused hours using the [progression curve](../progression.md). Completing a quest or habit never adds experience, even when an older backup includes an XP value. Existing levels and previously earned XP are retained.
+
+When practice advances a skill to a new level, the class gains 125 XP times the new skill level. Four skills reaching level 1 fill the initial 500 XP class bar. All practices linked to the same skill share its hours. Completing a training quest can award a second present but adds no extra hours or XP. When both presents are earned in the same session, the second roll uses the remaining monetary budget.
+
+**Menu → Quests → Training** lists practices, including those already logged today. Tap one to view session history, edit, pause, resume or start another goal. The native backup stores sessions and goals in `practiceLog`. Use `--demo-screenshot --demo-training` in Debug to try the last session of a disposable example.
+
+## Rewards and finances
+
+Choose **Rewards** in the bottom bar to use part of a balance, review history, or undo your latest use. The chest tracks discretionary allowances and item counts locally. It never moves money. In **Reward table**, pick a rarity and add or edit a drop. Use **Goes into** to pool drops across tiers. Tap **Reward icon** to search by name or keyword. The same category shares one icon across tiers.
+
+Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. Each monetary drop must fit in the unused cap and requires at least 74 FP. A present first rolls rarity, then chooses uniformly among eligible rewards in that tier. Every tier keeps a nonmonetary fallback. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
+
+The iPhone backup stores categories, drops, monthly target and transaction history in `rewardChest`. Older named rewards become saved items. Each completed character quest with an existing prize contributes one item on migration.
+
+## Assets and maintenance
+
+Open **Menu → Assets** to create a house, vehicle or item. An asset can have a photo and an optional parent. Linked assets have independent ratings and maintenance. To delete an asset, open **Edit → Delete asset**, type the saved name exactly, then confirm. Deleting a parent keeps its children as independent assets and removes the parent’s own quests and schedules.
+
+Set the original cost in USD and choose Function and Appearance from 1 to 20. The model divides the adjustable value between Function (80%) and Appearance (20%). The total adjustable range is ±20% of original cost for houses, ±50% for vehicles and ±100% for items. Each attribute uses nine equal steps below 10 and ten above. The modeled value is a game estimate.
+
+Select **Add maintenance quest** on the asset. Enter the dollar impact on the selected attribute. Preventive work accumulates striped risk linearly from the due date to the damage deadline, seven days later by default. Completing early clears the risk. At the deadline, damage applies once, including when reopening the app after time away. Completing late does not repair damage. A repair or upgrade adds value on completion. Neither mode awards XP.
+
+**One-off** creates a quest immediately, even if its due date is far away. **Recurring** uses the start date as the first due date. Choose a repeat interval in days, weeks, months or years. The app adds each quest at the start of the day 14 calendar days before it is due, or on the next refresh if the app was closed. A short interval can put several upcoming occurrences in the log at once. Missed deadlines still count when you reopen the app.
+
+Schedules retain the first due date and an occurrence count so month-end dates recover after short months. Changing or deleting a generated quest affects only that occurrence. Tap a schedule to change future occurrences or stop repeating. Existing quests remain when the schedule stops.
+
+**Show financial details** uses device authentication. Exported JSON contains unmasked amounts and embedded photos. Keep the backup private. Version 2 stores these iPhone features under `assets`, `maintenanceQuests` and `maintenanceSchedules`. Preserve an iPhone backup before using web import and export.
+
+Launch Debug with `--demo-screenshot --demo-assets --screen-assets` to try the sample assets without affecting saved progress.
 
 ## Screenshots
 
 The populated screenshots use a disposable sample character.
 
-- [Home](Screenshots/sample-home.jpg)
-- [Classes](Screenshots/sample-classes.jpg)
-- [Quests](Screenshots/sample-quests.jpg)
+- [Assets](Screenshots/assets.jpg)
+- [Maintenance](Screenshots/maintenance.jpg)
+- [Home with domain shortcuts](Screenshots/compact-home.jpg)
+- [Home menu](Screenshots/home-menu.jpg)
+- [Quests and training](Screenshots/quests-menu.jpg)
+- [Collapsed Training](Screenshots/training-collapsed.jpg)
+- [Next practice](Screenshots/training-tomorrow.jpg)
+- [Character sheet with classes and traits](Screenshots/character-actions.jpg)
+- [Trait details](Screenshots/trait-detail.jpg)
+- [Create a habit](Screenshots/create-habit.jpg)
+- [New character](Screenshots/character-empty.jpg)
+- [Progress dashboard](Screenshots/class-progress.jpg)
+- [Log measurement](Screenshots/class-measurement.jpg)
+- [Skills](Screenshots/class-skills.jpg)
+- [Home toolbar](Screenshots/home-toolbar.jpg)
+- [Task filters](Screenshots/task-filter.jpg)
+- [Add task](Screenshots/add-task.jpg)
 - [Empty home](Screenshots/empty-home.jpg)
 
-- [Experience gain](Screenshots/award.jpg)
-- [Level up](Screenshots/level-up.jpg)
+- [Practice experience](Screenshots/practice-xp.jpg)
