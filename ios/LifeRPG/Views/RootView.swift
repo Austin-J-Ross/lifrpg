@@ -379,7 +379,8 @@ struct StatRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if !icon.isEmpty {
+            // At the largest text sizes the icon only crowds the words.
+            if !icon.isEmpty, !typeSize.isAccessibilitySize {
                 Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
             }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :

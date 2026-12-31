@@ -213,44 +213,49 @@ private struct DomainHealthSection: View {
     var body: some View {
         let reading = store.state.reading(domain)
         Section {
-            HStack(spacing: 14) {
-                HealthRing(domain: domain, hp: reading.hp)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(domain.rawValue) health").font(.custom("Georgia", size: 19, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
-                    Text("\(reading.hp) / 100 \(domain.points)").font(.subheadline).foregroundStyle(RPGTheme.muted)
-                }
-            }.padding(.vertical, 6)
-            Button {
-                amount = String(reading.healing)
-                editing = true
-            } label: {
-                HStack {
-                    Text("Daily healing").foregroundStyle(RPGTheme.ink)
-                    Spacer()
-                    Text("+\(reading.healing) \(domain.points)").foregroundStyle(domain.meterColor)
-                    Image(systemName: "pencil").foregroundStyle(RPGTheme.gold)
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    PointsBar(domain: domain, points: reading.hp)
+                    Text("Quest damage applies at midnight. Healing applies at 7 a.m.")
+                        .font(.subheadline).foregroundStyle(RPGTheme.muted)
+                }.padding(16).metalPanel()
+                VStack(alignment: .leading, spacing: 8) {
+                    PanelHeading("Healing")
+                    VStack(spacing: 0) {
+                        Button {
+                            amount = String(reading.healing)
+                            editing = true
+                        } label: {
+                            StatRow(name: "Daily healing", value: "+\(reading.healing) \(domain.points)",
+                                    icon: "cross.case", tint: domain.meterColor)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("dailyHealing")
+                        .accessibilityLabel("Daily healing")
+                        .accessibilityValue("\(reading.healing) \(domain.points)")
+                        .alert("\(domain.rawValue) healing", isPresented: $editing) {
+                            TextField("Points per day", text: $amount).keyboardType(.numberPad)
+                            Button("Cancel", role: .cancel) {}
+                            Button("Save") {
+                                guard let healing else { return }
+                                store.change { state in
+                                    var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
+                                    health.domains[domain.rawValue, default: DomainReading()].healing = healing
+                                    state.domainHealth = health
+                                }
+                            }.disabled(healing == nil)
+                        } message: {
+                            Text("Restore 0–100 \(domain.points) each day at 7 a.m. local time.")
+                        }
+                    }.padding(.horizontal, 14).metalPanel()
                 }
             }
-            .accessibilityIdentifier("dailyHealing")
-            .accessibilityLabel("Daily healing")
-            .accessibilityValue("\(reading.healing) \(domain.points)")
-            .alert("\(domain.rawValue) healing", isPresented: $editing) {
-                TextField("Points per day", text: $amount).keyboardType(.numberPad)
-                Button("Cancel", role: .cancel) {}
-                Button("Save") {
-                    guard let healing else { return }
-                    store.change { state in
-                        var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
-                        health.domains[domain.rawValue, default: DomainReading()].healing = healing
-                        state.domainHealth = health
-                    }
-                }.disabled(healing == nil)
-            } message: {
-                Text("Restore 0–100 \(domain.points) each day at 7 a.m. local time.")
-            }
-        } footer: {
-            Text("Quest damage applies at midnight. Healing applies at 7 a.m.")
-        }.listRowBackground(RPGTheme.panel)
+            .padding(.vertical, 4)
+            .foregroundStyle(RPGTheme.ink)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+        .listRowSeparator(.hidden)
     }
 }
 

@@ -950,6 +950,7 @@ struct SleepGraph: View {
 private struct MPCurve: View {
     let points: [(at: Date, points: Int)]
     var reported: [(at: Date, reported: Int, modelled: Int)] = []
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let low = 50.0, high = 100.0
 
     var body: some View {
@@ -972,8 +973,12 @@ private struct MPCurve: View {
                     context.draw(Text(line.1).font(.caption2).foregroundStyle(RPGTheme.muted),
                                  at: CGPoint(x: left - 6, y: y(Double(line.0))), anchor: .trailing)
                 }
-                // The end labels are anchored inwards so they are not clipped.
-                for (hour, label) in [(0, "12 am"), (6, "6 am"), (12, "12 pm"), (18, "6 pm"), (24, "12 am")] {
+                // The end labels are anchored inwards so they are not clipped,
+                // and at large text sizes only the ends and noon are drawn.
+                let hours = typeSize.isAccessibilitySize
+                    ? [(0, "12 am"), (12, "12 pm"), (24, "12 am")]
+                    : [(0, "12 am"), (6, "6 am"), (12, "12 pm"), (18, "6 pm"), (24, "12 am")]
+                for (hour, label) in hours {
                     let anchor: UnitPoint = hour == 0 ? .leading : hour == 24 ? .trailing : .center
                     context.draw(Text(label).font(.caption2).foregroundStyle(RPGTheme.muted),
                                  at: CGPoint(x: x(Double(hour)), y: height + 9), anchor: anchor)
