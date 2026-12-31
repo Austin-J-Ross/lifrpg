@@ -109,23 +109,23 @@ When practice advances a skill to a new level, the class gains 125 XP times the 
 
 Choose **Rewards** in the bottom bar. **Treasure chest** holds your running totals of money and time, plus wishlist items you have won. Use part of a balance, review history, or undo your latest use. The chest tracks everything locally and never moves money.
 
-A present first rolls rarity. That tier then rolls an amount of money, which decides what you can win:
+A present first rolls rarity. One of your money buckets, picked at random, then rolls an amount from its own range at that tier. The amount decides what you can win:
 
-- **Money** adds the roll to one of your money buckets.
-- **Time** makes a separate time roll and adds it to one of your time buckets.
+- **Money** adds the roll to that bucket.
+- **Time** picks one of your time buckets at random and rolls from that bucket’s range.
 - **Wishlist** wins one item that the money roll covers, if the roll is no more than double its cost. The item moves from the wishlist to the chest.
 
-Each possible type has equal odds, then buckets or matching items within it have equal odds. If no item matches, the draw is between money and time.
+Each possible type has equal odds, then time buckets or matching items have equal odds. If no item matches, the draw is between money and time. Without a money bucket, presents give time only.
 
 Swipe left on any bucket or wishlist item to remove it, or tap it and choose the remove button. A removed bucket keeps its balance in the chest, and adding the same name again restores it. You can remove every row. A present that has nothing else to give then adds time to a removed time bucket.
 
-In **Reward table → Change ranges**, set the minimum and maximum for money and for time. The defaults are $2 to $50 and 10 to 180 minutes. The five tiers are spaced evenly from Common at the minimum to Legendary at the maximum. Each tier rolls on a normal distribution centered on its point, with a standard deviation of one eighth of the range for money. Time is tighter: at least 95% of rolls land within 5 minutes of the tier’s point. Results outside the range are rolled again. The cutoff therefore pulls real averages slightly inward, most noticeably for Common and Legendary.
+Every bucket has its own minimum and maximum. You set them when you add a bucket, and you can tap it in **Reward table** to change them later. The starter buckets begin at $2 to $50 and 10 to 180 minutes. The five tiers are spaced evenly from Common at the minimum to Legendary at the maximum. Each tier rolls on a normal distribution centered on its point, with a standard deviation of one eighth of the bucket’s range for money. Time is tighter: at least 95% of rolls land within 5 minutes of the tier’s point. Results outside the range are rolled again. The cutoff therefore pulls real averages slightly inward, most noticeably for Common and Legendary.
 
-Add names and costs in **Wishlist**. The list shows which tier is most likely to match each item and flags items that your money rolls rarely or never reach.
+Add names and costs in **Wishlist**. The list shows which tier is most likely to match each item and flags items that your money buckets rarely or never reach.
 
 Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the present gives time. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
 
-The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Saved “15 minutes of gaming” rewards become 15 minutes each in the **Gaming time** bucket. Other treats you already won stay in the chest until you use them. Older app versions cannot open the new save.
+The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. If the save has one shared money range and one shared time range, every bucket starts with a copy of its range. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Saved “15 minutes of gaming” rewards become 15 minutes each in the **Gaming time** bucket. Other treats you already won stay in the chest until you use them. Older app versions cannot open the new save.
 
 ## Assets and maintenance
 

@@ -104,12 +104,12 @@ extension RPGStore {
                     chest.monthlyCents = 10_000
                     let now = Rules.millis()
                     chest.categories.removeAll { $0.id == "money" }
-                    for (name, icon, amount, tier) in [
-                        ("Hobbies", "guitars.fill", 3250, PresentTier.rare),
-                        ("Treats", "birthday.cake.fill", 875, .uncommon),
-                        ("Luxury items", "diamond.fill", 6000, .legendary)
+                    for (name, icon, amount, tier, range) in [
+                        ("Hobbies", "guitars.fill", 3250, PresentTier.rare, RewardRange(min: 200, max: 5_000)),
+                        ("Treats", "birthday.cake.fill", 875, .uncommon, RewardRange(min: 200, max: 1_500)),
+                        ("Luxury items", "diamond.fill", 6000, .legendary, RewardRange(min: 2_000, max: 10_000))
                     ] {
-                        let category = RewardCategory(name: name, money: true, symbol: icon)
+                        let category = RewardCategory(name: name, money: true, symbol: icon, range: range)
                         chest.categories.append(category)
                         chest.entries.append(RewardEntry(categoryID: category.id, amount: amount, at: now, tier: tier))
                     }

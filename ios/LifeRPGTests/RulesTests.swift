@@ -418,7 +418,7 @@ final class RulesTests: XCTestCase {
         }
         XCTAssertEqual(averages, averages.sorted())
         XCTAssertEqual(averages[2], 2600, accuracy: 25)
-        let time = RewardRange.defaultTime
+        let time = RewardRange.starterTime
         for tier in PresentTier.allCases {
             let rolls = (0..<20_000).map { _ in time.roll(tier, deviation: RewardRange.timeDeviation, using: &dice) }
             XCTAssertTrue(rolls.allSatisfy { (time.min...time.max).contains($0) })
@@ -436,8 +436,11 @@ final class RulesTests: XCTestCase {
         let now = Date()
         var chest = RewardChest()
         chest.monthlyCents = 100_000_000
-        chest.moneyRange = RewardRange(min: 1000, max: 1000)
-        chest.timeRange = RewardRange(min: 45, max: 45)
+        func range(_ id: String, _ amount: Int) {
+            chest.categories[chest.categories.firstIndex { $0.id == id }!].range = RewardRange(min: amount, max: amount)
+        }
+        range("money", 1000)
+        range("time", 45)
         let wanted = WishlistItem(name: "Candle", cents: 1000), cheap = WishlistItem(name: "Pen", cents: 499)
         let half = WishlistItem(name: "Tea", cents: 500), dear = WishlistItem(name: "Lamp", cents: 1001)
         chest.wishlist = [wanted, cheap, half, dear, WishlistItem(name: "Unpriced", cents: 0)]
@@ -472,6 +475,24 @@ final class RulesTests: XCTestCase {
         }
         for kind in RewardKind.allCases { XCTAssertEqual(Double(counts[kind] ?? 0) / 3000, 1.0 / 3, accuracy: 0.04) }
 
+        // Every bucket rolls from its own range, and a wishlist match depends on the bucket that rolled.
+        var varied = chest
+        varied.categories += [
+            RewardCategory(id: "big", name: "Trips", money: true, symbol: "airplane", range: RewardRange(min: 90_000, max: 90_000)),
+            RewardCategory(id: "short", name: "Reading", money: false, symbol: "book.fill", time: true, range: RewardRange(min: 5, max: 5))
+        ]
+        XCTAssertEqual(varied.chance(of: wanted, in: .common), 0.5)
+        var won = [String: Set<Int>]()
+        for _ in 0..<1000 {
+            var copy = varied
+            let reward = try XCTUnwrap(copy.award(.common, fp: 100, now: now, calendar: .current, using: &dice))
+            won[reward.name, default: []].insert(try XCTUnwrap(reward.amount))
+        }
+        XCTAssertEqual(won, ["Spending money": [1000], "Trips": [90_000], "Gaming time": [45], "Reading": [5], "Candle": [1], "Tea": [1]])
+        varied.retire("money")
+        varied.retire("big")
+        XCTAssertEqual(varied.chance(of: wanted, in: .common), 0)
+
         // Low FP or a spent budget leaves only time.
         for (fp, target) in [(73, 100_000_000), (100, 0)] {
             chest.monthlyCents = target
@@ -499,7 +520,7 @@ final class RulesTests: XCTestCase {
         }
         let jan = date(2027, 1), march = date(2027, 3), next = date(2028, 1)
         var chest = RewardChest()
-        let hobby = RewardCategory(name: "Hobbies", money: true, symbol: "guitars.fill")
+        let hobby = RewardCategory(name: "Hobbies", money: true, symbol: "guitars.fill", range: RewardRange(min: 100, max: 900))
         chest.categories.append(hobby)
         chest.monthlyCents = 1000
         XCTAssertEqual(chest.budget(fp: 73, now: jan, calendar: cal).available, 0)
@@ -528,8 +549,9 @@ final class RulesTests: XCTestCase {
         }
         rejects { $0.entries.append(RewardEntry(categoryID: hobby.id, amount: -427, at: Rules.millis(next), tier: nil)) }
         rejects { $0.categories.removeAll { $0.id == "time" } }
-        rejects { $0.moneyRange = RewardRange(min: 10, max: 9) }
-        rejects { $0.timeRange = RewardRange(min: 0, max: 9) }
+        rejects { $0.categories[0].range = RewardRange(min: 10, max: 9) }
+        rejects { $0.categories[0].range = RewardRange(min: 0, max: 9) }
+        rejects { $0.categories[1].range = nil }
         rejects { $0.wishlist = [WishlistItem(name: " ", cents: 5)] }
         rejects { $0.wishlist = [WishlistItem(id: "time", name: "Clash", cents: 5)] }
     }
@@ -571,6 +593,22 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(again.wishlist, chest.wishlist)
         XCTAssertEqual(again.categories, chest.categories)
         XCTAssertEqual(again.balances["a"], 3)
+
+        // Ranges that all buckets used to share are copied onto each bucket, including removed ones.
+        let shared = """
+        {"monthlyCents": 0, "moneyRange": {"min": 300, "max": 700}, "timeRange": {"min": 20, "max": 40}, "wishlist": [], "entries": [],
+         "categories": [{"id": "time", "name": "Gaming time", "money": false, "symbol": "star.fill", "time": true},
+                        {"id": "m", "name": "Fun", "money": true, "symbol": "star.fill"},
+                        {"id": "n", "name": "Old", "money": true, "symbol": "star.fill", "retired": true},
+                        {"id": "i", "name": "Lamp", "money": false, "symbol": "gift.fill"}]}
+        """
+        chest = try JSONDecoder().decode(RewardChest.self, from: Data(shared.utf8))
+        XCTAssertNoThrow(try chest.validate())
+        let cash = RewardRange(min: 300, max: 700)
+        XCTAssertEqual(chest.categories.map(\.range), [RewardRange(min: 20, max: 40), cash, cash, nil])
+        chest.categories[1].range = RewardRange(min: 1, max: 2)
+        chest = try JSONDecoder().decode(RewardChest.self, from: JSONEncoder().encode(chest))
+        XCTAssertEqual(chest.categories.map(\.range), [RewardRange(min: 20, max: 40), RewardRange(min: 1, max: 2), cash, nil])
 
         // Saved gaming treats become minutes, once.
         let gaming = old.replacingOccurrences(of: "Coffee break", with: "15 minutes of gaming")
