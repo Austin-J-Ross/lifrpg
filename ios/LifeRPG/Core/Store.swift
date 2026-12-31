@@ -74,6 +74,7 @@ enum Backup {
             raw["quests"] = quests + personal
         }
         var state = try JSONDecoder().decode(AppState.self, from: JSONSerialization.data(withJSONObject: raw))
+        for i in state.quests.indices where state.quests[i].character != nil { state.quests[i].clearLegacyDamage() }
         // Older saves allowed zero HP. Reject invalid readings outside the legacy range.
         for d in Domain.taskDomains where (0..<DomainReading.floor).contains(state.reading(d).hp) {
             state.domainHealth?.domains[d.rawValue]?.hp = DomainReading.floor

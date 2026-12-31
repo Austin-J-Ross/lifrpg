@@ -25,8 +25,8 @@ struct FetchFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: $draft.enabled) {
-                Label("Fetch quest", systemImage: "cart")
-            }.tint(Domain.physical.meterColor).accessibilityIdentifier("fetchToggle")
+                RowLabel("Fetch quest", icon: "cart")
+            }.tint(RPGTheme.line).accessibilityIdentifier("fetchToggle")
             if draft.enabled {
                 Text("Collect every item to finish. No due date or late damage.")
                     .font(.footnote).foregroundStyle(RPGTheme.muted)

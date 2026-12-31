@@ -56,6 +56,12 @@ struct FinanceSections: View {
                             .accessibilityLabel("Correct total")
                             .accessibilityValue("\(dollars(plan.spent)) spent of \(dollars(plan.settings.available))")
                     }
+                    if let late = plan.lateQuests, late > 0 {
+                        Divider()
+                        StatRow(name: "Late quests", value: "−" + shortDollars(late), icon: "dollarsign",
+                                tint: RPGTheme.damage, showsChevron: false)
+                            .accessibilityElement(children: .combine).accessibilityIdentifier("lateQuests")
+                    }
                 } else {
                     Text("Choose what you can spend each month to start tracking FP.")
                         .font(.subheadline).foregroundStyle(RPGTheme.muted)

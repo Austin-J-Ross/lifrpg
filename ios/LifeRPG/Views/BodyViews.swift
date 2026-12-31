@@ -173,7 +173,7 @@ private struct RoundMark: View {
 }
 
 /// A square minus or plus, drawn small with a full size tap area.
-private struct StepButton: View {
+struct StepButton: View {
     let symbol: String
     let label: String
     var disabled = false

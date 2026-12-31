@@ -1,5 +1,14 @@
 import Foundation
 
+/// What a quest takes from the monthly allowance when it's late, in cents.
+struct FinancialDamage: Codable, Equatable {
+    var cents = 2_500
+    /// Every day late, instead of only the first.
+    var daily = false
+
+    var valid: Bool { (1...MonthlyFinances.limit).contains(cents) }
+}
+
 /// Monetary fields are USD cents. Only the current month's total is retained.
 struct MonthlyFinances: Codable, Equatable {
     static let limit = 999_999_999_999
@@ -18,6 +27,8 @@ struct MonthlyFinances: Codable, Equatable {
     private(set) var month: Int
     private(set) var openingFP: Double
     private(set) var spent = 0
+    /// The part of this month's spending that late quests took.
+    private(set) var lateQuests: Int?
 
     init(settings: Settings, fp: Int, now: Date = Date(), calendar: Calendar = .current) {
         self.settings = settings
@@ -33,7 +44,8 @@ struct MonthlyFinances: Codable, Equatable {
 
     var valid: Bool {
         settings.valid && (12..<120_000).contains(month) &&
-            (0...100).contains(openingFP) && (0...Self.limit).contains(spent)
+            (0...100).contains(openingFP) && (0...Self.limit).contains(spent) &&
+            (0...spent).contains(lateQuests ?? 0)
     }
 
     var remaining: Int { settings.available - spent }
@@ -54,6 +66,7 @@ struct MonthlyFinances: Codable, Equatable {
         openingFP = min(100, currentFP + points(max(0, remaining)) + Double(skipped) * points(settings.available))
         month = next
         spent = 0
+        lateQuests = nil
     }
 
     mutating func record(_ amount: Int) throws {
@@ -66,6 +79,30 @@ struct MonthlyFinances: Codable, Equatable {
     mutating func correctTotal(_ amount: Int) throws {
         guard (0...Self.limit).contains(amount) else { throw SaveError.invalid("Invalid spending total.") }
         spent = amount
+        lateQuests = lateQuests.map { min($0, amount) }
+    }
+
+    /// Takes a late quest's damage. False when the month can't hold any more.
+    mutating func take(_ damage: FinancialDamage) -> Bool {
+        guard (try? record(damage.cents)) != nil else { return false }
+        lateQuests = (lateQuests ?? 0) + damage.cents
+        return true
+    }
+}
+
+extension AppState {
+    /// Charges quests that are late at this midnight, to the month it opens.
+    /// Without an allowance nothing is taken, and one-off damage waits for one.
+    mutating func chargeLateQuests(at midnight: Date, calendar: Calendar) {
+        guard var plan = finances else { return }
+        plan.advance(to: midnight, calendar: calendar)
+        for i in quests.indices {
+            guard quests[i].active, let due = quests[i].due, due < midnight,
+                  let task = quests[i].character, let damage = task.options.damage,
+                  damage.daily || task.charged == nil, plan.take(damage) else { continue }
+            quests[i].character?.charged = min(MonthlyFinances.limit, (task.charged ?? 0) + damage.cents)
+        }
+        finances = plan
     }
 }
 

@@ -39,7 +39,11 @@ The first successful day earns Rank I. With daily habits and perfect consistency
 
 ## Presents and trait milestones
 
-Every completed task earns one present. Practice alone directly earns skill XP. The estimated time suggests Common for 10 or 30 minutes, Uncommon for 1 or 2 hours, and Rare for 5 hours or 1 day. Estimated time is separate from actual practice time.
+Every completed task earns one present. Practice alone directly earns skill XP. The estimated time is a slider from 10 minutes to 1 day. It suggests Common up to 45 minutes, Uncommon from 1 to 2 hours, and Rare from 3 hours.
+
+A late quest never costs HP or MP. A quest can carry financial damage instead: an amount in dollars that comes out of the monthly allowance at the first midnight after the due date, or at every midnight until it is finished. Finishing the quest gives nothing back. Without an allowance nothing is taken.
+
+Estimated time is separate from actual practice time.
 
 Each trait awards **one Epic present the first time it reaches Rank V** (42 points) and **one Legendary present the first time it reaches Rank X** (92 points). These are additional to the task reward. Keep a permanent record of the awarded milestones on that trait across saves and restores. Decay and regaining a rank never repeat an award.
 
