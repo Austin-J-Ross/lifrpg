@@ -355,6 +355,46 @@ private struct CharacterBanner: View {
     }
 }
 
+/// The gold Georgia heading that sits above every panel.
+struct PanelHeading: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title).font(.custom("Georgia", size: 21, relativeTo: .headline))
+            .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The character sheet's row: an icon, a name, its value and a chevron.
+/// Every panel of rows in the app is built from this, so they stay alike.
+struct StatRow: View {
+    let name: String
+    let value: String
+    let icon: String
+    var tint: Color = RPGTheme.gold
+    var showsChevron = true
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
+                AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(name).font(.body.weight(.medium)).foregroundStyle(RPGTheme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !value.isEmpty {
+                    Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(tint).layoutPriority(1)
+                }
+            }
+            if showsChevron {
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted).accessibilityHidden(true)
+            }
+        }.multilineTextAlignment(.leading).padding(.vertical, 8).frame(minHeight: 46).contentShape(Rectangle())
+    }
+}
+
 private struct CharacterSheet: View {
     @EnvironmentObject var store: RPGStore
     @State private var creatingTrait = false
@@ -447,17 +487,7 @@ private struct CharacterSheet: View {
     }
 
     private func summaryRow(_ name: String, value: String, icon: String, tint: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
-                AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                Text(name).font(.body.weight(.medium)).foregroundStyle(RPGTheme.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(tint).layoutPriority(1)
-            }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted).accessibilityHidden(true)
-        }.multilineTextAlignment(.leading).padding(.vertical, 8).frame(minHeight: 46).contentShape(Rectangle())
+        StatRow(name: name, value: value, icon: icon, tint: tint)
     }
 
     private func addButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
@@ -467,10 +497,7 @@ private struct CharacterSheet: View {
         }.accessibilityIdentifier(id)
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title).font(.custom("Georgia", size: 21, relativeTo: .headline))
-            .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
-    }
+    private func heading(_ title: String) -> some View { PanelHeading(title) }
 }
 
 extension QuestKind {

@@ -1286,10 +1286,16 @@ extension LifeRPGUITests {
         XCTAssertFalse(app.buttons["dailyHealing"].exists)
         captureScreen("MentalPoints")
 
-        // The details, and what they open: a nap, and the sleep graph.
+        // The question mark opens the working behind the number.
         app.buttons["mentalDetail"].tap()
-        XCTAssertTrue(app.buttons["logNapHere"].waitForExistence(timeout: 5))
-        app.buttons["logNapHere"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["mentalBreakdown"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("MentalDetail")
+        app.buttons["mentalDetail"].tap()
+
+        // Logging a nap, and the sleep graph.
+        let nap = app.buttons["logNapHere"]
+        for _ in 0..<4 where !nap.isHittable { app.swipeUp() }
+        nap.tap()
         XCTAssertTrue(app.buttons["saveNap"].waitForExistence(timeout: 5))
         captureScreen("Nap")
         app.buttons["saveNap"].tap()
