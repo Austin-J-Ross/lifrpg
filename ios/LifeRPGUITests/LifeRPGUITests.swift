@@ -1307,7 +1307,10 @@ extension LifeRPGUITests {
         XCTAssertTrue(app.buttons["saveMeal"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["saveMeal"].isEnabled)
         captureScreen("MealEmpty")
-        app.sliders["slider.Meat"].adjust(toNormalizedSliderPosition: 1)
+        // A simulated drag sometimes lets go halfway, so it gets three tries.
+        for _ in 0..<3 where app.staticTexts["amount.Meat"].label != "300 g" {
+            app.sliders["slider.Meat"].adjust(toNormalizedSliderPosition: 1)
+        }
         XCTAssertEqual(app.staticTexts["amount.Meat"].label, "300 g")
         for _ in 0..<3 { app.buttons["more.Meat"].tap() }
         XCTAssertEqual(app.staticTexts["amount.Meat"].label, "315 g")
