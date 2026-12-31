@@ -47,3 +47,5 @@ The icon badge requires iOS badge permission. The app requests it on first launc
 ## Physical iPhone
 
 Connect and trust the iPhone, enable Developer Mode if prompted, and open the project in Xcode. Select the LifeRPG target, choose your development team under Signing & Capabilities, and use a unique bundle identifier if needed. Select the connected iPhone and Run. No signing credentials are stored in this repository.
+
+About shows the version, build number, build time and release notes for the last three versions. For each update that you install on the phone, raise `MARKETING_VERSION` in both LifeRPG target configurations and add a note to the top of `ReleaseNote.all` in `ios/LifeRPG/Views/MoreView.swift`. The build number changes by itself on every build.

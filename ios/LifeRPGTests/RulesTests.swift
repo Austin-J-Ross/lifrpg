@@ -531,6 +531,15 @@ final class RulesTests: XCTestCase {
         }
     }
 
+    func testReleaseNotesMatchVersion() throws {
+        // Raise MARKETING_VERSION and add a note together.
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        XCTAssertEqual(ReleaseNote.all.first?.version, version)
+        XCTAssertEqual(ReleaseNote.recent.count, 3)
+        XCTAssertEqual(Set(ReleaseNote.all.map(\.version)).count, ReleaseNote.all.count)
+        XCTAssertNotNil(BuildStamp.current)
+    }
+
     func testLootBoxBonuses() throws {
         let now = Date()
         var dice = Dice(seed: 5)

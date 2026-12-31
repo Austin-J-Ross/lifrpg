@@ -168,6 +168,7 @@
       "testLoadoutFiltersAndHealthNavigation"
     ],
     "LifeRPG/Views/MoreView.swift": [
+      "testReleaseNotesMatchVersion",
       "testDomainShortcuts",
       "testHomeMenuAndQuestLog",
       "testDomainHealingIsIndependent",
@@ -194,6 +195,7 @@
     "LifeRPG/Resources/New Quest.shortcut": ["testHomeMenuAndQuestLog"],
     "LifeRPG/Resources/Assets.xcassets/*": [],
     "LifeRPG.xcodeproj/*": [
+      "testReleaseNotesMatchVersion",
       "testLocalPersistenceAndImport",
       "testCreateAndCompleteQuest"
     ],

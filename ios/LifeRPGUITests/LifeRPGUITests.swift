@@ -841,6 +841,7 @@ final class LifeRPGUITests: XCTestCase {
             if item == "About" {
                 let stamp = NSPredicate(format: "label MATCHES %@ OR value MATCHES %@", ".*\\d{6}\\.\\d{6}.*", ".*\\d{6}\\.\\d{6}.*")
                 XCTAssertTrue(app.staticTexts.matching(stamp).firstMatch.waitForExistence(timeout: 4))
+                XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'New in 1.'")).firstMatch.exists)
                 captureScreen("About")
             }
         }
