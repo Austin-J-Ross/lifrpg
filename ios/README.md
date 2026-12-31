@@ -125,7 +125,7 @@ Add names and costs in **Wishlist**. The list shows which tier is most likely to
 
 Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the present gives time. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
 
-The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Older app versions cannot open the new save.
+The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Saved “15 minutes of gaming” rewards become 15 minutes each in the **Gaming time** bucket. Other treats you already won stay in the chest until you use them. Older app versions cannot open the new save.
 
 ## Assets and maintenance
 

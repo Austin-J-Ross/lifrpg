@@ -600,7 +600,7 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertEqual(monthly.value as? String, "25")
         app.navigationBars.buttons.firstMatch.tap()
 
-        app.buttons["Use Free time"].tap()
+        app.buttons["Use Gaming time"].tap()
         app.textFields["Minutes"].tap()
         app.textFields["Minutes"].typeText("35")
         app.buttons["Use reward"].tap()
@@ -639,7 +639,7 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["Save ranges"].tap()
         XCTAssertTrue(app.staticTexts["around $52.00"].waitForExistence(timeout: 5))
         // Even the only time bucket can be removed.
-        let bucket = app.staticTexts["Free time"]
+        let bucket = app.staticTexts["Gaming time"]
         for _ in 0..<4 where !bucket.isHittable { app.swipeUp() }
         bucket.tap()
         app.buttons["Remove from table"].tap()

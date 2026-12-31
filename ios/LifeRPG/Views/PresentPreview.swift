@@ -36,17 +36,17 @@ enum GiftSample: String, CaseIterable {
     var tier: String { self == .surprise ? "LEGENDARY" : rawValue.uppercased() }
     var prize: String {
         switch self {
-        case .ordinary: "15 min free time"
+        case .ordinary: "15 min gaming time"
         case .uncommon: "$14 spending money"
-        case .rare: "1 h 30 min free time"
+        case .rare: "1 h 30 min gaming time"
         case .five: "$38 spending money"
-        case .ten: "3 h free time"
+        case .ten: "3 h gaming time"
         case .surprise: "A wishlist item"
         }
     }
     var symbol: String {
         switch self {
-        case .ordinary, .rare, .ten: "hourglass"
+        case .ordinary, .rare, .ten: "gamecontroller.fill"
         case .uncommon, .five: "banknote.fill"
         case .surprise: "gift.fill"
         }

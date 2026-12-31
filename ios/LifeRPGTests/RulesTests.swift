@@ -450,7 +450,7 @@ final class RulesTests: XCTestCase {
             case .money: XCTAssertEqual(reward.amount, 1000)
             case .time:
                 XCTAssertEqual(reward.amount, 45)
-                XCTAssertEqual(reward.description, "Free time · 45 min")
+                XCTAssertEqual(reward.description, "Gaming time · 45 min")
                 XCTAssertEqual(copy.budget(fp: 100, now: now).earned, 0)
             case .item:
                 XCTAssertTrue(["Candle", "Tea"].contains(reward.name))
@@ -564,6 +564,20 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(again.wishlist, chest.wishlist)
         XCTAssertEqual(again.categories, chest.categories)
         XCTAssertEqual(again.balances["a"], 3)
+
+        // Saved gaming treats become minutes, once.
+        let gaming = old.replacingOccurrences(of: "Coffee break", with: "15 minutes of gaming")
+            .replacingOccurrences(of: "\"categoryID\": \"a\", \"amount\": 4", with: "\"categoryID\": \"b\", \"amount\": 4")
+        chest = try JSONDecoder().decode(RewardChest.self, from: Data(gaming.utf8))
+        XCTAssertNoThrow(try chest.validate())
+        XCTAssertEqual(chest.buckets(.time).map(\.name), ["Gaming time"])
+        XCTAssertEqual(chest.balances, ["b": 60])
+        chest = try JSONDecoder().decode(RewardChest.self, from: JSONEncoder().encode(chest))
+        XCTAssertEqual(chest.balances, ["b": 60])
+        quest.character?.reward = QuestReward(tier: .common, name: "15 minutes of gaming")
+        chest = AppState(quests: [quest]).chest
+        XCTAssertEqual(chest.balances, ["legacy-0": 15])
+        XCTAssertEqual(chest.buckets(.time).map(\.id), ["legacy-0"])
     }
 
     func testCharacterQuests() throws {
@@ -593,7 +607,7 @@ final class RulesTests: XCTestCase {
         Rules.complete(q.id, in: &state, now: tomorrow.addingTimeInterval(30))
         XCTAssertEqual(state.quests.count, 1)
         XCTAssertEqual(state.quests.first?.completedAt, Rules.millis(tomorrow))
-        XCTAssertEqual(state.quests.first?.character?.reward?.name, "Free time")
+        XCTAssertEqual(state.quests.first?.character?.reward?.name, "Gaming time")
     }
 
     func fixture() -> AppState {

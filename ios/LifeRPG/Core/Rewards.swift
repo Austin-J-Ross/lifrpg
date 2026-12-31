@@ -101,11 +101,11 @@ struct RewardChest: Codable {
     var monthlyCents = 0
     var moneyRange = RewardRange.defaultMoney
     var timeRange = RewardRange.defaultTime
-    var categories: [RewardCategory] = [Self.freeTime, Self.spendingMoney]
+    var categories: [RewardCategory] = [Self.gamingTime, Self.spendingMoney]
     var wishlist: [WishlistItem] = []
     var entries: [RewardEntry] = []
 
-    private static let freeTime = RewardCategory(id: "time", name: "Free time", money: false, symbol: "hourglass", time: true)
+    private static let gamingTime = RewardCategory(id: "time", name: "Gaming time", money: false, symbol: "gamecontroller.fill", time: true)
     private static let spendingMoney = RewardCategory(id: "money", name: "Spending money", money: true, symbol: "banknote.fill")
 
     func category(_ id: String) -> RewardCategory? { categories.first { $0.id == id } }
@@ -258,8 +258,22 @@ extension RewardChest {
         let drops = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent([LegacyDrop].self, forKey: .drops) ?? []
         let dropped = Set(drops.map(\.categoryID))
         addWishes(categories.filter { $0.kind == .item && dropped.contains($0.id) }.map(\.name))
-        categories.append(Self.freeTime)
+        categories.append(Self.gamingTime)
         if buckets(.money).isEmpty { categories.append(Self.spendingMoney) }
+        convertGaming()
+    }
+
+    // "15 minutes of gaming" used to be a counted treat. Each one becomes 15 minutes in the time bucket.
+    // The category keeps its identifier because completed sessions refer to it.
+    fileprivate mutating func convertGaming() {
+        guard let old = categories.first(where: { $0.kind == .item && $0.name.lowercased() == "15 minutes of gaming" }) else { return }
+        categories.removeAll { $0.id == old.id || $0.id == Self.gamingTime.id }
+        categories.insert(RewardCategory(id: old.id, name: Self.gamingTime.name, money: false,
+                                         symbol: Self.gamingTime.symbol, time: true), at: 0)
+        entries = entries.map { entry in
+            guard entry.categoryID == old.id else { return entry }
+            return RewardEntry(id: entry.id, categoryID: entry.categoryID, amount: entry.amount * 15, at: entry.at, tier: entry.tier)
+        }
     }
 
     // Earlier versions filled the table with these treats. They are never carried over.
@@ -291,6 +305,7 @@ extension AppState {
             result.entries.append(RewardEntry(id: quest.id, categoryID: id, amount: 1, at: at, tier: reward.tier))
         }
         result.entries.sort { $0.at < $1.at }
+        result.convertGaming()
         return result
     }
 }
