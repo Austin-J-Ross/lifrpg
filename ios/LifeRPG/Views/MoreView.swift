@@ -50,7 +50,9 @@ struct ReleaseNote: Identifiable {
     static let all = [
         ReleaseNote(version: "1.3", date: "Dec 31, 2026", changes: [
             "MP is now modelled from your sleep. The morning check-in records the night, and naps and caffeine count too.",
-            "Check in three times a day on a grid of upset to happy and tired to alert. Both move MP by a few points, and what you report is drawn against the model.",
+            "Check in three times a day on two scales: upset to happy, and fighting sleep to fully awake. Both move MP by a few points, and what you report is drawn against the model.",
+            "The Mental page shows one MP bar and one line; the question mark opens the working behind it.",
+            "Log caffeine from a shelf of drinks, and log any past night's sleep.",
             "See sleep by night and modelled MP through any day under Mental → Sleep and MP.",
             "Below 80 MP, Home suggests healing. About explains the model and what it can't do."
         ]),

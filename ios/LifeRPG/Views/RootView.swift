@@ -202,7 +202,7 @@ extension Domain {
     }
 }
 
-private struct MeterTrack: Shape {
+struct MeterTrack: Shape {
     var fraction: CGFloat = 1
 
     func path(in rect: CGRect) -> Path {
@@ -215,6 +215,37 @@ private struct MeterTrack: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
         return path
+    }
+}
+
+/// The character screen's health bar, for any screen that shows one domain's
+/// points on its own.
+struct PointsBar: View {
+    let domain: Domain
+    let points: Int
+    var showsLabel = true
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if showsLabel {
+                Text(domain.points)
+                    .font(.system(.headline, design: .rounded, weight: .heavy))
+                    .foregroundStyle(domain.meterColor)
+                    .fixedSize()
+            }
+            ZStack {
+                MeterTrack().fill(.black.opacity(0.65))
+                MeterTrack(fraction: CGFloat(min(100, max(0, points))) / 100).fill(domain.meterColor.gradient)
+                MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
+            }.frame(height: 13)
+            Text("\(points)/100").font(.subheadline.bold().monospacedDigit())
+                .foregroundStyle(RPGTheme.ink)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .frame(minHeight: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(domain.rawValue) health")
+        .accessibilityValue("\(points) of 100 \(domain.points)")
     }
 }
 
