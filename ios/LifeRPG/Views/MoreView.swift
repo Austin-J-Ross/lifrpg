@@ -16,6 +16,7 @@ struct SettingsView: View {
                 }
                 NavigationLink("Profile") { ProfileView() }
                 NavigationLink("Completion sound") { SoundView() }
+                NavigationLink("Check-in reminders") { CheckInReminderSettings() }
                 NavigationLink("Badge settings") { BadgeSettingsView() }
             }.listRowBackground(RPGTheme.panel)
             Section("Data") {
@@ -47,6 +48,11 @@ struct ReleaseNote: Identifiable {
 
     static let recent = Array(all.prefix(3))
     static let all = [
+        ReleaseNote(version: "1.3", date: "Dec 30, 2026", changes: [
+            "Check in three times a day on a grid of upset to happy and tired to alert. The morning check-in also records your sleep.",
+            "MP now comes only from your latest check-in. At 60 or below, Home suggests healing.",
+            "Set or turn off the three reminders under Mental → Reminders."
+        ]),
         ReleaseNote(version: "1.2", date: "Dec 30, 2026", changes: [
             "Presents are now loot boxes. Each one gives a reward and has two chances at a bonus.",
             "Add small treats, like a piece of candy, with an optional daily limit. Any loot box can include one as a bonus.",
@@ -267,7 +273,9 @@ struct StatsView: View {
             if kind == .life {
                 FinanceSections()
             } else {
-                DomainHealthSection(domain: kind.domain)
+                if kind == .mental && store.state.tracksMood { MentalPointsSection() }
+                else { DomainHealthSection(domain: kind.domain) }
+                if kind == .mental { CheckInLinks() }
             }
             if kind == .physical {
                 Section {
@@ -469,7 +477,7 @@ struct BadgeSettingsView: View {
     var body: some View {
         Form {
             Text("The app icon badge shows your outstanding quest count.")
-            Button("Request badge permission") { Task { await store.requestBadge() } }
+            Button("Request notification permission") { Task { await store.requestBadge() } }
             Button("Open iPhone settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }

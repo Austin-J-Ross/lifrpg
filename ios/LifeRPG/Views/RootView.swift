@@ -84,6 +84,8 @@ struct RootView: View {
         return []
     }()
 
+    @ObservedObject private var checkIns = CheckInPrompt.shared
+
     private func shortcut(_ title: String, _ icon: String, _ route: [Destination]) -> some View {
         Button { path = route } label: {
             VStack(spacing: 4) {
@@ -139,6 +141,13 @@ struct RootView: View {
         .alert("LifeRPG", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK", role: .cancel) { store.error = nil }
         } message: { Text(store.error ?? "") }
+        .onReceive(checkIns.$requested) { slot in
+            guard let slot else { return }
+            Task { @MainActor in
+                checkIns.requested = nil
+                await checkIns.present(slot, store: store)
+            }
+        }
     }
 }
 
@@ -281,7 +290,7 @@ private struct CharacterBanner: View {
                     let reading = store.state.reading(domain)
                     let meter = meter(domain, hp: reading.hp)
                     Group {
-                        if domain != .financial && reading.critical {
+                        if domain != .financial && store.state.needsHealing(domain) {
                             Button { focus = domain } label: { meter }
                                 .accessibilityLabel("\(domain.rawValue) recovery")
                         } else {
@@ -562,10 +571,10 @@ private struct QuestDetails: View {
             if let end = job.damageAt { return "Damage " + CardDate.compact(Rules.date(end)) }
             return job.mode == .improve ? "Repair or upgrade" : nil
         }
-        if let domain = quest.healingDomain, domain != .financial, let size = quest.size {
+        if let domain = quest.healingDomain, store.state.questDomains.contains(domain), let size = quest.size {
             return "+\(size.healingHP) \(domain.points)"
         }
-        guard quest.fetch == nil, !quest.noDamage, quest.rate > 0, let domains = quest.damageTargets?.filter({ $0 != .financial }), !domains.isEmpty else { return nil }
+        guard quest.fetch == nil, !quest.noDamage, quest.rate > 0, let domains = quest.damageTargets?.filter(store.state.questDomains.contains), !domains.isEmpty else { return nil }
         return "−\(quest.rate) \(domains.map(\.points).joined(separator: ", "))/day"
     }
 }
@@ -690,10 +699,9 @@ struct QuestsView: View {
     @State private var focus: Domain?
 
     private var critical: Domain? {
-        if let focus, focus != .financial, store.state.reading(focus).critical { return focus }
+        if let focus, focus != .financial, store.state.needsHealing(focus) { return focus }
         return Domain.taskDomains.first {
-            let reading = store.state.reading($0)
-            return reading.critical && reading.recoveryDismissed != true
+            store.state.needsHealing($0) && store.state.reading($0).recoveryDismissed != true
         }
     }
 
@@ -969,6 +977,12 @@ private struct RecoveryCard: View {
                         Image(systemName: "chevron.right")
                     }.frame(minHeight: 44)
                 }.buttonStyle(.plain)
+            } else if domain == .mental, let last = store.state.latestCheckIn {
+                Text("\(last.points) MP · \(MentalState(points: last.points).rawValue)").font(.headline).foregroundStyle(domain.meterColor)
+                Text(MentalState(points: last.points).advice)
+                Text(last.mostlyTired ? "You're mostly tired. A short nap or an earlier night can help." :
+                        "You're mostly upset. A walk or a talk with someone you trust can help.").foregroundStyle(RPGTheme.muted)
+                CheckInButton(title: "Check in again").buttonStyle(.bordered)
             } else {
                 Text("No overdue tasks are causing damage.").font(.subheadline)
             }
@@ -1027,14 +1041,19 @@ private struct HealingEditor: View {
                 Section {
                     PresentOptions(estimate: $present.estimate, overrideTier: $present.overrideTier)
                 }
-                Section("Healing reward") {
+                if !store.state.questDomains.contains(domain) {
+                    Section("Healing") {
+                        Text("This won't change MP by itself. Check in afterward to see if it helped.")
+                            .font(.footnote).foregroundStyle(RPGTheme.muted)
+                    }
+                } else { Section("Healing reward") {
                     let hp = store.state.reading(domain).hp
                     let next = min(100, hp + size.healingHP)
                     LabeledContent(domain.rawValue, value: "\(hp) → \(next) \(domain.points)")
                     ProgressView(value: Double(next), total: 100).tint(.green)
                     Text("Restores up to \(size.healingHP) \(domain.points) on completion. No XP or late penalty.")
                         .font(.footnote).foregroundStyle(RPGTheme.muted)
-                }
+                } }
                 if clean.count > 90 { Text("Use 90 characters or fewer.") }
             }.rpgPage()
             .navigationTitle("Healing quest").navigationBarTitleDisplayMode(.inline)
@@ -1052,7 +1071,7 @@ private struct HealingEditor: View {
                                 state.quests[i] = quest
                             } else {
                                 state.quests.append(quest)
-                                if state.reading(domain).critical {
+                                if state.needsHealing(domain) {
                                     state.domainHealth?.domains[domain.rawValue]?.recoveryDismissed = true
                                 }
                             }

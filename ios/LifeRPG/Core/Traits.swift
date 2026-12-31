@@ -115,7 +115,7 @@ extension AppState {
         guard milestone == nil || bonus != nil else { return nil }
         if !habit.domains.isEmpty {
             var health = domainHealth ?? DomainHealth(at: Rules.millis(now))
-            for domain in habit.domains where domain != .financial {
+            for domain in habit.domains where questDomains.contains(domain) {
                 health.domains[domain.rawValue, default: DomainReading()].restore(habit.recovery)
             }
             domainHealth = health

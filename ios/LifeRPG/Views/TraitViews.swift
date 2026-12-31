@@ -36,7 +36,7 @@ struct RoutineItem: Identifiable {
                     guard let day = h.nextDate(now) else { continue }
                     let today = Calendar.current.isDate(day, inSameDayAs: now)
                     let bonus = today ? progress : nil
-                    let benefit = [bonus, h.recoveryText].compactMap { $0 }.joined(separator: " · ")
+                    let benefit = [bonus, h.recoveryText(in: state)].compactMap { $0 }.joined(separator: " · ")
                     items.append(Self(id: "habit-" + h.id, source: .habit(trait.id, h), name: h.name,
                                       duration: h.estimate.rawValue, subtitle: trait.name + rank,
                                       benefit: benefit.isEmpty ? nil : benefit, tier: h.tier, date: day))
@@ -115,8 +115,8 @@ struct RoutineCard: View {
 }
 
 private extension TraitHabit {
-    var recoveryText: String? {
-        let domains = self.domains.filter { $0 != .financial }
+    func recoveryText(in state: AppState) -> String? {
+        let domains = self.domains.filter(state.questDomains.contains)
         guard !domains.isEmpty else { return nil }
         return domains.map { "+\(recovery) \($0.points)" }.joined(separator: "  ")
     }
@@ -187,7 +187,7 @@ struct TraitDetail: View {
                             Button { sheet = .edit(id, h) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(h.name).foregroundStyle(RPGTheme.ink)
-                                    Text((complete ? "Done" : today ? "Today" : "Rest day") + (h.recoveryText.map { " · " + $0 } ?? ""))
+                                    Text((complete ? "Done" : today ? "Today" : "Rest day") + (h.recoveryText(in: store.state).map { " · " + $0 } ?? ""))
                                         .font(.caption).foregroundStyle(RPGTheme.muted)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }.accessibilityLabel("Edit \(h.name)")
@@ -313,7 +313,7 @@ private struct HabitEditor: View {
                     }.padding(14).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 14))
                     Text("Restore on completion (optional)").font(.subheadline.bold())
                     HStack {
-                        ForEach(Domain.taskDomains) { domain in
+                        ForEach(store.state.questDomains) { domain in
                             let active = habit.domains.contains(domain)
                             Button {
                                 if active { habit.domains.removeAll { $0 == domain } } else { habit.domains.append(domain) }
@@ -328,7 +328,7 @@ private struct HabitEditor: View {
                             }.accessibilityLabel(domain.points).accessibilityAddTraits(active ? .isSelected : [])
                         }
                     }
-                    if habit.recoveryText != nil {
+                    if habit.recoveryText(in: store.state) != nil {
                         Stepper("+\(habit.recovery) per selected bar", value: $habit.recovery, in: 1...100)
                             .font(.subheadline).foregroundStyle(RPGTheme.muted)
                     }
@@ -394,7 +394,7 @@ private struct HabitCompletion: View {
                     else { dismiss() }
                 }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
             } else {
-                if let recovery = habit.recoveryText {
+                if let recovery = habit.recoveryText(in: store.state) {
                     Text(recovery).foregroundStyle(Domain.physical.meterColor)
                 }
                 Label(habit.tier.rawValue + " loot box", systemImage: habit.tier.symbol).foregroundStyle(habit.tier.color)

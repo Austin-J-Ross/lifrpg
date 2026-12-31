@@ -39,7 +39,7 @@ enum Rules {
         return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: tomorrow)!
     }
     static func recommendedQuest(for domain: Domain, in state: AppState, now: Date = Date()) -> Quest? {
-        guard domain != .financial else { return nil }
+        guard state.questDomains.contains(domain) else { return nil }
         return state.quests.filter { quest in
             guard quest.active, !quest.noDamage, quest.rate > 0, let due = quest.due, due < now else { return false }
             return quest.damageTargets?.contains(domain) == true
@@ -65,7 +65,7 @@ enum Rules {
             if job.mode == .improve, let index = state.assets?.firstIndex(where: { $0.id == job.assetID }) {
                 state.assets?[index].apply(job.cents, to: job.stat)
             }
-        } else if let domain = quest.healingDomain, domain != .financial, let size = quest.size {
+        } else if let domain = quest.healingDomain, state.questDomains.contains(domain), let size = quest.size {
             var health = state.domainHealth ?? DomainHealth(at: millis(now))
             health.domains[domain.rawValue, default: DomainReading()].restore(size.healingHP)
             state.domainHealth = health
@@ -94,7 +94,7 @@ enum Rules {
                 for i in state.quests.indices {
                     let quest = state.quests[i]
                     guard quest.active, !quest.noDamage, quest.rate > 0, let due = quest.due, due < midnight else { continue }
-                    let targets = (quest.damageTargets ?? []).filter { $0 != .financial }
+                    let targets = (quest.damageTargets ?? []).filter(state.questDomains.contains)
                     guard !targets.isEmpty else { continue }
                     for target in targets {
                         damage[target] = min(100, (damage[target] ?? 0) + quest.rate)
@@ -103,7 +103,7 @@ enum Rules {
                     }
                     state.quests[i].damageDealt = min(9_007_199_254_740_991, (quest.damageDealt ?? 0) + quest.rate * targets.count)
                 }
-                for domain in Domain.taskDomains {
+                for domain in state.questDomains {
                     var reading = health.domains[domain.rawValue] ?? DomainReading()
                     reading.hp = max(DomainReading.floor, reading.hp - (damage[domain] ?? 0))
                     health.domains[domain.rawValue] = reading
@@ -111,7 +111,7 @@ enum Rules {
                 health.at = millis(midnight)
                 midnight = nextBoundary(midnight, hour: 0, calendar: calendar)
             } else {
-                for domain in Domain.taskDomains {
+                for domain in state.questDomains {
                     var reading = health.domains[domain.rawValue] ?? DomainReading()
                     reading.restore(reading.healing)
                     health.domains[domain.rawValue] = reading

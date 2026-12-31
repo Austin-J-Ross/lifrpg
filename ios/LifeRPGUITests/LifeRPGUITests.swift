@@ -1253,4 +1253,33 @@ extension LifeRPGUITests {
         XCTAssertTrue(app.navigationBars["Healing quest"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
     }
+
+    func testMentalCheckIn() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot"]
+        app.launch()
+        app.buttons["domainShortcut.Mental"].tap()
+        let start = app.buttons["Check in now"]
+        for _ in 0..<4 where !start.isHittable { app.swipeUp() }
+        start.tap()
+        XCTAssertTrue(app.buttons["saveCheckIn"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["saveCheckIn"].isEnabled)
+        // The sleep question depends on the time of day the test runs.
+        if app.buttons["15 minutes more"].exists {
+            app.buttons["15 minutes more"].tap()
+            XCTAssertEqual(app.staticTexts["sleepAmount"].label, "7 h 15 min")
+        }
+        let grid = app.descendants(matching: .any)["moodGrid"].firstMatch
+        // Fourth step from upset, third from tired: 100 - 40 - 8.
+        grid.coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 9, dy: 6.5 / 9)).tap()
+        XCTAssertEqual(app.staticTexts["checkInResult"].label, "52 MP · Strained")
+        captureScreen("MoodGrid")
+        app.buttons["saveCheckIn"].tap()
+        XCTAssertTrue(app.staticTexts["52 / 100 MP · Strained"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["dailyHealing"].exists)
+        app.buttons["homeShortcut"].tap()
+        XCTAssertTrue(app.buttons["Check in again"].waitForExistence(timeout: 5))
+        captureScreen("MentalHealing")
+    }
 }

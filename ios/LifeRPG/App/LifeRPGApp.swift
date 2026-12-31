@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import AppIntents
+import UserNotifications
 
 // Siri may start the app in the background before a scene exists.
 extension RPGStore {
@@ -150,13 +151,22 @@ extension RPGStore {
 struct LifeRPGApp: App {
     @StateObject private var store = RPGStore.shared
     @Environment(\.scenePhase) private var phase
+
+    init() {
+        // Set before launch finishes, so a tapped reminder can open the app.
+        UNUserNotificationCenter.current().delegate = CheckInPrompt.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(store)
                 .task {
                     LifeRPGShortcuts.updateAppShortcutParameters()
-                    if !ProcessInfo.processInfo.arguments.contains("--ui-testing") && !ProcessInfo.processInfo.arguments.contains("--demo-screenshot") { await store.requestBadge() }
+                    if !ProcessInfo.processInfo.arguments.contains("--ui-testing") && !ProcessInfo.processInfo.arguments.contains("--demo-screenshot") {
+                        await store.requestBadge()
+                        CheckInPrompt.schedule(store.state.checkInLog.reminders)
+                    }
                 }
                 .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
                     if phase == .active { store.refresh() }

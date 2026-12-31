@@ -14,7 +14,22 @@ Capacitor was considered for code reuse. SwiftUI was selected for native iPhone 
 
 The bottom bar has **Home**, **Physical**, **Mental**, **Financial** and **Rewards**. The three domain buttons open their respective stats, even when health is critical. The Home menu contains **Assets**, **Quests**, **Siri & Shortcuts**, **Settings** and **About**. Open **Settings** to change the HUD, profile, completion sound or badge, or to view the error log. **About** shows the build number and build time. Every build gets a new number, so you can check that an update reached the phone. It also lists what changed in the last three versions. **Settings → Backups** lets you export or restore progress. LifeRPG saves locally and excludes its data directory from iPhone backups.
 
-Tap a health bar or open the corresponding domain on the character sheet. For HP and MP, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+Tap a health bar or open the corresponding domain on the character sheet. For HP, and for MP before the first check-in, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+
+## Mental points and check-ins
+
+From the first check-in on, MP comes only from the latest check-in. Before that, it works like HP. Each check-in is one tap on a 9 by 9 grid, from upset to happy and from tired to alert:
+
+`MP = 100 − tiredness cost − upset cost`, with a minimum of 5.
+
+| Step | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| Tired to alert | 70 | 55 | 40 | 25 | 15 | 8 | 3 | 0 | 0 |
+| Upset to happy | 40 | 28 | 18 | 8 | 5 | 0 | 0 | 0 | 0 |
+
+Above 60 is **Clear**, 31 to 60 is **Strained** and 30 or below is **Depleted**. At 60 or below, Home shows the recovery card. The costs and thresholds are starting values in `CheckIns.swift`, not a validated scale. Quest damage, habits, healing quests and daily healing no longer change MP. Check in again after resting to update it.
+
+The app sends local notifications in the morning, midday and at night. Set the times or turn them off under **Mental → Reminders** or **Settings → Check-in reminders**. Tapping one opens the grid. The morning check-in also asks for hours of sleep, or lets you skip it. Sleep is recorded but does not change MP. The Mental page shows the average of the last seven recorded nights once there are three, and warns when it is under 6 hours. Check-ins, sleep and reminder times are included in backups.
 
 ## Siri and Shortcuts
 
