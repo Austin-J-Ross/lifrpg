@@ -590,7 +590,8 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save target"].waitForExistence(timeout: 5))
         capture("Budget")
         let monthly = app.textFields["Monthly target"]
-        monthly.tap()
+        // Put the cursor after the existing amount.
+        monthly.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         monthly.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "25")
         // The keyboard covers the button, so drag the visible part of the form.
         for _ in 0..<3 where !(app.buttons["Save target"].exists && app.buttons["Save target"].isHittable) {
@@ -635,7 +636,8 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["Change ranges"].tap()
         let maximum = app.textFields["Money maximum"]
         XCTAssertTrue(maximum.waitForExistence(timeout: 5))
-        maximum.tap()
+        // Put the cursor after the existing amount.
+        maximum.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         maximum.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "102")
         XCTAssertTrue(app.staticTexts["$52.00"].waitForExistence(timeout: 5))
         capture("Ranges")
