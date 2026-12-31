@@ -52,7 +52,7 @@ Opening a save or importing a backup converts open class quests into character q
 
 The time estimate suggests Common for 10 or 30 minutes, Uncommon for 1 or 2 hours, and Rare for 5 hours or 1 day. Tap a gift to override the suggestion. **Use suggested** restores automatic selection. Damage is off by default. Selecting HP or MP applies the chosen amount at each overdue midnight.
 
-Open **Menu → Quests → Quest log** to filter tasks or review completed quests. The Quests page also contains repeating schedules, quest defaults and the reward table. A schedule creates occurrences 14 days ahead by default. Changing or stopping a schedule preserves existing occurrences. Each completed character quest rolls a reward once and records it in Quest log without granting XP. Edit the example rewards in each tier before using them. The native backup stores these quests under `characterQuests`. The web app does not preserve them.
+Open **Menu → Quests → Quest log** to filter tasks or review completed quests. The Quests page also contains repeating schedules, quest defaults and the reward table. A schedule creates occurrences 14 days ahead by default. Changing or stopping a schedule preserves existing occurrences. Each completed character quest rolls a reward once and records it in Quest log without granting XP. Set up your buckets and wishlist before using them. The native backup stores these quests under `characterQuests`. The web app does not preserve them.
 
 ## Home cards and presents
 
@@ -107,11 +107,23 @@ When practice advances a skill to a new level, the class gains 125 XP times the 
 
 ## Rewards and finances
 
-Choose **Rewards** in the bottom bar to use part of a balance, review history, or undo your latest use. The chest tracks discretionary allowances and item counts locally. It never moves money. In **Reward table**, pick a rarity and add or edit a drop. Use **Goes into** to pool drops across tiers. Tap **Reward icon** to search by name or keyword. The same category shares one icon across tiers.
+Choose **Rewards** in the bottom bar. **Treasure chest** holds your running totals of money and time, plus wishlist items you have won. Use part of a balance, review history, or undo your latest use. The chest tracks everything locally and never moves money.
 
-Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. Each monetary drop must fit in the unused cap and requires at least 74 FP. A present first rolls rarity, then chooses uniformly among eligible rewards in that tier. Every tier keeps a nonmonetary fallback. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
+A present first rolls rarity. That tier then rolls an amount of money, which decides what you can win:
 
-The iPhone backup stores categories, drops, monthly target and transaction history in `rewardChest`. Older named rewards become saved items. Each completed character quest with an existing prize contributes one item on migration.
+- **Money** adds the roll to one of your money buckets.
+- **Time** makes a separate time roll and adds it to one of your time buckets.
+- **Wishlist** wins one item that the money roll covers, if the roll is no more than double its cost. The item moves from the wishlist to the chest.
+
+Each possible type has equal odds, then buckets or matching items within it have equal odds. If no item matches, the draw is between money and time.
+
+In **Reward table → Change ranges**, set the minimum and maximum for money and for time. The defaults are $2 to $50 and 10 to 180 minutes. The five tiers are spaced evenly from Common at the minimum to Legendary at the maximum. Each tier rolls on a normal distribution centered on its point, with a standard deviation of one eighth of the range. Results outside the range are rolled again. The cutoff therefore pulls real averages slightly inward, most noticeably for Common and Legendary.
+
+Add names and costs in **Wishlist**. The list shows which tier is most likely to match each item and flags items that your money rolls rarely or never reach.
+
+Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the present gives time, so at least one time bucket is required. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
+
+The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Older app versions cannot open the new save.
 
 ## Assets and maintenance
 

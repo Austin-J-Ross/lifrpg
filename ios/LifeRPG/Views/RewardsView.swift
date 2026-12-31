@@ -21,9 +21,7 @@ private func amountText(_ amount: Int, money: Bool) -> String {
 }
 
 private func rewardAmount(_ text: String, money: Bool) -> Int? {
-    if money { return cents(text) }
-    guard let count = Int(text), (1...999_999).contains(count) else { return nil }
-    return count
+    money ? cents(text) : Int(text)
 }
 
 struct RewardBudgetView: View {
@@ -58,7 +56,7 @@ struct RewardBudgetView: View {
                 Label("\(budget.fp) FP · 74 required", systemImage: budget.fp >= RewardBudget.threshold ? "checkmark.circle" : "lock.fill")
                     .foregroundStyle(budget.fp >= RewardBudget.threshold ? RPGTheme.ink : RPGTheme.gold)
             } header: { Text("Year to date") }
-              footer: { Text("Only rewards that fit within the remaining budget can drop. Spending never refills the budget. Each January starts a new budget and you keep your rewards.") }
+              footer: { Text("Money and wishlist items can only be won while they fit in the remaining budget. A wishlist item counts at its cost. Spending never refills the budget. Each January starts a new budget and you keep your rewards.") }
             Button("Save target") {
                 if let value, store.changeChest({ $0.monthlyCents = value }) { dismiss() }
             }.disabled(value == nil)
@@ -81,30 +79,38 @@ private struct RewardGlyph: View {
 }
 
 struct RewardsView: View {
+    private enum Page: String, CaseIterable {
+        case chest = "Treasure chest", wishlist = "Wishlist", table = "Reward table"
+    }
+
     @EnvironmentObject private var store: RPGStore
     @Environment(\.dismiss) private var dismiss
-    @State private var table: Bool
+    @State private var page: Page
     @State private var tier = PresentTier.common
-    @State private var editing: RewardDrop?
+    @State private var editing: RewardCategory?
+    @State private var wishing: WishlistItem?
     @State private var redeeming: RewardCategory?
     @State private var hidden = false
     let startOnTable: Bool
 
     init(startOnTable: Bool = false) {
         self.startOnTable = startOnTable
-        _table = State(initialValue: startOnTable)
+        _page = State(initialValue: startOnTable ? .table : .chest)
     }
 
     private var chest: RewardChest { store.state.chest }
 
     var body: some View {
         List {
-            Picker("Rewards", selection: $table) {
-                Text("Treasure chest").tag(false)
-                Text("Reward table").tag(true)
+            Picker("Rewards", selection: $page) {
+                ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
-            if table { rewardTable } else { inventory }
+            switch page {
+            case .chest: inventory
+            case .wishlist: wishlist
+            case .table: rewardTable
+            }
         }
         .rpgPage().navigationTitle("Rewards").navigationBarTitleDisplayMode(.inline).tint(RPGTheme.gold)
         .toolbar {
@@ -120,22 +126,24 @@ struct RewardsView: View {
                 }.accessibilityLabel("Reward history")
             }
         }
-        .sheet(item: $editing) { RewardEditor(drop: $0, chest: chest) }
+        .sheet(item: $editing) { BucketEditor(bucket: $0) }
+        .sheet(item: $wishing) { WishlistEditor(item: $0) }
         .sheet(item: $redeeming) { RedemptionView(type: $0) }
     }
 
     @ViewBuilder private var inventory: some View {
         let balances = chest.balances
         let warning = store.rewardBudget.pause
-        if let warning, chest.categories.contains(where: \.money) {
+        if let warning {
             Label(warning, systemImage: "lock.fill").font(.subheadline).foregroundStyle(RPGTheme.gold)
                 .listRowBackground(RPGTheme.panel)
         }
-        ForEach([true, false], id: \.self) { monetary in
-            let types = chest.categories.filter { $0.money == monetary && balances[$0.id, default: 0] > 0 }
+        ForEach([RewardKind.money, .time, .item], id: \.self) { kind in
+            let monetary = kind == .money
+            let types = chest.categories.filter { $0.kind == kind && balances[$0.id, default: 0] > 0 }
             Section {
                 if types.isEmpty {
-                    Text(monetary ? "No allowances earned yet" : "No saved rewards yet")
+                    Text(kind == .money ? "No money earned yet" : kind == .time ? "No time earned yet" : "No items won yet")
                         .foregroundStyle(RPGTheme.muted).font(.subheadline)
                 }
                 ForEach(types) { type in
@@ -151,7 +159,7 @@ struct RewardsView: View {
                 }
             } header: {
                 HStack {
-                    Text(monetary ? "Allowances" : "Saved rewards")
+                    Text(kind == .money ? "Money" : kind == .time ? "Time" : "Items")
                     Spacer()
                     if monetary && !types.isEmpty {
                         Button { hidden.toggle() } label: {
@@ -163,36 +171,80 @@ struct RewardsView: View {
         }
     }
 
+    @ViewBuilder private var wishlist: some View {
+        Section {
+            if chest.wishlist.isEmpty {
+                Text("Add things you want but might not buy for yourself.")
+                    .foregroundStyle(RPGTheme.muted).font(.subheadline)
+            }
+            ForEach(chest.wishlist.sorted { $0.cents < $1.cents }) { item in
+                Button { wishing = item } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading) {
+                            Text(item.name).foregroundStyle(RPGTheme.ink)
+                            wishlistHint(item)
+                        }
+                        Spacer()
+                        if item.cents > 0 { Text(dollars(item.cents)).monospacedDigit().foregroundStyle(RPGTheme.ink) }
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted)
+                    }.padding(.vertical, 3)
+                }
+            }
+            Button("Add item", systemImage: "plus") { wishing = WishlistItem(name: "", cents: 0) }
+        } header: { Text("Wishlist") }
+          footer: { Text("A present can win an item when its money roll covers the cost without being more than double. Won items move to your treasure chest.") }
+            .listRowBackground(RPGTheme.panel)
+    }
+
+    @ViewBuilder private func wishlistHint(_ item: WishlistItem) -> some View {
+        let best = PresentTier.allCases.max { chest.chance(of: item, in: $0) < chest.chance(of: item, in: $1) } ?? .common
+        if item.cents == 0 {
+            Label("Add a cost to make this winnable", systemImage: "exclamationmark.circle")
+                .font(.caption).foregroundStyle(RPGTheme.gold)
+        } else if chest.chance(of: item, in: best) < 0.01 {
+            Label("Outside your money rolls. Change the range in Reward table.", systemImage: "lock.fill")
+                .font(.caption).foregroundStyle(RPGTheme.gold)
+        } else {
+            Label("Best chance from \(best.rawValue)", systemImage: best.symbol)
+                .font(.caption).foregroundStyle(best.color)
+        }
+    }
+
     @ViewBuilder private var rewardTable: some View {
         let budget = store.rewardBudget
         GiftButtons(tier: tier) { tier = $0 }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         Section {
-            ForEach(chest.drops.filter { $0.tier == tier }) { drop in
-                if let type = chest.category(drop.categoryID) {
-                    Button { editing = drop } label: {
+            LabeledContent("Money", value: "around \(dollars(Int(chest.moneyRange.average(tier).rounded())))")
+            LabeledContent("Time", value: "around \(duration(Int(chest.timeRange.average(tier).rounded())))")
+            NavigationLink("Change ranges") { RewardRangeView() }
+        } header: { Text("\(tier.rawValue) rolls") }
+          footer: { Text("Each reward rolls money first. If the roll matches a wishlist item, that item has the same odds as money and time. When money is paused, you win time.") }
+            .listRowBackground(RPGTheme.panel)
+        ForEach([RewardKind.money, .time], id: \.self) { kind in
+            Section {
+                ForEach(chest.buckets(kind)) { type in
+                    Button { editing = type } label: {
                         HStack(spacing: 10) {
                             RewardGlyph(type: type)
-                            VStack(alignment: .leading) {
-                                Text(type.name).foregroundStyle(RPGTheme.ink)
-                                if type.money && drop.amount > budget.available {
-                                    Label(budget.fp < RewardBudget.threshold ? "Needs 74 FP" : "Outside budget", systemImage: "lock.fill")
-                                        .font(.caption).foregroundStyle(RPGTheme.muted)
-                                }
-                            }
+                            Text(type.name).foregroundStyle(RPGTheme.ink)
                             Spacer()
-                            Text(type.formatted(drop.amount)).monospacedDigit().foregroundStyle(RPGTheme.ink)
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted)
                         }.padding(.vertical, 3)
                     }
                 }
-            }
-            Button("Add reward", systemImage: "plus") {
-                editing = RewardDrop(tier: tier, categoryID: "", amount: 1)
-            }
-        } header: { Text("\(tier.rawValue) rewards") }
-          footer: { Text("Eligible rewards in this tier have equal odds. Keep one nonmonetary reward available at all times.") }
-            .listRowBackground(RPGTheme.panel)
+                Button(kind == .money ? "Add money bucket" : "Add time bucket", systemImage: "plus") {
+                    editing = RewardCategory(name: "", money: kind == .money,
+                                             symbol: kind == .money ? "dollarsign.circle.fill" : "hourglass",
+                                             time: kind == .time ? true : nil)
+                }
+                if kind == .money, let pause = budget.pause {
+                    Label(pause, systemImage: "lock.fill").font(.footnote).foregroundStyle(RPGTheme.gold)
+                }
+            } header: { Text(kind == .money ? "Money buckets" : "Time buckets") }
+              footer: { Text(kind == .money ? "Each money reward adds to one of these at random." : "Each time reward adds to one of these at random. Keep at least one.") }
+                .listRowBackground(RPGTheme.panel)
+        }
         Section("Odds for a \(tier.rawValue) present") {
             ForEach(PresentTier.allCases.indices, id: \.self) { i in
                 if tier.weights[i] > 0 {
@@ -228,7 +280,7 @@ private struct RedemptionView: View {
                         Text(type.formatted(balance)).monospacedDigit()
                     }
                     HStack {
-                        TextField(type.money ? "Amount ($)" : "Quantity", text: $draft)
+                        TextField(type.money ? "Amount ($)" : type.kind == .time ? "Minutes" : "Quantity", text: $draft)
                             .keyboardType(type.money ? .decimalPad : .numberPad)
                         Button("All") { draft = amountText(balance, money: type.money) }.buttonStyle(.borderless)
                     }
@@ -282,135 +334,212 @@ private struct RewardHistory: View {
 }
 
 
-private struct RewardEditor: View {
+private struct RewardRangeView: View {
     @EnvironmentObject private var store: RPGStore
     @Environment(\.dismiss) private var dismiss
-    let drop: RewardDrop
-    @State private var money: Bool
-    @State private var destination: String
-    @State private var name = ""
+    @State private var moneyMin = ""
+    @State private var moneyMax = ""
+    @State private var timeMin = ""
+    @State private var timeMax = ""
+
+    private func range(_ low: String, _ high: String, money: Bool) -> RewardRange? {
+        guard let low = rewardAmount(low, money: money), let high = rewardAmount(high, money: money),
+              low >= 1, low <= high, high <= (money ? RewardChest.amountLimit : RewardChest.timeLimit) else { return nil }
+        return RewardRange(min: low, max: high)
+    }
+
+    var body: some View {
+        let money = range(moneyMin, moneyMax, money: true)
+        let time = range(timeMin, timeMax, money: false)
+        Form {
+            section("Money", unit: "$", low: $moneyMin, high: $moneyMax, range: money,
+                    problem: "Enter two dollar amounts, with the maximum at least as large as the minimum.", format: dollars)
+            section("Time", unit: "min", low: $timeMin, high: $timeMax, range: time,
+                    problem: "Enter whole minutes from 1 to \(RewardChest.timeLimit), with the maximum at least as large as the minimum.", format: duration)
+            Section {
+                Button("Save ranges") {
+                    if let money, let time, store.changeChest({ $0.moneyRange = money; $0.timeRange = time }) { dismiss() }
+                }.disabled(money == nil || time == nil)
+                if let error = store.error { Text(error).foregroundStyle(RPGTheme.damage) }
+            } footer: { Text("Rolls follow a bell curve that peaks at these amounts. Results never go below the minimum or above the maximum.") }
+        }
+        .rpgPage().navigationTitle("Reward ranges").navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            let chest = store.state.chest
+            moneyMin = amountText(chest.moneyRange.min, money: true)
+            moneyMax = amountText(chest.moneyRange.max, money: true)
+            timeMin = amountText(chest.timeRange.min, money: false)
+            timeMax = amountText(chest.timeRange.max, money: false)
+        }
+    }
+
+    private func section(_ title: String, unit: String, low: Binding<String>, high: Binding<String>, range: RewardRange?,
+                         problem: String, format: @escaping (Int) -> String) -> some View {
+        Section(title) {
+            field("Minimum (\(unit))", id: "\(title) minimum", text: low, money: unit == "$")
+            field("Maximum (\(unit))", id: "\(title) maximum", text: high, money: unit == "$")
+            if let range {
+                ForEach(PresentTier.allCases, id: \.self) { tier in
+                    LabeledContent {
+                        Text(format(Int(range.average(tier).rounded()))).monospacedDigit()
+                    } label: {
+                        Label(tier.rawValue, systemImage: tier.symbol).foregroundStyle(tier.color)
+                    }
+                }
+            } else {
+                Text(problem).foregroundStyle(RPGTheme.damage)
+            }
+        }.listRowBackground(RPGTheme.panel)
+    }
+
+    private func field(_ label: String, id: String, text: Binding<String>, money: Bool) -> some View {
+        HStack {
+            Text(label)
+            TextField(id, text: text).keyboardType(money ? .decimalPad : .numberPad).multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+private struct WishlistEditor: View {
+    @EnvironmentObject private var store: RPGStore
+    @Environment(\.dismiss) private var dismiss
+    let item: WishlistItem
+    @State private var name: String
+    @State private var cost: String
+    @State private var error: String?
+
+    init(item: WishlistItem) {
+        self.item = item
+        _name = State(initialValue: item.name)
+        _cost = State(initialValue: item.cents > 0 ? amountText(item.cents, money: true) : "")
+    }
+
+    private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var value: Int? { cents(cost) }
+    private var new: Bool { !store.state.chest.wishlist.contains { $0.id == item.id } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Item name", text: $name)
+                    if clean.count > 90 { Text("Use 90 characters or fewer.").foregroundStyle(RPGTheme.damage) }
+                    HStack {
+                        Text("Cost ($)")
+                        TextField("Item cost", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                    }
+                    if !cost.isEmpty && value == nil {
+                        Text("Enter a positive amount with up to two decimals.").foregroundStyle(RPGTheme.damage)
+                    }
+                }
+                if !new {
+                    Button("Remove from wishlist", role: .destructive) {
+                        if store.changeChest({ $0.wishlist.removeAll { $0.id == item.id } }) { dismiss() } else { error = store.error }
+                    }
+                }
+                if let error { Text(error).foregroundStyle(RPGTheme.damage) }
+            }.rpgPage().navigationTitle(new ? "New wishlist item" : "Edit wishlist item").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save", action: save).disabled(value == nil || !(1...90).contains(clean.count))
+                    }
+                }
+        }.tint(RPGTheme.gold).presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        guard let value else { return }
+        let next = WishlistItem(id: item.id, name: clean, cents: value)
+        let saved = store.changeChest { chest in
+            if let i = chest.wishlist.firstIndex(where: { $0.id == item.id }) { chest.wishlist[i] = next }
+            else { chest.wishlist.append(next) }
+        }
+        if saved { dismiss() } else { error = store.error }
+    }
+}
+
+private struct BucketEditor: View {
+    @EnvironmentObject private var store: RPGStore
+    @Environment(\.dismiss) private var dismiss
+    let bucket: RewardCategory
+    @State private var name: String
     @State private var symbol: String
-    @State private var amount: String
     @State private var error: String?
     @State private var removing = false
 
-    init(drop: RewardDrop, chest: RewardChest) {
-        self.drop = drop
-        let type = chest.category(drop.categoryID)
-        _money = State(initialValue: type?.money ?? false)
-        _destination = State(initialValue: drop.categoryID)
-        _symbol = State(initialValue: type?.symbol ?? "ticket.fill")
-        _amount = State(initialValue: amountText(drop.amount, money: type?.money ?? false))
+    init(bucket: RewardCategory) {
+        self.bucket = bucket
+        _name = State(initialValue: bucket.name)
+        _symbol = State(initialValue: bucket.symbol)
     }
 
     private var chest: RewardChest { store.state.chest }
-    private var new: Bool { drop.categoryID.isEmpty }
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var value: Int? { rewardAmount(amount, money: money) }
-    private var existing: RewardCategory? { chest.category(destination) }
-    private var canRemove: Bool { chest.hasFallback(drop.tier, excluding: drop.id) }
+    private var new: Bool { chest.category(bucket.id) == nil }
+    private var canRemove: Bool { !new && (bucket.money || chest.buckets(.time).count > 1) }
     private var duplicate: Bool {
-        destination.isEmpty && chest.categories.contains { $0.money == money && $0.name.lowercased() == clean.lowercased() }
+        chest.buckets(bucket.kind).contains { $0.id != bucket.id && $0.name.lowercased() == clean.lowercased() }
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Reward type", selection: $money) {
-                        Text("Saved item").tag(false)
-                        Text("Allowance").tag(true)
-                    }.pickerStyle(.segmented).onChange(of: money) { _, isMoney in
-                        destination = ""
-                        amount = isMoney ? "5" : "1"
-                        symbol = isMoney ? "dollarsign.circle.fill" : "ticket.fill"
-                    }
-                    Picker("Goes into", selection: $destination) {
-                        Text("Create new").tag("")
-                        ForEach(chest.categories.filter { $0.money == money }) { type in
-                            Label(type.name, systemImage: type.symbol).tag(type.id)
-                        }
-                    }.onChange(of: destination) { _, id in
-                        if let type = chest.category(id) { symbol = type.symbol }
-                    }
-                    if destination.isEmpty {
-                        TextField("Reward name", text: $name)
-                        if duplicate { Text("Choose this existing name under Goes into.").foregroundStyle(RPGTheme.damage) }
-                        if clean.count > 90 { Text("Use 90 characters or fewer.").foregroundStyle(RPGTheme.damage) }
-                    }
+                    TextField("Bucket name", text: $name)
+                    if duplicate { Text("You already have a bucket with this name.").foregroundStyle(RPGTheme.damage) }
+                    if clean.count > 90 { Text("Use 90 characters or fewer.").foregroundStyle(RPGTheme.damage) }
                     NavigationLink {
                         RewardIconPicker(symbol: $symbol)
                     } label: {
                         HStack {
                             Text("Reward icon")
                             Spacer()
-                            Image(systemName: symbol).foregroundStyle(drop.tier.color).font(.title2)
+                            Image(systemName: symbol).foregroundStyle(RPGTheme.gold).font(.title2)
                         }
                     }.accessibilityLabel("Reward icon")
-                } header: {
-                    Label(drop.tier.rawValue, systemImage: drop.tier.symbol).foregroundStyle(drop.tier.color)
-                } footer: {
-                    if let existing, existing.symbol != symbol {
-                        Text("This changes the icon for \(existing.name) across all tiers and in your chest.")
+                    if !new {
+                        LabeledContent("Balance", value: bucket.formatted(chest.balances[bucket.id, default: 0]))
                     }
                 }
-                Section {
-                    HStack {
-                        Text(money ? "Amount per drop ($)" : "Quantity per drop")
-                        TextField("Drop value", text: $amount)
-                            .keyboardType(money ? .decimalPad : .numberPad).multilineTextAlignment(.trailing)
-                    }
-                    if let value {
-                        if let existing {
-                            let balance = chest.balances[existing.id, default: 0]
-                            LabeledContent("After one drop", value: existing.formatted(balance + value))
-                        }
-                        if money && !canRemove {
-                            Text("Add another saved item to this tier first. Every tier needs a nonmonetary reward.").foregroundStyle(RPGTheme.damage)
-                        } else if money && store.rewardBudget.available < value {
-                            Text(store.rewardBudget.pause ?? "This reward is paused until it fits in the remaining budget.")
-                                .font(.footnote).foregroundStyle(RPGTheme.gold)
-                        }
-                    } else {
-                        Text(money ? "Enter a positive amount with up to two decimals." : "Enter a positive whole number up to 999,999.")
-                            .foregroundStyle(RPGTheme.damage)
-                    }
-                }
-                if !new && canRemove {
+                if canRemove {
                     Button("Remove from table", role: .destructive) { removing = true }
-                        .confirmationDialog("Remove this drop? Your chest balance will stay the same.", isPresented: $removing, titleVisibility: .visible) {
-                            Button("Remove drop", role: .destructive) {
-                                if store.changeChest({ $0.drops.removeAll { $0.id == drop.id } }) { dismiss() }
-                                else { error = store.error }
+                        .confirmationDialog("Stop adding rewards to this bucket? You keep its balance.", isPresented: $removing, titleVisibility: .visible) {
+                            Button("Remove bucket", role: .destructive) {
+                                let saved = store.changeChest { chest in
+                                    if let i = chest.categories.firstIndex(where: { $0.id == bucket.id }) { chest.categories[i].retired = true }
+                                }
+                                if saved { dismiss() } else { error = store.error }
                             }
                         }
                 }
                 if let error { Text(error).foregroundStyle(RPGTheme.damage) }
-            }.rpgPage().navigationTitle(new ? "New reward" : "Edit reward").navigationBarTitleDisplayMode(.inline)
+            }.rpgPage().navigationTitle(bucket.money ? "Money bucket" : "Time bucket").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: save)
-                            .disabled(value == nil || duplicate || (money && !canRemove) ||
-                                      (destination.isEmpty && !(1...90).contains(clean.count)))
+                        Button("Save", action: save).disabled(duplicate || !(1...90).contains(clean.count))
                     }
                 }
         }.tint(RPGTheme.gold)
     }
 
     private func save() {
-        guard let value else { return }
-        let type = existing ?? RewardCategory(name: clean, money: money, symbol: symbol)
-        if chest.drops.contains(where: { $0.id != drop.id && $0.tier == drop.tier && $0.categoryID == type.id && $0.amount == value }) {
-            error = "This reward and amount already appear in this tier."
-            return
-        }
         let saved = store.changeChest { chest in
-            if let i = chest.categories.firstIndex(where: { $0.id == type.id }) { chest.categories[i].symbol = symbol }
-            else { chest.categories.append(type) }
-            let next = RewardDrop(id: drop.id, tier: drop.tier, categoryID: type.id, amount: value)
-            if let i = chest.drops.firstIndex(where: { $0.id == drop.id }) { chest.drops[i] = next }
-            else { chest.drops.append(next) }
+            // Adding a removed bucket again brings back its balance.
+            let index = chest.categories.firstIndex { $0.id == bucket.id } ?? chest.categories.firstIndex {
+                $0.kind == bucket.kind && $0.retired == true && $0.name.lowercased() == clean.lowercased()
+            }
+            if let index {
+                chest.categories[index].name = clean
+                chest.categories[index].symbol = symbol
+                chest.categories[index].retired = nil
+            } else {
+                var next = bucket
+                next.name = clean
+                next.symbol = symbol
+                chest.categories.append(next)
+            }
         }
         if saved { dismiss() } else { error = store.error }
     }
@@ -439,6 +568,7 @@ private struct RewardIconPicker: View {
         ("fork.knife", "Dining", "meal restaurant dinner lunch food"),
         ("bag.fill", "Shopping", "clothes luxury retail buy bag"),
         ("bicycle", "Bicycle", "bike cycling sports outdoors exercise"),
+        ("hourglass", "Hourglass", "time free break rest"),
         ("tent.fill", "Camping", "travel hiking outdoors nature"),
         ("carrot.fill", "Snack", "treats food vegetables"),
         ("banknote.fill", "Banknote", "savings cash money finance allowance"),

@@ -81,10 +81,12 @@ struct QuestReward: Codable {
     var categoryID: String?
     var amount: Int?
     var money: Bool?
+    var time: Bool?
 
     var description: String {
         guard let amount else { return name }
         if money == true { return "\(name) · \(dollars(amount))" }
+        if time == true { return "\(name) · \(duration(amount))" }
         return amount == 1 ? name : "\(name) ×\(amount)"
     }
 }

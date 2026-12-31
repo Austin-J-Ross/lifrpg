@@ -597,6 +597,40 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["Reward budget"].tap()
         XCTAssertTrue(monthly.waitForExistence(timeout: 5))
         XCTAssertEqual(monthly.value as? String, "25")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["Use Free time"].tap()
+        app.textFields["Minutes"].tap()
+        app.textFields["Minutes"].typeText("35")
+        app.buttons["Use reward"].tap()
+        XCTAssertTrue(app.staticTexts["1 h"].waitForExistence(timeout: 5))
+
+        app.buttons["Wishlist"].tap()
+        app.buttons["Add item"].tap()
+        XCTAssertTrue(app.textFields["Item name"].waitForExistence(timeout: 5))
+        app.textFields["Item name"].tap()
+        app.textFields["Item name"].typeText("Board game")
+        app.textFields["Item cost"].tap()
+        app.textFields["Item cost"].typeText("26")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Board game"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["$26.00"].exists)
+        capture("Wishlist")
+
+        app.buttons["Reward table"].tap()
+        app.buttons["present.Rare"].tap()
+        XCTAssertTrue(app.staticTexts["around $26.00"].waitForExistence(timeout: 5))
+        capture("RewardTable")
+        app.buttons["Change ranges"].tap()
+        let maximum = app.textFields["Money maximum"]
+        XCTAssertTrue(maximum.waitForExistence(timeout: 5))
+        maximum.tap()
+        maximum.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "102")
+        XCTAssertTrue(app.staticTexts["$52.00"].waitForExistence(timeout: 5))
+        capture("Ranges")
+        for _ in 0..<4 where !app.buttons["Save ranges"].isHittable { app.swipeUp() }
+        app.buttons["Save ranges"].tap()
+        XCTAssertTrue(app.staticTexts["around $52.00"].waitForExistence(timeout: 5))
     }
 
     func testCharacterQuest() {
@@ -635,26 +669,27 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Reward table"].waitForExistence(timeout: 5))
         capture("Hub")
         app.buttons["Reward table"].tap()
-        app.buttons["present.Rare"].tap()
-        app.buttons["Add reward"].tap()
-        app.textFields["Reward name"].firstMatch.tap()
-        app.textFields["Reward name"].firstMatch.typeText("Picnic\n")
-        app.buttons["Reward icon"].tap()
-        let search = app.searchFields.firstMatch
-        search.tap()
-        search.typeText("music")
-        XCTAssertTrue(app.buttons["Guitar"].waitForExistence(timeout: 5))
-        capture("IconSearch")
-        app.buttons["Guitar"].tap()
-        app.buttons["Save"].tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Picnic'")).firstMatch.waitForExistence(timeout: 5))
-        app.buttons["Add reward"].tap()
-        app.buttons["Allowance"].tap()
-        app.textFields["Reward name"].tap()
-        app.textFields["Reward name"].typeText("Hobbies\n")
-        app.buttons["Save"].tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Hobbies'")).firstMatch.waitForExistence(timeout: 5))
-        capture("RewardTable")
+        for (kind, name) in [("money", "Hobbies"), ("time", "Guitar time")] {
+            let add = app.buttons["Add \(kind) bucket"]
+            for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+            add.tap()
+            let field = app.textFields["Bucket name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(name + "\n")
+            if kind == "time" {
+                app.buttons["Reward icon"].tap()
+                let search = app.searchFields.firstMatch
+                search.tap()
+                search.typeText("music")
+                XCTAssertTrue(app.buttons["Guitar"].waitForExistence(timeout: 5))
+                capture("IconSearch")
+                app.buttons["Guitar"].tap()
+            }
+            app.buttons["Save"].tap()
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.waitForExistence(timeout: 5))
+        }
+        capture("Buckets")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Quest defaults"].waitForExistence(timeout: 5))
     }
