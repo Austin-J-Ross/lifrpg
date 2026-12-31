@@ -316,10 +316,11 @@ extension AppState {
     /// From the first check-in or night on, MP comes from the model.
     var tracksMental: Bool { !(checkIns?.entries.isEmpty ?? true) || !(checkIns?.sleep.isEmpty ?? true) }
     /// The domains that quests, habits and daily healing can change.
-    var questDomains: [Domain] { tracksMental ? [.physical] : Domain.taskDomains }
+    var questDomains: [Domain] { Domain.taskDomains.filter { $0 == .mental ? !tracksMental : !tracksPhysical } }
 
     func needsHealing(_ domain: Domain) -> Bool {
         if domain == .mental && tracksMental { return reading(.mental).hp < MentalState.healingThreshold }
+        if domain == .physical && tracksPhysical { return physicalReading().state == .rundown }
         return reading(domain).critical
     }
 
@@ -575,6 +576,27 @@ extension AppState {
             }
             return (day: day, minutes: night.reduce(0) { $0 + $1.minutes }, logged: true)
         }
+    }
+
+    /// MP at noon on each of the last 28 days since the first entry, and now
+    /// for today.
+    func mentalByDay(at date: Date = Date(), calendar: Calendar = .current) -> [(day: Date, points: Int)] {
+        let log = checkInLog
+        guard let started = (log.entries.map(\.at) + log.sleep.map(\.end)).min() else { return [] }
+        let today = calendar.startOfDay(for: date)
+        return (0..<Fitness.days).reversed().compactMap { back in
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today),
+                  let next = calendar.date(byAdding: .day, value: 1, to: day), Rules.millis(next) > started,
+                  let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) else { return nil }
+            return (day: day, points: mentalReading(at: back == 0 ? date : noon, calendar: calendar).points)
+        }
+    }
+    func checkIns(on day: Date, calendar: Calendar = .current) -> [CheckIn] {
+        checkInLog.entries.filter { calendar.isDate(Rules.date($0.at), inSameDayAs: day) }.sorted { $0.at < $1.at }
+    }
+    /// Sleep counts for the day it ended on.
+    func sleep(on day: Date, calendar: Calendar = .current) -> [SleepSession] {
+        checkInLog.sleep.filter { calendar.isDate(Rules.date($0.end), inSameDayAs: day) }.sorted { $0.end < $1.end }
     }
 
     /// What you reported against what the model said at that moment, for the

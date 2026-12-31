@@ -14,7 +14,21 @@ Capacitor was considered for code reuse. SwiftUI was selected for native iPhone 
 
 The bottom bar has **Home**, **Physical**, **Mental**, **Financial** and **Rewards**. The three domain buttons open their respective stats, even when health is critical. The Home menu contains **Assets**, **Quests**, **Siri & Shortcuts**, **Settings** and **About**. Open **Settings** to change the HUD, profile, completion sound or badge, or to view the error log. **About** shows the build number and build time. Every build gets a new number, so you can check that an update reached the phone. It also lists what changed in the last three versions. **Settings → Backups** lets you export or restore progress. LifeRPG saves locally and excludes its data directory from iPhone backups.
 
-Tap a health bar or open the corresponding domain on the character sheet. For HP, and for MP before the first check-in, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+Tap a health bar or open the corresponding domain on the character sheet. The Physical and Mental pages show the bar, three things to log, and **Stats** and **History**. The question mark opens what is behind the number. History draws one chart at a time over 28 days, and tapping a day lists what was logged, with a button to delete a mistake. Until HP and MP are modelled, as described below, 5 points are restored at 7 a.m. local time. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+
+## Health points from food and exercise
+
+From the first meal or exercise on, HP is modelled. Quest damage, habits, healing quests and daily healing no longer change it.
+
+`HP = (food + exercise) / 2`, over the last 28 days. A half with nothing logged is left out. Below 50, Home shows the recovery card.
+
+- **Food** grades five foods on the 45 points of the Healthy Eating Index 2020 that they can show, scaled to 100: fruit 10, green 10, meat 5, bread 10 and sweet 10. The amounts that earn full marks scale with the calories a day. Only days with a meal count, and today is judged on what has been eaten so far. Water and calories are shown but don't move HP.
+- **Calories a day** are the resting calories of Mifflin and St Jeor (1990), times 1.2 for everyday moving, plus the exercise logged over the last 28 days as a daily average. Exercise counts `(MET − 1.2) × kg × hours`, with 2.5, 4 and 6.5 MET for light, moderate and hard effort. **Physical → Stats → Weight goal** adds a target weight and a pace of up to 2 lb a week, 1 lb until you choose one. Each pound a week moves the calories by 500 a day, never below 1,500 for men or 1,200 for women when losing. The food targets and the food score scale to the result (`CaloriePlan` in `Core/Body.swift`).
+- **Exercise** uses the activity points of Life's Essential 8, with straight lines between 0, 30, 60, 90, 120 and 150 minutes a week (0, 40, 60, 80, 90 and 100 points). Effort of 5 or 6 out of 10 counts once, 7 or more counts double and less than 5 doesn't count.
+
+Injuries and illnesses are status effects. They don't change HP. The character sheet shows the current ones, and **Physical → Hurt or sick** keeps each one's part, severity, dates and notes, also after it clears, as a record for a doctor.
+
+**Physical → Food** builds a meal on a 6 inch plate. `Core/Plate.swift` turns grams into pieces of realistic size and places them. Each slider ends at a normal serving, and the plus button carries on past it in 5 g steps, or half cups of water. **Exercise** and **Hurt or sick** sit beside it. Entries from the earlier body map and status log are copied to Hurt or sick once, when a save is opened. The originals, the earlier daily log and the journal stay in the save, unread. Launch the Debug build with `--demo-screenshot --demo-physical --screen-physical` for an example.
 
 ## Mental points and check-ins
 
@@ -29,7 +43,7 @@ The model is **SAFTE** (Hursh and others, *Aviation, Space and Environmental Med
 - **Caffeine** multiplies what is missing, `MP = 100 − (100 − MP) × g`, with `g = 1 / (1 + 9.86·D·e^(−0.49·e^(−1.63·D)·t))` for a dose `D` in grams and `t` hours since. That is Study A of Ramakrishnan and others (*Journal of Sleep Research* 2014). It has no absorption delay, so a drink lands at once.
 - **How you feel** is the part you report. By default very happy is +2, upset is −5 and very upset is −10 across the mood axis, and ±2 at the ends of the tired-to-alert axis. All are interpolated across the nine steps and adjustable under **Mental → Reminders and mood weights**.
 
-What you report on the tired-to-alert axis is also kept as a check on the model: the Sleep and MP graph marks each check-in as a gold dot against the modelled line, and the page shows the average gap over the last fortnight. The modelled figure used for that comparison leaves out what the check-in itself adds, so the two are independent. A persistent gap means either the model has your sleep wrong, or you have stopped noticing: under a run of short nights, self-reported sleepiness flattens out while performance keeps falling (Choudhary and others, 2016).
+What you report on the tired-to-alert axis is also kept as a check on the model: each day under **Mental → History** marks its check-ins as gold dots against the modelled line, and shows the average gap over the last fortnight. The modelled figure used for that comparison leaves out what the check-in itself adds, so the two are independent. A persistent gap means either the model has your sleep wrong, or you have stopped noticing: under a run of short nights, self-reported sleepiness flattens out while performance keeps falling (Choudhary and others, 2016).
 
 Thresholds come from Williamson and Feyer (*Occupational and Environmental Medicine* 2000), who found 17 to 19 hours awake performs like a blood alcohol of 0.05%, and longer like 0.1%. Through the model those land at **80** (Strained) and **70** (Depleted). Below 80, Home shows the recovery card.
 
@@ -37,7 +51,7 @@ Nights with nothing logged are assumed to be your recent average, so missing day
 
 There are two kinds of check-in. The **morning** one assumes you have just woken up, so it asks when you fell asleep and records the night exactly. **Every other** one asks only how you feel, and can log a nap or a caffeinated drink. Reminders stay at three times a day: set them or turn them off under **Mental → Reminders and mood weights** or **Settings → Check-in reminders**.
 
-**Mental → Sleep and MP** draws sleep by night for the last two weeks, with faded bars for nights that were assumed, and modelled MP through any day you tap. Check-ins, sleep, naps, caffeine, mood weights and reminder times are all included in backups.
+**Mental → History** charts MP at noon, sleep by night and mood, and opens modelled MP and caffeine through any day you logged. Check-ins, sleep, naps, caffeine, mood weights and reminder times are all included in backups.
 
 ## Siri and Shortcuts
 

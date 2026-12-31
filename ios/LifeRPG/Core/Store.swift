@@ -83,6 +83,7 @@ enum Backup {
             state.migrateClassTasks()
             try validate(state)
         }
+        if state.moveOldAches() { try validate(state) }
         if state.rewardChest == nil {
             state.rewardChest = state.chest
             state.rewardTable = nil
@@ -121,6 +122,7 @@ enum Backup {
         try state.validateTraining()
         try state.validateTraits()
         try state.validateCheckIns()
+        try state.validateBody()
         for q in state.quests {
             if q.presentPlan != nil || q.bonusReward != nil {
                 guard q.healingDomain != nil || q.maintenance != nil,

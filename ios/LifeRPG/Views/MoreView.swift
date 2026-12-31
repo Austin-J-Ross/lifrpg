@@ -48,6 +48,25 @@ struct ReleaseNote: Identifiable {
 
     static let recent = Array(all.prefix(3))
     static let all = [
+        ReleaseNote(version: "1.7", date: "Dec 31, 2026", changes: [
+            "Your calories a day were too high. They now start from what your body uses at rest, plus everyday moving and the exercise you log.",
+            "The weight goal page shows each part of that sum. A target weight without a pace now aims for 1 lb a week.",
+            "A height that can’t be right, like 5.10, is no longer accepted without a word."
+        ]),
+        ReleaseNote(version: "1.6", date: "Dec 31, 2026", changes: [
+            "The Physical and Mental pages are simpler: one bar, three things to log, and buttons for Stats and History. The question mark still opens what is behind the number.",
+            "Set a target weight and a pace under Physical → Stats. They work out your calories a day, and your food targets follow.",
+            "The Food tile and the meal screen show the day’s calories against that number. Going over doesn’t cost HP.",
+            "History shows one chart at a time over 28 days. Tap a day to see or delete what you logged, and MP through that day.",
+            "Injuries and illnesses are now status effects that no longer change HP. Hurt or sick keeps the dates and your notes for a doctor, and shows what cleared up. Aches from the old body map moved there. The journal, Daily HP and Daily MP are gone, and what you wrote there stays in your backups."
+        ]),
+        ReleaseNote(version: "1.4", date: "Dec 31, 2026", changes: [
+            "HP now comes from what you eat and how much you move over the last 28 days, once you log something. Quests and daily healing stop changing it.",
+            "Build each meal on a 6 inch plate drawn to scale, with a slider and plus and minus buttons for each food. The i shows estimates.",
+            "Log exercise by minutes and effort, and see what it does to HP before you save.",
+            "Mark what hurts or that you’re sick. It locks part of the bar until you mark it better, and rest days don’t count against you.",
+            "See HP, exercise and food for the last 28 days, and what 100 HP takes, on the Physical page."
+        ]),
         ReleaseNote(version: "1.3", date: "Dec 31, 2026", changes: [
             "MP is now modelled from your sleep. The morning check-in records the night, and naps and caffeine count too.",
             "Check in three times a day on two scales: upset to happy, and fighting sleep to fully awake. Both move MP by a few points, and what you report is drawn against the model.",
@@ -106,8 +125,22 @@ struct AboutView: View {
                 Text("Caffeine lands the moment you log it. A real drink takes 30 to 45 minutes to arrive, and the model was fitted to reaction-time lapses in people kept awake, not to everyday days.")
                 Text("Grogginess after waking is switched off for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking as the model does.")
                 Text("The reservoir moves slowly, so a run of short nights shows up as a few points, not a collapse. Sleep quality, alcohol, illness, caffeine tolerance, shift work and time zones are not modelled at all.")
-                Text("It was not fitted to you, which is why the Sleep and MP graph marks what you reported against the modelled line. A gap that persists means the model has you wrong, or that you have stopped noticing your own state, which is what happens under a run of short nights.")
+                Text("It was not fitted to you, which is why each day under Mental → History marks what you reported against the modelled line. A gap that persists means the model has you wrong, or that you have stopped noticing your own state, which is what happens under a run of short nights.")
                 Text("Nothing here is medical advice, and no number here should decide whether you drive, work or anything else that matters.")
+            }.listRowBackground(RPGTheme.panel)
+            Section("How HP is worked out") {
+                Text("HP is a rough, qualitative reading, not a measurement of you. It averages a food score and an exercise score over your last 28 days. No published model covers both, so LifeRPG joins published parts, and the joins are its own.")
+                Text("Exercise uses the activity points of Life’s Essential 8 from the American Heart Association, where 150 moderate minutes a week is full marks. Effort of 5 or 6 out of 10 counts once, 7 or more counts double, and less than 5 doesn’t count.")
+                Text("Food uses the parts of the Healthy Eating Index 2020 that the five foods can show, scaled to 100. The daily amounts scale with your calories.")
+                Text("Calories start from what your body uses at rest, by the equation of Mifflin and St Jeor (1990) from your age, sex, height and weight. Everyday moving adds a fifth. The exercise you logged over the last 28 days is added as a daily average, from typical values for light, moderate and hard effort. If your work keeps you on your feet, you need more than this.")
+                Text("A weight goal changes those calories by 500 a day for each pound a week. That overestimates a long diet, because a lighter body needs less, so update your weight now and then. The app won’t suggest less than 1,500 calories for men or 1,200 for women.")
+                Text("Injuries and illnesses are status effects. They are a record for you and a doctor and don’t change HP, so days spent resting still count as days without exercise.")
+            }.listRowBackground(RPGTheme.panel)
+            Section("What HP can’t do") {
+                Text("It is a long-term score, not a daily readiness score, so it can’t tell you whether to train hard today.")
+                Text("Each food stands for one typical item, so all bread counts as white bread and calories are estimates. Whole grains, dairy, fish, nuts, salt and types of fat are left out. Put a meat-free protein under meat.")
+                Text("It scores the mix of food, not the amount. Calories and water are shown but don’t move HP, and neither does your weight.")
+                Text("Days without a meal logged are skipped. Nothing here is medical advice.")
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {
                 Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")
@@ -199,190 +232,54 @@ struct ProfileView: View {
         .alert("Profile saved", isPresented: $saved) { Button("OK", role: .cancel) {} }
     }
 }
-private struct DomainHealthSection: View {
-    @EnvironmentObject private var store: RPGStore
-    let domain: Domain
-    @State private var editing = false
-    @State private var amount = ""
+enum StatsKind: String, CaseIterable { case physical, mental, life }
 
-    private var healing: Int? {
-        guard let value = Int(amount), (0...100).contains(value) else { return nil }
-        return value
-    }
-
-    var body: some View {
-        let reading = store.state.reading(domain)
-        Section {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 10) {
-                    PointsBar(domain: domain, points: reading.hp)
-                    Text("Quest damage applies at midnight. Healing applies at 7 a.m.")
-                        .font(.subheadline).foregroundStyle(RPGTheme.muted)
-                }.padding(16).metalPanel()
-                VStack(alignment: .leading, spacing: 8) {
-                    PanelHeading("Healing")
-                    VStack(spacing: 0) {
-                        Button {
-                            amount = String(reading.healing)
-                            editing = true
-                        } label: {
-                            StatRow(name: "Daily healing", value: "+\(reading.healing) \(domain.points)",
-                                    icon: "cross.case", tint: domain.meterColor)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("dailyHealing")
-                        .accessibilityLabel("Daily healing")
-                        .accessibilityValue("\(reading.healing) \(domain.points)")
-                        .alert("\(domain.rawValue) healing", isPresented: $editing) {
-                            TextField("Points per day", text: $amount).keyboardType(.numberPad)
-                            Button("Cancel", role: .cancel) {}
-                            Button("Save") {
-                                guard let healing else { return }
-                                store.change { state in
-                                    var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
-                                    health.domains[domain.rawValue, default: DomainReading()].healing = healing
-                                    state.domainHealth = health
-                                }
-                            }.disabled(healing == nil)
-                        } message: {
-                            Text("Restore 0–100 \(domain.points) each day at 7 a.m. local time.")
-                        }
-                    }.padding(.horizontal, 14).metalPanel()
-                }
-            }
-            .padding(.vertical, 4)
-            .foregroundStyle(RPGTheme.ink)
-        }
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
-        .listRowSeparator(.hidden)
-    }
-}
-
-enum StatsKind: String, CaseIterable {
-    case physical, mental, life
-    var domain: Domain { self == .life ? .financial : self == .physical ? .physical : .mental }
-    var groups: [(String, [(String, String)])] {
-        switch self {
-        case .physical:
-            return [("General", [("age","Age"),("sex","Sex"),("height","Height"),("weight","Weight")]),
-                    ("Physical stats", [("sight","Sight"),("hearing","Hearing"),("speed","Speed"),("legStrength","Strength (legs)"),("armStrength","Strength (arms)"),("coreStrength","Strength (core)"),("endurance","Endurance"),("flexibility","Flexibility")])]
-        case .mental:
-            return [("Weekly activity average", [("sleep","Sleep"),("readingHours","Reading hours")]),
-                    ("Mental stats", [("acuity","Acuity"),("focus","Focus"),("delayedRecall","Delayed recall"),("readingSpeed","Reading speed")]),
-                    ("Personality · Big Five", [("extroversion","Extroversion"),("emotionalStability","Emotional stability"),("agreeableness","Agreeableness"),("conscientiousness","Conscientiousness"),("intellect","Intellect / Imagination")])]
-        case .life:
-            return [("Monthly cost targets", [("subscriptions","Subscriptions"),("food","Food"),("housing","Housing"),("utilities","Utilities"),("stuffFun","Stuff / Fun")]),
-                    ("Home", [("clutter","Clutter"),("cleanliness","Cleanliness"),("maintenance","Maintenance"),("stock","Stock")])]
-        }
-    }
-    var title: String { self == .life ? "Financial" : self == .physical ? "Physical stats" : "Mental stats" }
-}
+/// The page behind each of the three bars.
 struct StatsView: View {
-    @EnvironmentObject var store: RPGStore
     let kind: StatsKind
+    var body: some View {
+        switch kind {
+        case .physical: PhysicalPage()
+        case .mental: MentalPage()
+        case .life: FinancialPage()
+        }
+    }
+}
+
+private struct FinancialPage: View {
+    @EnvironmentObject var store: RPGStore
     @State private var editing = false
     @State private var draft: [String: String] = [:]
-    @State private var logging = false
-    @State private var logTitle = ""
-    @State private var logMessage = ""
-    @State private var sentiment = "neutral"
-    @State private var section = "Head"
-    @State private var units = "imperial"
-    private let bodyParts = ["Head", "Torso", "Right arm", "Left arm", "Right leg", "Left leg"]
+    private static let costs = "Monthly cost targets"
+    private let groups: [(String, [(String, String)])] = [
+        (costs, [("subscriptions","Subscriptions"),("food","Food"),("housing","Housing"),("utilities","Utilities"),("stuffFun","Stuff / Fun")]),
+        ("Home", [("clutter","Clutter"),("cleanliness","Cleanliness"),("maintenance","Maintenance"),("stock","Stock")])
+    ]
+
     var body: some View {
         List {
-            if kind == .life {
-                FinanceSections()
-            } else {
-                if kind == .mental && store.state.tracksMental { MentalPointsSection() }
-                else { DomainHealthSection(domain: kind.domain) }
-                if kind == .mental && !store.state.tracksMental { CheckInLinks() }
-            }
-            if kind == .physical {
-                Section {
-                    VStack(spacing: 12) {
-                        PortraitView(profile: store.state.profile, size: 110).frame(maxWidth: .infinity)
-                        Picker("Units", selection: $units) { Text("Imperial").tag("imperial"); Text("Metric").tag("metric") }
-                            .pickerStyle(.segmented)
-                            .onChange(of: units) { _, value in store.change { state in
-                                var p = state.physical ?? PhysicalProfile(); p.units = value; state.physical = p
-                            } }
-                    }
-                    .padding(16).metalPanel()
-                    .padding(.vertical, 4)
-                    .foregroundStyle(RPGTheme.ink)
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
-                .listRowSeparator(.hidden)
-            }
-            if kind == .life {
-                Section {
-                    DisclosureGroup("More stats") {
-                        ForEach(kind.groups, id: \.0) { group in
-                            DisclosureGroup(group.0) { statRows(group) }
-                        }
-                    }
-                }.listRowBackground(RPGTheme.panel)
-            } else {
-                ForEach(kind.groups, id: \.0) { group in
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            PanelHeading(group.0)
-                            VStack(spacing: 0) { statRows(group) }.padding(.horizontal, 14).metalPanel()
-                        }
-                        .padding(.vertical, 4)
-                        .foregroundStyle(RPGTheme.ink)
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
-                    .listRowSeparator(.hidden)
-                }
-            }
-            if kind != .life {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        PanelHeading("Status log")
-                        VStack(spacing: 0) {
-                            Button { logTitle = ""; logMessage = ""; logging = true } label: {
-                                Label("Add log", systemImage: "plus").font(.subheadline.bold())
-                                    .foregroundStyle(RPGTheme.gold)
-                                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }.buttonStyle(.plain)
-                            if kind == .physical {
-                                ForEach(store.state.physical?.statuses ?? []) { log in
-                                    Divider()
-                                    logEntry(title: log.section, body: log.message,
-                                             note: Rules.date(log.at).formatted(date: .abbreviated, time: .omitted))
-                                }
-                            } else {
-                                ForEach(store.state.mental?.logs ?? []) { log in
-                                    Divider()
-                                    logEntry(title: log.title, body: log.description, note: log.sentiment)
-                                }
+            FinanceSections()
+            Section {
+                DisclosureGroup("More stats") {
+                    ForEach(groups, id: \.0) { group in
+                        DisclosureGroup(group.0) {
+                            ForEach(group.1, id: \.0) { field in
+                                LabeledContent(field.1, value: display(field.0, currency: group.0 == Self.costs))
                             }
-                        }.padding(.horizontal, 14).metalPanel()
+                            Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
+                        }
                     }
-                    .padding(.vertical, 4)
-                    .foregroundStyle(RPGTheme.ink)
                 }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
-                .listRowSeparator(.hidden)
-            }
+            }.listRowBackground(RPGTheme.panel)
         }
         .rpgPage()
-        .id(kind.domain)
-        .navigationTitle(kind.title)
-        .onAppear { units = store.state.physical?.units ?? "imperial" }
+        .navigationTitle("Financial")
         .sheet(isPresented: $editing) {
             NavigationStack {
                 Form {
                     ForEach(draft.keys.sorted(), id: \.self) { key in
                         TextField(label(key), text: Binding(get: { draft[key] ?? "" }, set: { draft[key] = $0 }))
-                            .keyboardType(kind == .life ? .decimalPad : .default)
+                            .keyboardType(.decimalPad)
                     }
                 }
                 .rpgPage()
@@ -393,159 +290,39 @@ struct StatsView: View {
                 }
             }
         }
-        .sheet(isPresented: $logging) {
-            NavigationStack {
-                Form {
-                    if kind == .physical {
-                        Picker("Body section", selection: $section) { ForEach(bodyParts, id: \.self) { Text($0) } }
-                    } else {
-                        TextField("Title", text: $logTitle)
-                        Picker("Sentiment", selection: $sentiment) { ForEach(["positive","negative","neutral"], id: \.self) { Text($0.capitalized) } }
-                    }
-                    TextField("Description", text: $logMessage, axis: .vertical)
-                }
-                .rpgPage()
-                .navigationTitle("Add log")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { logging = false } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") {
-                            guard logMessage.count <= 500, logTitle.count <= 90,
-                                  kind == .physical ? !logMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : !logTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                                store.error = "Enter a valid log entry."; return
-                            }
-                            if store.change({ state in
-                                if kind == .physical {
-                                    var p = state.physical ?? PhysicalProfile()
-                                    p.statuses.insert(BodyStatus(at: Rules.millis(), section: section, message: logMessage), at: 0); state.physical = p
-                                } else {
-                                    var p = state.mental ?? MentalProfile()
-                                    p.logs.insert(MentalLog(at: Rules.millis(), title: logTitle, description: logMessage, sentiment: sentiment), at: 0); state.mental = p
-                                }
-                            }) { logging = false }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    @ViewBuilder private func statRows(_ group: (String, [(String, String)])) -> some View {
-        if kind == .life {
-            ForEach(group.1, id: \.0) { field in
-                LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
-            }
-            Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
-        } else {
-            ForEach(group.1, id: \.0) { field in
-                StatRow(name: field.1, value: display(field.0, currency: false),
-                        tint: kind.domain.meterColor, showsChevron: false)
-                    .accessibilityIdentifier("stat." + field.0)
-                Divider()
-            }
-            Button { beginEdit(group.1); editing = true } label: {
-                Label("Edit \(group.0)", systemImage: "pencil").font(.subheadline.bold())
-                    .foregroundStyle(RPGTheme.gold)
-                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-        }
     }
 
-    private func logEntry(title: String, body: String, note: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.body.weight(.medium))
-            Text(body).font(.subheadline).foregroundStyle(RPGTheme.muted)
-            Text(note).font(.caption).foregroundStyle(RPGTheme.muted)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
-    }
-
-    private func label(_ key: String) -> String { kind.groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }
+    private func isCost(_ key: String) -> Bool { groups[0].1.contains { $0.0 == key } }
+    private func label(_ key: String) -> String { groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }
     private func display(_ key: String, currency: Bool) -> String {
-        if kind == .life {
-            guard let value = store.state.life?[key] else { return "—" }
-            return currency ? (Double(value) / 100).formatted(.currency(code: "USD")) : "\(value) HP total"
-        }
-        let value = kind == .physical ? store.state.physical?.stats[key] : store.state.mental?.stats[key]
-        guard let value, !value.isEmpty else { return "—" }
-        if kind == .physical && (key == "height" || key == "weight") { return StatUnits.display(value, height: key == "height", metric: units == "metric") }
-        return value
+        guard let value = store.state.life?[key] else { return "—" }
+        return currency ? (Double(value) / 100).formatted(.currency(code: "USD")) : "\(value) HP total"
     }
     private func beginEdit(_ fields: [(String, String)]) {
         draft = [:]
         for (key, _) in fields {
-            if kind == .life {
-                if let value = store.state.life?[key] {
-                    let currency = kind.groups[0].1.contains { $0.0 == key }
-                    draft[key] = currency ? String(format: "%.2f", Double(value) / 100) : String(value)
-                } else { draft[key] = "" }
-            } else { draft[key] = (kind == .physical ? store.state.physical?.stats[key] : store.state.mental?.stats[key]) ?? "" }
+            if let value = store.state.life?[key] {
+                draft[key] = isCost(key) ? String(format: "%.2f", Double(value) / 100) : String(value)
+            } else { draft[key] = "" }
         }
     }
     private func saveStats() {
-        if kind == .life {
-            var values: [String: Int] = [:]
-            for (key, raw) in draft where !raw.isEmpty {
-                let currency = kind.groups[0].1.contains { $0.0 == key }
-                guard raw.range(of: currency ? #"^\d+(\.\d{1,2})?$"# : #"^\d+$"#, options: .regularExpression) != nil,
-                      let value = Double(raw), value.isFinite, value <= (currency ? 999_999_999.99 : 99_999_999_999) else {
-                    store.error = "Enter a nonnegative value with the appropriate precision."; return
-                }
-                values[key] = Int((value * (currency ? 100 : 1)).rounded())
+        var values: [String: Int] = [:]
+        for (key, raw) in draft where !raw.isEmpty {
+            let currency = isCost(key)
+            guard raw.range(of: currency ? #"^\d+(\.\d{1,2})?$"# : #"^\d+$"#, options: .regularExpression) != nil,
+                  let value = Double(raw), value.isFinite, value <= (currency ? 999_999_999.99 : 99_999_999_999) else {
+                store.error = "Enter a nonnegative value with the appropriate precision."; return
             }
-            if store.change({ state in
-                var life = state.life ?? [:]
-                for key in draft.keys { life[key] = values[key] }
-                state.life = life
-            }) { editing = false }
-        } else {
-            guard draft.values.allSatisfy({ $0.count <= 80 }) else { store.error = "Stats can contain up to 80 characters."; return }
-            if store.change({ state in
-                let values = draft.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                if kind == .physical {
-                    var p = state.physical ?? PhysicalProfile()
-                    for (key, value) in values {
-                        var stored = value
-                        if (key == "height" || key == "weight"), Double(value.replacingOccurrences(of: ",", with: ".")) != nil {
-                            let unit = key == "height" ? (units == "metric" ? "cm" : "in") : (units == "metric" ? "kg" : "lb")
-                            stored += " " + unit
-                        }
-                        p.stats[key] = stored.isEmpty ? nil : stored
-                    }
-                    state.physical = p
-                } else {
-                    var p = state.mental ?? MentalProfile()
-                    for (key, value) in values { p.stats[key] = value.isEmpty ? nil : value }
-                    state.mental = p
-                }
-            }) { editing = false }
+            values[key] = Int((value * (currency ? 100 : 1)).rounded())
         }
+        if store.change({ state in
+            var life = state.life ?? [:]
+            for key in draft.keys { life[key] = values[key] }
+            state.life = life
+        }) { editing = false }
     }
 }
-enum StatUnits {
-    static func display(_ value: String, height: Bool, metric: Bool) -> String {
-        let input = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
-        let pattern = #"^(\d+(?:\.\d+)?)\s*(ft|feet|'|′)\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inches?|["″])?)?$"#
-        func captures(_ pattern: String) -> [String]? {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: input, range: NSRange(input.startIndex..., in: input)) else { return nil }
-            return (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: input).map { String(input[$0]) } ?? "" }
-        }
-        func format(_ n: Double) -> String { n.formatted(.number.precision(.fractionLength(0...1))) }
-        if height {
-            let cm: Double
-            if let m = captures(pattern), let n = Double(m[1]) { cm = (n * 12 + (Double(m[3]) ?? 0)) * 2.54 }
-            else if let m = captures(#"^(\d+(?:\.\d+)?)\s*(cm|m|in|inches?|["″])?$"#), let n = Double(m[1]) {
-                cm = n * (m[2] == "m" ? 100 : ["in","inch","inches","\"","″"].contains(m[2]) ? 2.54 : 1)
-            } else { return value }
-            if metric { return format(cm) + " cm" }
-            let inches = (cm / 2.54 * 10).rounded() / 10
-            return "\(Int(inches / 12)) ft \(format(inches.truncatingRemainder(dividingBy: 12))) in"
-        }
-        guard let m = captures(#"^(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)?$"#), let n = Double(m[1]) else { return value }
-        let kg = m[2].isEmpty || m[2] == "kg"
-        return metric ? format(kg ? n : n * 0.45359237) + " kg" : format(kg ? n / 0.45359237 : n) + " lb"
-    }
-}
-
 struct BadgeSettingsView: View {
     @EnvironmentObject var store: RPGStore
     @Environment(\.openURL) private var openURL

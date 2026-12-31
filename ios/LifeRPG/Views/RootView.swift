@@ -79,6 +79,7 @@ struct RootView: View {
     @State private var path: [Destination] = {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--screen-assets") { return [.assets] }
+        if ProcessInfo.processInfo.arguments.contains("--screen-physical") { return [.stats(.physical)] }
         if ProcessInfo.processInfo.arguments.contains("--screen-quests") { return [.characterQuests] }
         #endif
         return []
@@ -1049,6 +1050,11 @@ private struct RecoveryCard: View {
                      : "You're \(reading.debtText) of sleep behind. A nap or an earlier night is what moves this.")
                     .foregroundStyle(RPGTheme.muted)
                 CheckInButton(title: "Check in again").buttonStyle(.bordered)
+            } else if domain == .physical, store.state.tracksPhysical {
+                let reading = store.state.physicalReading()
+                Text("\(reading.points) HP · \(reading.state.rawValue)").font(.headline).foregroundStyle(domain.meterColor)
+                Text(reading.advice).foregroundStyle(RPGTheme.muted)
+                NavigationLink(value: Destination.stats(.physical)) { Text("Log food or exercise") }.buttonStyle(.bordered)
             } else {
                 Text("No overdue tasks are causing damage.").font(.subheadline)
             }
@@ -1109,7 +1115,8 @@ private struct HealingEditor: View {
                 }
                 if !store.state.questDomains.contains(domain) {
                     Section("Healing") {
-                        Text("This won't change MP by itself. Check in afterward to see if it helped.")
+                        Text(domain == .physical ? "This won't change HP by itself. HP comes from food and exercise."
+                             : "This won't change MP by itself. Check in afterward to see if it helped.")
                             .font(.footnote).foregroundStyle(RPGTheme.muted)
                     }
                 } else { Section("Healing reward") {
@@ -1154,12 +1161,21 @@ private struct StatusEffects: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let effects = store.state.activeEffects(at: context.date)
+            let effects = store.state.activeEffects(at: context.date), problems = store.state.ailments(at: context.date)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Status effects").font(.custom("Georgia", size: 21, relativeTo: .headline))
                     .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
-                if effects.isEmpty {
+                if effects.isEmpty && problems.isEmpty {
                     Text("No active effects").font(.subheadline).foregroundStyle(RPGTheme.muted)
+                }
+                if !problems.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(problems) { problem in
+                            if problem.id != problems.first?.id { Divider() }
+                            NavigationLink { AilmentPage() } label: { AilmentRow(problem: problem) }
+                                .buttonStyle(.plain).accessibilityIdentifier("activeAilment")
+                        }
+                    }.padding(.horizontal, 14).metalPanel()
                 }
                 ForEach(effects) { effect in
                     HStack(spacing: 12) {

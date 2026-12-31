@@ -1,6 +1,9 @@
 import Foundation
 import CoreGraphics
 import CoreText
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum GiftDesign: String, CaseIterable {
     case ribbon = "Ribbon burst", astral = "Starfall", phoenix = "Phoenix"
