@@ -106,10 +106,54 @@ struct Workout: Codable, Equatable, Identifiable {
     }
 }
 
+/// Where it hurts. Right is the body's own right side.
 enum BodyPart: String, Codable, CaseIterable, Identifiable {
-    case head = "Head", torso = "Torso", rightArm = "Right arm", leftArm = "Left arm"
-    case rightLeg = "Right leg", leftLeg = "Left leg"
+    case head = "Head", neck = "Neck", chest = "Chest", belly = "Belly"
+    case upperBack = "Upper back", lowerBack = "Lower back"
+    case rightShoulder = "Right shoulder", rightUpperArm = "Right upper arm", rightElbow = "Right elbow"
+    case rightForearm = "Right forearm", rightWrist = "Right wrist", rightHand = "Right hand"
+    case rightHip = "Right hip", rightGlute = "Right glute", rightThigh = "Right thigh"
+    case rightHamstring = "Right hamstring", rightKnee = "Right knee", rightShin = "Right shin"
+    case rightCalf = "Right calf", rightAnkle = "Right ankle", rightFoot = "Right foot"
+    case leftShoulder = "Left shoulder", leftUpperArm = "Left upper arm", leftElbow = "Left elbow"
+    case leftForearm = "Left forearm", leftWrist = "Left wrist", leftHand = "Left hand"
+    case leftHip = "Left hip", leftGlute = "Left glute", leftThigh = "Left thigh"
+    case leftHamstring = "Left hamstring", leftKnee = "Left knee", leftShin = "Left shin"
+    case leftCalf = "Left calf", leftAnkle = "Left ankle", leftFoot = "Left foot"
+    // Saves can hold these too. They open and tint what they cover, but can't be picked.
+    case torso = "Torso", rightArm = "Right arm", leftArm = "Left arm", rightLeg = "Right leg", leftLeg = "Left leg"
+    case eyes = "Eyes", nose = "Nose", mouth = "Mouth", heart = "Heart", lungs = "Lungs"
+    case stomach = "Stomach", groin = "Groin", buttocks = "Buttocks"
+
     var id: String { rawValue }
+
+    /// Groups for the menu of parts.
+    static let regions: [BodyPart] = [.torso, .rightArm, .leftArm, .rightLeg, .leftLeg]
+    /// The parts of the 3D body, which are the ones to pick from.
+    static let precise = allCases.filter { $0.pieces == [$0] }
+
+    /// The parts of the 3D body that this one covers.
+    var pieces: [BodyPart] {
+        switch self {
+        case .torso: [.chest, .belly, .upperBack, .lowerBack]
+        case .rightArm: [.rightShoulder, .rightUpperArm, .rightElbow, .rightForearm, .rightWrist, .rightHand]
+        case .leftArm: [.leftShoulder, .leftUpperArm, .leftElbow, .leftForearm, .leftWrist, .leftHand]
+        case .rightLeg: [.rightHip, .rightGlute, .rightThigh, .rightHamstring, .rightKnee, .rightShin, .rightCalf, .rightAnkle, .rightFoot]
+        case .leftLeg: [.leftHip, .leftGlute, .leftThigh, .leftHamstring, .leftKnee, .leftShin, .leftCalf, .leftAnkle, .leftFoot]
+        case .eyes, .nose, .mouth: [.head]
+        case .heart, .lungs: [.chest]
+        case .stomach: [.belly]
+        case .groin: [.rightHip, .leftHip]
+        case .buttocks: [.rightGlute, .leftGlute]
+        default: [self]
+        }
+    }
+    var atBack: Bool {
+        switch self {
+        case .upperBack, .lowerBack, .rightGlute, .leftGlute, .rightHamstring, .leftHamstring, .rightCalf, .leftCalf: true
+        default: false
+        }
+    }
 }
 
 /// An injury, or an illness when it has no body part.

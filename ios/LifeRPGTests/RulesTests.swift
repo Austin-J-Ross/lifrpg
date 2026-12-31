@@ -1635,6 +1635,36 @@ extension RulesTests {
         XCTAssertEqual(meal[.meat], 0)
     }
 
+    func testBodyPartsAndMesh() throws {
+        let mesh = try XCTUnwrap(BodyMesh.bundled)
+        XCTAssertEqual(BodyPart.precise.count, 36)
+        XCTAssertEqual(Set(mesh.parts.keys), Set(BodyPart.precise))
+        for (part, indices) in mesh.parts {
+            XCTAssertGreaterThan(indices.count, 300, part.rawValue)
+            XCTAssertLessThan(Int(indices.max() ?? 0), mesh.points.count, part.rawValue)
+        }
+        // Right is the body's own right side: it faces +z, so that is -x.
+        func side(_ part: BodyPart) -> Float { mesh.parts[part, default: []].reduce(0) { $0 + mesh.points[Int($1)].x } }
+        XCTAssertLessThan(side(.rightHand), 0)
+        XCTAssertGreaterThan(side(.leftHand), 0)
+        // Other names a save can hold still open, and cover parts of the body.
+        let covers: [String: [String]] = [
+            "Head": ["Head"], "Eyes": ["Head"], "Nose": ["Head"], "Mouth": ["Head"],
+            "Heart": ["Chest"], "Lungs": ["Chest"], "Stomach": ["Belly"],
+            "Groin": ["Right hip", "Left hip"], "Buttocks": ["Right glute", "Left glute"],
+            "Torso": ["Chest", "Belly", "Upper back", "Lower back"]
+        ]
+        for name in Array(covers.keys) + ["Right arm", "Left arm", "Right leg", "Left leg"] {
+            let part = try JSONDecoder().decode([BodyPart].self, from: Data("[\"\(name)\"]".utf8))[0]
+            XCTAssertFalse(part.pieces.isEmpty, name)
+            XCTAssertTrue(part.pieces.allSatisfy(BodyPart.precise.contains), name)
+            if let expected = covers[name] { XCTAssertEqual(part.pieces.map(\.rawValue), expected) }
+            if name != "Head" { XCTAssertFalse(BodyPart.precise.contains(part), name) }
+        }
+        XCTAssertEqual(BodyPart.rightLeg.pieces.count, 9)
+        XCTAssertEqual(Set(BodyPart.regions.flatMap(\.pieces) + [.head, .neck]), Set(BodyPart.precise))
+    }
+
     func testBodyBackup() throws {
         var state = body()
         try state.recordMeal(Meal(at: Rules.millis(), meat: 350, halfCups: 9))

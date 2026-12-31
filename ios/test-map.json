@@ -117,7 +117,8 @@
       "testFoodAndExerciseSetHealthPoints",
       "testRestDaysAndFirstWeekOfExercise",
       "testMealPlate",
-      "testBodyBackup"
+      "testBodyBackup",
+      "testBodyPartsAndMesh"
     ],
     "portraits": ["testPortraitSliders", "testAvatarAndHUD", "testHaircuts"]
   },
@@ -170,6 +171,8 @@
     ],
     "LifeRPG/Views/CheckInViews.swift": ["testMentalCheckIn", "testDomainShortcuts"],
     "LifeRPG/Views/BodyViews.swift": ["testPhysicalLogging", "testDomainShortcuts"],
+    "LifeRPG/Views/Body3D.swift": ["testBodyPartsAndMesh", "testPhysicalLogging"],
+    "LifeRPG/Resources/body.mesh": ["testBodyPartsAndMesh", "testPhysicalLogging"],
     "LifeRPG/Views/PlateView.swift": ["testPhysicalLogging"],
     "LifeRPG/Views/ClassProgressView.swift": ["@classScreens"],
     "LifeRPG/Views/ClassesView.swift": [

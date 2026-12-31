@@ -748,6 +748,7 @@ private struct BodyShape: Shape {
             path.move(to: at(55, 138)); path.addQuadCurve(to: at(73, 141), control: at(64, 142))
             path.addLine(to: at(70, 196)); path.addLine(to: at(67, 252))
             path.addQuadCurve(to: at(52, 252), control: at(58, 257)); path.addLine(to: at(51, 196))
+        default: break
         }
         path.closeSubpath()
         if part == .leftArm || part == .leftLeg {

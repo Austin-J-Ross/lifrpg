@@ -1,0 +1,252 @@
+import SceneKit
+import SwiftUI
+import UIKit
+
+/// The sculpted body in body.mesh. scripts/sculpt_body.py makes the file and
+/// describes its format.
+struct BodyMesh {
+    var points: [SIMD3<Float>] = []
+    var normals: [SIMD3<Float>] = []
+    var shades: [Float] = []
+    /// Triangle corners by part.
+    var parts: [BodyPart: [UInt16]] = [:]
+
+    static let bundled = Bundle.main.url(forResource: "body", withExtension: "mesh")
+        .flatMap { try? Data(contentsOf: $0) }.flatMap { BodyMesh([UInt8]($0)) }
+
+    init?(_ bytes: [UInt8]) {
+        var at = 0
+        func has(_ count: Int) -> Bool { count >= 0 && at + count <= bytes.count }
+        func short() -> UInt16 { defer { at += 2 }; return UInt16(bytes[at]) | UInt16(bytes[at + 1]) << 8 }
+        func long() -> Int { let low = Int(short()); return low | Int(short()) << 16 }
+        func length() -> Float { Float(Int16(bitPattern: short())) / 10_000 }
+        func unit() -> Float { defer { at += 1 }; return Float(Int8(bitPattern: bytes[at])) / 127 }
+
+        guard has(12), bytes[0..<4].elementsEqual("BODY".utf8) else { return nil }
+        at = 4
+        let count = long(), partCount = long()
+        guard has(count * 10) else { return nil }
+        points.reserveCapacity(count); normals.reserveCapacity(count); shades.reserveCapacity(count)
+        for _ in 0..<count {
+            points.append(SIMD3(length(), length(), length()))
+            normals.append(SIMD3(unit(), unit(), unit()))
+            shades.append(Float(bytes[at]) / 255); at += 1
+        }
+        for _ in 0..<partCount {
+            guard has(1), has(1 + Int(bytes[at]) + 4) else { return nil }
+            let end = at + 1 + Int(bytes[at])
+            guard let part = BodyPart(rawValue: String(decoding: bytes[(at + 1)..<end], as: UTF8.self)) else { return nil }
+            at = end
+            let corners = long()
+            guard has(corners * 2) else { return nil }
+            parts[part] = (0..<corners).map { _ in short() }
+        }
+    }
+}
+
+/// A body to turn with a sideways drag, zoom with a pinch, and tap where it hurts.
+struct Body3D: UIViewRepresentable {
+    @Binding var part: BodyPart
+    /// Parts that hurt already.
+    var aches: Set<BodyPart> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeUIView(context: Context) -> BodySceneView { BodySceneView() }
+
+    func updateUIView(_ view: BodySceneView, context: Context) {
+        view.choose = { part = $0 }
+        view.reduceMotion = reduceMotion
+        view.show(part, aches: aches)
+    }
+}
+
+final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
+    var choose: (BodyPart) -> Void = { _ in }
+    var reduceMotion = false
+
+    private let figure = SCNNode(), eye = SCNNode()
+    private var materials: [BodyPart: SCNMaterial] = [:]
+    private var part: BodyPart?, aches: Set<BodyPart> = []
+    /// How far the body is turned, in radians. It heads there with some momentum.
+    private var turn: Float = 0
+    private var zoom: CGFloat = 1
+    private static let middle: Float = 0.9, halfHeight = 0.95
+
+    init() {
+        super.init(frame: .zero, options: nil)
+        backgroundColor = .clear
+        antialiasingMode = .multisampling4X
+        scene = SCNScene()
+        build()
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(turned))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = self
+        addGestureRecognizer(pan)
+        addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+
+        isAccessibilityElement = true
+        accessibilityTraits = .adjustable
+        accessibilityIdentifier = "body3D"
+        accessibilityLabel = "Body"
+        accessibilityHint = "Swipe up or down to turn it. Choose a part by name below."
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    private func build() {
+        guard let root = scene?.rootNode, let mesh = BodyMesh.bundled else { return }
+        let shades = mesh.shades.flatMap { [$0, $0, $0, 1] }
+        let sources = [
+            SCNGeometrySource(vertices: mesh.points.map { SCNVector3($0) }),
+            SCNGeometrySource(normals: mesh.normals.map { SCNVector3($0) }),
+            SCNGeometrySource(data: shades.withUnsafeBytes { Data($0) }, semantic: .color, vectorCount: mesh.shades.count,
+                              usesFloatComponents: true, componentsPerVector: 4, bytesPerComponent: 4, dataOffset: 0, dataStride: 16)
+        ]
+        for (part, corners) in mesh.parts {
+            let geometry = SCNGeometry(sources: sources, elements: [SCNGeometryElement(indices: corners, primitiveType: .triangles)])
+            let material = SCNMaterial()
+            material.lightingModel = .physicallyBased
+            material.roughness.contents = 0.55
+            material.metalness.contents = 0.1
+            material.diffuse.contents = Self.slate
+            geometry.materials = [material]
+            materials[part] = material
+            let node = SCNNode(geometry: geometry)
+            node.name = part.rawValue
+            figure.addChildNode(node)
+        }
+        root.addChildNode(figure)
+
+        func light(_ type: SCNLight.LightType, _ intensity: CGFloat, pitch: Float = 0, yaw: Float = 0) {
+            let node = SCNNode()
+            node.light = SCNLight()
+            node.light?.type = type
+            node.light?.intensity = intensity
+            node.eulerAngles = SCNVector3(pitch, yaw, 0)
+            root.addChildNode(node)
+        }
+        light(.ambient, 260)
+        light(.directional, 1100, pitch: -0.6, yaw: -0.6)
+        light(.directional, 450, pitch: -0.1, yaw: 1.3)
+        light(.directional, 500, pitch: -0.5, yaw: 2.9)
+
+        let camera = SCNCamera()
+        camera.usesOrthographicProjection = true
+        camera.orthographicScale = Self.halfHeight
+        camera.zNear = 0.1
+        eye.camera = camera
+        eye.position = SCNVector3(0, Self.middle, 3)
+        root.addChildNode(eye)
+        pointOfView = eye
+    }
+
+    // MARK: Colours
+
+    private static let slate = UIColor(red: 0.42, green: 0.50, blue: 0.61, alpha: 1)
+    private static let chosen = UIColor(RPGTheme.damage)
+    private static let aching = UIColor(red: 0.68, green: 0.50, blue: 0.55, alpha: 1)
+
+    func show(_ part: BodyPart, aches: Set<BodyPart>) {
+        let old = self.part
+        guard part != old || aches != self.aches else { return }
+        self.part = part; self.aches = aches
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = old == nil || reduceMotion ? 0 : 0.2
+        for (piece, material) in materials {
+            material.diffuse.contents = piece == part ? Self.chosen : aches.contains(piece) ? Self.aching : Self.slate
+        }
+        SCNTransaction.commit()
+        // A part chosen by name may be out of sight.
+        if part != old, cos(turn - (part.atBack ? .pi : 0)) < 0.2 { head(to: part.atBack ? .pi : 0, over: 0.5) }
+    }
+
+    // MARK: Turning
+
+    private func head(to angle: Float, over seconds: TimeInterval) {
+        figure.removeAllActions()
+        // The short way round.
+        turn += remainder(angle - turn, 2 * .pi)
+        spin(over: seconds)
+    }
+
+    private func spin(over seconds: TimeInterval) {
+        guard !reduceMotion, seconds > 0 else { figure.eulerAngles.y = turn; return }
+        let action = SCNAction.rotateBy(x: 0, y: CGFloat(turn - figure.eulerAngles.y), z: 0, duration: seconds)
+        action.timingMode = .easeOut
+        figure.runAction(action)
+    }
+
+    /// Up and down drags are left to the page.
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard let pan = gesture as? UIPanGestureRecognizer, pan.view === self else { return super.gestureRecognizerShouldBegin(gesture) }
+        let speed = pan.velocity(in: self)
+        return abs(speed.x) > abs(speed.y) * 1.2
+    }
+
+    @objc private func turned(_ pan: UIPanGestureRecognizer) {
+        // Once across the panel is a little over half a turn.
+        let perPoint = Float(1 / (90 * zoom))
+        if pan.state == .began {
+            figure.removeAllActions()
+            turn = figure.eulerAngles.y
+        }
+        turn += Float(pan.translation(in: self).x) * perPoint
+        pan.setTranslation(.zero, in: self)
+        figure.eulerAngles.y = turn
+        if pan.state == .ended, !reduceMotion {
+            let momentum = Float(pan.velocity(in: self).x) * perPoint * 0.22
+            turn += max(-2.5, min(2.5, momentum))
+            spin(over: 0.7)
+        }
+    }
+
+    // MARK: Zooming
+
+    @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+        guard bounds.height > 0, let camera = eye.camera else { return }
+        let point = pinch.location(in: self)
+        let x = point.x - bounds.midX, y = bounds.midY - point.y
+        func metres() -> CGFloat { 2 * Self.halfHeight / zoom / bounds.height }
+        // Whatever is under the fingers stays there.
+        let before = metres()
+        zoom = min(4, max(1, zoom * pinch.scale))
+        pinch.scale = 1
+        let moved = before - metres(), spare = Self.halfHeight * (1 - 1 / zoom)
+        let across = CGFloat(eye.position.x) + x * moved, up = CGFloat(eye.position.y - Self.middle) + y * moved
+        eye.position.x = Float(min(min(spare, 0.35), max(-min(spare, 0.35), across)))
+        eye.position.y = Self.middle + Float(min(spare, max(-spare, up)))
+        camera.orthographicScale = Self.halfHeight / zoom
+    }
+
+    // MARK: Choosing
+
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        let point = tap.location(in: self)
+        // Straight on first, then a finger's width around it for thin wrists and ankles.
+        for reach in [0, 8, 16] as [CGFloat] {
+            for step in 0..<(reach == 0 ? 1 : 8) {
+                let angle = CGFloat(step) * .pi / 4
+                let near = CGPoint(x: point.x + reach * cos(angle), y: point.y + reach * sin(angle))
+                if let name = hitTest(near, options: nil).first?.node.name, let part = BodyPart(rawValue: name) {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    choose(part)
+                    return
+                }
+            }
+        }
+    }
+
+    // MARK: VoiceOver
+
+    override var accessibilityValue: String? {
+        get {
+            let facing = cos(turn)
+            let side = facing > 0.5 ? "front" : facing < -0.5 ? "back" : "side"
+            return "\(part?.rawValue ?? "Nothing") chosen, seen from the \(side)"
+        }
+        set {}
+    }
+    override func accessibilityIncrement() { head(to: turn + .pi / 2, over: 0.4) }
+    override func accessibilityDecrement() { head(to: turn - .pi / 2, over: 0.4) }
+}
