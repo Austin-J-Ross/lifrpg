@@ -1321,6 +1321,11 @@ extension RulesTests {
         // A bedtime already before waking is left where it is.
         let night = utc.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 0, minute: 40))!
         XCTAssertEqual(CheckIn.before(waking, night, calendar: utc), night)
+        // And a time the picker put on an earlier day moves forward, so going
+        // from 11 pm back to 1 am gives the 1 am before waking, not two days of
+        // sleep.
+        let dayBefore = utc.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 1, minute: 0))!
+        XCTAssertEqual(Int(waking.timeIntervalSince(CheckIn.before(waking, dayBefore, calendar: utc)) / 60), 6 * 60 + 55)
     }
 
     /// Sleep sets MP, a long day wears it down, and the thresholds sit where

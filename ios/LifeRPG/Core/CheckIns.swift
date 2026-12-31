@@ -58,18 +58,15 @@ struct CheckIn: Codable, Equatable, Identifiable {
         min(9, max(1, Int(((Double(points) - 60) / 5).rounded()) + 1))
     }
 
-    /// A time-only picker keeps whatever day it started on, so a bedtime that
-    /// lands after waking belongs to the night before. Steps it back a day at
-    /// a time until it is before waking and the night is a plausible length.
+    /// A time-only picker keeps whatever day it started on, so the day a
+    /// bedtime lands on means nothing. Takes the clock time and returns the
+    /// last time it struck before waking, whichever day the picker chose.
     static func before(_ waking: Date, _ bedtime: Date, calendar: Calendar = .current) -> Date {
-        var moved = bedtime
-        var steps = 0
-        while moved >= waking, steps < 2 {
-            guard let back = calendar.date(byAdding: .day, value: -1, to: moved) else { break }
-            moved = back
-            steps += 1
-        }
-        return moved
+        let time = calendar.dateComponents([.hour, .minute], from: bedtime)
+        guard let onWakingDay = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0,
+                                              second: 0, of: waking) else { return bedtime }
+        if onWakingDay < waking { return onWakingDay }
+        return calendar.date(byAdding: .day, value: -1, to: onWakingDay) ?? onWakingDay
     }
 
     static func describeMood(_ feeling: Int) -> String {

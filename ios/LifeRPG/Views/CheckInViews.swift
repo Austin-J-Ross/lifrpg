@@ -79,6 +79,13 @@ enum MentalExtra: String, Identifiable {
     var id: String { rawValue }
 }
 
+/// A screen the Mental page pushes. Several NavigationLinks in one List row
+/// all fire at once, so the rows set this instead.
+enum MentalScreen: String, Identifiable {
+    case graph, history, reminders
+    var id: String { rawValue }
+}
+
 // MARK: - The check-in
 
 private struct CheckInScreen: View {
@@ -676,6 +683,7 @@ struct MoodGrid: View {
 struct MentalPointsSection: View {
     @EnvironmentObject private var store: RPGStore
     @State private var adding: MentalExtra?
+    @State private var opening: MentalScreen?
     @State private var showingDetail = false
 
     var body: some View {
@@ -694,6 +702,13 @@ struct MentalPointsSection: View {
                 case .nap: NapSheet().environmentObject(store)
                 case .drink: DrinkSheet().environmentObject(store)
                 case .sleep: SleepSheet().environmentObject(store)
+                }
+            }
+            .navigationDestination(item: $opening) { screen in
+                switch screen {
+                case .graph: SleepGraph()
+                case .history: CheckInHistory()
+                case .reminders: CheckInReminderSettings()
                 }
             }
         }
@@ -775,7 +790,7 @@ struct MentalPointsSection: View {
                 .font(.footnote).foregroundStyle(RPGTheme.muted)
             Divider()
             VStack(spacing: 0) {
-                NavigationLink { SleepGraph() } label: {
+                Button { opening = .graph } label: {
                     StatRow(name: "Sleep and MP", value: averageSleep, icon: "chart.xyaxis.line",
                             tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("sleepAndMP")
@@ -784,12 +799,12 @@ struct MentalPointsSection: View {
                     StatRow(name: "Log a nap", value: naps, icon: "powersleep", tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("logNapHere")
                 Divider()
-                NavigationLink { CheckInHistory() } label: {
+                Button { opening = .history } label: {
                     StatRow(name: "Check-in history", value: history, icon: "list.bullet",
                             tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("checkInHistory")
                 Divider()
-                NavigationLink { CheckInReminderSettings() } label: {
+                Button { opening = .reminders } label: {
                     StatRow(name: "Reminders and what feelings are worth", value: reminders,
                             icon: "bell", tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("checkInSettings")
@@ -981,6 +996,7 @@ struct CheckInLinks: View {
     @EnvironmentObject private var store: RPGStore
     @State private var loggingSleep = false
     @State private var loggingDrink = false
+    @State private var openingReminders = false
 
     var body: some View {
         Section {
@@ -999,9 +1015,7 @@ struct CheckInLinks: View {
                         StatRow(name: "Log sleep", value: "", icon: "bed.double", tint: Domain.mental.meterColor)
                     }.buttonStyle(.plain).accessibilityIdentifier("logSleep")
                     Divider()
-                    NavigationLink {
-                        CheckInReminderSettings()
-                    } label: {
+                    Button { openingReminders = true } label: {
                         StatRow(name: "Reminders and what feelings are worth", value: "",
                                 icon: "bell", tint: Domain.mental.meterColor)
                     }.buttonStyle(.plain).accessibilityIdentifier("checkInSettings")
@@ -1013,6 +1027,7 @@ struct CheckInLinks: View {
             .foregroundStyle(RPGTheme.ink)
             .sheet(isPresented: $loggingSleep) { SleepSheet().environmentObject(store) }
             .sheet(isPresented: $loggingDrink) { DrinkSheet().environmentObject(store) }
+            .navigationDestination(isPresented: $openingReminders) { CheckInReminderSettings() }
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
