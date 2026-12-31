@@ -116,9 +116,21 @@ A loot box first rolls rarity. That tier then rolls an amount of money, which de
 - **Wishlist** wins one item that the money roll covers, if the roll is no more than double its cost. The item moves from the wishlist to the chest.
 - **Treats** give one small thing you added, like a piece of candy. Only rewards that roll Common or Uncommon can be treats. They do not count toward the reward budget.
 
-Each possible type has equal odds, then buckets or matching items within it have equal odds.
+For the main reward, each possible type has equal odds, then buckets or matching items within it have equal odds.
 
-Every loot box gives one reward this way. It then has two separate chances at a bonus: 10% each for Common, 20% for Uncommon, 35% for Rare, 50% for Epic and 75% for Legendary. A bonus uses the odds of a box one tier lower, or of a Common box if the box is Common. Rewards from the same box are drawn in order, so each counts toward the reward budget and daily limits before the next one.
+Every loot box gives one reward this way. It then has two separate chances at a bonus: 10% each for Common, 20% for Uncommon, 35% for Rare, 50% for Epic and 75% for Legendary. Bonuses lean toward small prizes, so any box can include a treat.
+
+| Box | Common bonus | Uncommon bonus | Rare bonus | Epic bonus |
+| --- | --- | --- | --- | --- |
+| Common | 100% | – | – | – |
+| Uncommon | 85% | 15% | – | – |
+| Rare | 75% | 20% | 5% | – |
+| Epic | 65% | 25% | 10% | – |
+| Legendary | 55% | 28% | 14% | 3% |
+
+A Common bonus is a treat 60% of the time, time 25% and money or a wishlist item 15%. An Uncommon bonus is 35%, 35% and 30%. Rare and Epic bonuses split evenly between time and money or a wishlist item. If no treat is available, or money is paused, that bonus becomes time.
+
+Rewards from the same box are drawn in order, so each counts toward the reward budget and daily limits before the next one.
 
 Add treats in **Reward table**. A treat can have a daily limit from 1 to 20. Once loot boxes have given that many in one day, that treat is out of the draw until the next day.
 

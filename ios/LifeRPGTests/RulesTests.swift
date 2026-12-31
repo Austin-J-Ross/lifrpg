@@ -534,7 +534,6 @@ final class RulesTests: XCTestCase {
     func testLootBoxBonuses() throws {
         let now = Date()
         var dice = Dice(seed: 5)
-        XCTAssertEqual(PresentTier.allCases.map(\.lower), [.common, .common, .uncommon, .rare, .epic])
         for box in PresentTier.allCases {
             var total = 0, lower = [PresentTier: Int]()
             for _ in 0..<4000 {
@@ -549,10 +548,34 @@ final class RulesTests: XCTestCase {
                 for extra in extras { lower[extra.tier, default: 0] += 1 }
             }
             XCTAssertEqual(Double(total) / 4000, box.bonusChance * 2, accuracy: 0.05)
-            // Bonuses follow the odds of the next box down.
-            let share = Double(box.lower.weights[PresentTier.allCases.firstIndex(of: box.lower)!]) / 10_000
-            XCTAssertEqual(Double(lower[box.lower] ?? 0) / Double(total), share, accuracy: 0.06)
+            XCTAssertEqual(box.bonusWeights.reduce(0, +), 100)
+            for (tier, weight) in zip(PresentTier.allCases, box.bonusWeights) {
+                XCTAssertEqual(Double(lower[tier] ?? 0) / Double(total), Double(weight) / 100, accuracy: 0.06)
+            }
         }
+
+        // What a bonus is depends on its tier. Unavailable treats and paused money become time.
+        var stocked = RewardChest()
+        stocked.monthlyCents = 100_000_000
+        stocked.categories.append(RewardCategory(id: "candy", name: "Candy", money: false, symbol: "birthday.cake.fill", treat: true))
+        func kinds(_ chest: RewardChest, _ tier: PresentTier, fp: Int = 100) -> [Double] {
+            var counts = [RewardKind: Int]()
+            for _ in 0..<4000 {
+                var copy = chest
+                let reward = copy.award(tier, fp: fp, now: now, calendar: .current, bonus: true, using: &dice)
+                counts[copy.category(reward?.categoryID ?? "")!.kind, default: 0] += 1
+            }
+            return [RewardKind.treat, .time, .money].map { Double(counts[$0] ?? 0) / 4000 }
+        }
+        func check(_ found: [Double], _ expected: [Double], line: UInt = #line) {
+            for (a, b) in zip(found, expected) { XCTAssertEqual(a, b, accuracy: 0.035, line: line) }
+        }
+        check(kinds(stocked, .common), [0.6, 0.25, 0.15])
+        check(kinds(stocked, .uncommon), [0.35, 0.35, 0.3])
+        check(kinds(stocked, .rare), [0, 0.5, 0.5])
+        check(kinds(stocked, .common, fp: 0), [0.6, 0.4, 0])
+        stocked.retire("candy")
+        check(kinds(stocked, .common), [0, 0.85, 0.15])
 
         // Rewards from one box share the budget, the wishlist and the daily limits.
         var chest = RewardChest()

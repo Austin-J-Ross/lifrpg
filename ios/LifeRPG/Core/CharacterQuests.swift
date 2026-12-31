@@ -14,7 +14,9 @@ enum PresentTier: String, Codable, CaseIterable {
         }
     }
 
-    func rarity(roll: Int) -> PresentTier {
+    func rarity(roll: Int) -> PresentTier { pick(weights, roll: roll) }
+
+    private func pick(_ weights: [Int], roll: Int) -> PresentTier {
         var remaining = roll
         for (tier, weight) in zip(Self.allCases, weights) {
             remaining -= weight
@@ -23,7 +25,7 @@ enum PresentTier: String, Codable, CaseIterable {
         return self
     }
 
-    // A loot box always gives one reward. Each bonus chance is rolled separately, as a box one tier lower.
+    // A loot box always gives one reward. Each bonus chance is rolled separately.
     static let bonusRolls = 2
     var bonusChance: Double {
         switch self {
@@ -34,7 +36,28 @@ enum PresentTier: String, Codable, CaseIterable {
         case .legendary: 0.75
         }
     }
-    var lower: PresentTier { Self.allCases[max(0, Self.allCases.firstIndex(of: self)! - 1)] }
+
+    // Percent odds for the tier of a bonus. Each step up is rarer, so any box can hold a treat.
+    var bonusWeights: [Int] {
+        switch self {
+        case .common: [100, 0, 0, 0, 0]
+        case .uncommon: [85, 15, 0, 0, 0]
+        case .rare: [75, 20, 5, 0, 0]
+        case .epic: [65, 25, 10, 0, 0]
+        case .legendary: [55, 28, 14, 3, 0]
+        }
+    }
+
+    func bonusRarity(roll: Int) -> PresentTier { pick(bonusWeights, roll: roll) }
+
+    // Percent odds for what a bonus of this tier is. Cash is money or a wishlist item.
+    var bonusKinds: (treat: Int, time: Int, cash: Int) {
+        switch self {
+        case .common: (60, 25, 15)
+        case .uncommon: (35, 35, 30)
+        case .rare, .epic, .legendary: (0, 50, 50)
+        }
+    }
 }
 
 enum QuestEstimate: String, Codable, CaseIterable {

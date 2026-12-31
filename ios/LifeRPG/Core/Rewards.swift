@@ -181,7 +181,7 @@ struct RewardChest: Codable {
         guard var reward = award(tier, fp: fp, now: now, calendar: calendar, using: &generator) else { return nil }
         var extras: [QuestReward] = []
         for _ in 0..<PresentTier.bonusRolls where Double.random(in: 0..<1, using: &generator) < box.bonusChance {
-            let tier = box.lower.rarity(roll: Int.random(in: 0..<10_000, using: &generator))
+            let tier = box.bonusRarity(roll: Int.random(in: 0..<100, using: &generator))
             if let extra = award(tier, fp: fp, now: now, calendar: calendar, bonus: true, using: &generator) { extras.append(extra) }
         }
         if !extras.isEmpty { reward.extras = extras }
@@ -205,7 +205,7 @@ struct RewardChest: Codable {
             case .treat: !treats.isEmpty
             }
         }
-        let kind = kinds.randomElement(using: &generator) ?? .time
+        let kind = (bonus ? bonusKind(tier, from: kinds, using: &generator) : kinds.randomElement(using: &generator)) ?? .time
         let type: RewardCategory
         var amount = 1
         var cost: Int?
@@ -228,6 +228,19 @@ struct RewardChest: Codable {
         entries.append(RewardEntry(categoryID: type.id, amount: amount, at: Rules.millis(now), tier: tier, cents: cost,
                                    bonus: bonus ? true : nil))
         return QuestReward(tier: tier, name: type.name, categoryID: type.id, amount: amount, money: type.money, time: type.time)
+    }
+
+    // A bonus that isn't available becomes time. Without a time bucket, the other types split its odds.
+    private func bonusKind<G: RandomNumberGenerator>(_ tier: PresentTier, from kinds: [RewardKind], using generator: inout G) -> RewardKind? {
+        let odds = tier.bonusKinds
+        let cash = kinds.filter { $0 == .money || $0 == .item }
+        let treat = kinds.contains(.treat) ? odds.treat : 0
+        let money = cash.isEmpty ? 0 : odds.cash
+        let time = kinds.contains(.time) ? 100 - treat - money : 0
+        guard treat + money + time > 0 else { return nil }
+        let roll = Int.random(in: 0..<(treat + money + time), using: &generator)
+        if roll < treat { return .treat }
+        return roll < treat + money ? cash.randomElement(using: &generator) : .time
     }
 
     mutating func use(_ id: String, amount: Int, now: Date = Date()) -> Bool {

@@ -273,9 +273,23 @@ struct RewardsView: View {
                     }
                 }
             }
-            LabeledContent("Bonus reward", value: "\(PresentTier.bonusRolls) × " + tier.bonusChance.formatted(.percent.precision(.fractionLength(0))))
         } header: { Text("Odds for \(tier == .uncommon || tier == .epic ? "an" : "a") \(tier.rawValue) loot box") }
-          footer: { Text("Every loot box gives one reward, plus \(PresentTier.bonusRolls) separate chances at a bonus. A bonus uses the odds of \(tier == .common ? "a Common box" : "a box one tier lower").") }
+          footer: { Text("Every loot box gives one reward with these odds.") }
+            .listRowBackground(RPGTheme.panel)
+        Section {
+            LabeledContent("Chance of each bonus", value: tier.bonusChance.formatted(.percent.precision(.fractionLength(0))))
+            ForEach(PresentTier.allCases.indices, id: \.self) { i in
+                if tier.bonusWeights[i] > 0 {
+                    let option = PresentTier.allCases[i]
+                    LabeledContent {
+                        Text("\(tier.bonusWeights[i])%")
+                    } label: {
+                        Label(option.rawValue + " bonus", systemImage: option.symbol).foregroundStyle(option.color)
+                    }
+                }
+            }
+        } header: { Text("Bonus odds") }
+          footer: { Text("Each box has \(PresentTier.bonusRolls) separate chances at a bonus. Common bonuses are mostly treats. Rare and better bonuses are time, money or a wishlist item. If a bonus can't be given, you get time instead.") }
             .listRowBackground(RPGTheme.panel)
     }
 
@@ -305,7 +319,7 @@ struct RewardsView: View {
                 editing = RewardCategory(name: "", money: false, symbol: "birthday.cake.fill", treat: true)
             }
         } header: { Text("Treats") }
-          footer: { Text("Small things you enjoy, like a piece of candy. Only Common and Uncommon rewards can be treats, with the same odds as money or time. Treats don't use your reward budget.") }
+          footer: { Text("Small things you enjoy, like a piece of candy. Common and Uncommon rewards can be treats, and any loot box can add one as a bonus. Treats don't use your reward budget.") }
             .listRowBackground(RPGTheme.panel)
     }
 }
