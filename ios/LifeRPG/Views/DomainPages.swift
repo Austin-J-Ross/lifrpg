@@ -16,10 +16,12 @@ extension View {
 // MARK: - Shared pieces
 
 /// The bar, one line of advice, and a question mark that opens what is behind it.
-private struct PointsPanel<Detail: View>: View {
+struct PointsPanel<Detail: View>: View {
     let domain: Domain
     let points: Int
     let state: String
+    /// Draws the state in the damage color.
+    var alert = false
     let advice: String
     @ViewBuilder let detail: Detail
     @State private var open = false
@@ -30,7 +32,7 @@ private struct PointsPanel<Detail: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             PointsBar(domain: domain, points: points).accessibilityIdentifier(name + "Points")
             HStack(alignment: .top, spacing: 10) {
-                (Text(state.isEmpty ? "" : state + ". ").bold().foregroundColor(RPGTheme.gold)
+                (Text(state.isEmpty ? "" : state + ". ").bold().foregroundColor(alert ? RPGTheme.damage : RPGTheme.gold)
                     + Text(advice).foregroundColor(RPGTheme.muted))
                     .font(.subheadline).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -49,7 +51,7 @@ private struct PointsPanel<Detail: View>: View {
     }
 }
 
-private struct DetailLine: View {
+struct DetailLine: View {
     let name: String
     let value: String
     var tint = RPGTheme.ink
@@ -65,14 +67,14 @@ private struct DetailLine: View {
 }
 
 /// One thing you can log, with where it stands today.
-private struct LogTile: Identifiable {
+struct LogTile: Identifiable {
     let id, name, value, icon: String
     let tint: Color
     var alert = false
     let action: () -> Void
 }
 
-private struct LogTiles: View {
+struct LogTiles: View {
     let tiles: [LogTile]
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -121,7 +123,7 @@ struct GhostLabel: View {
 }
 
 /// The two quieter buttons under the tiles.
-private struct PageLinks<Stats: View, History: View>: View {
+struct PageLinks<Stats: View, History: View>: View {
     @ViewBuilder let stats: Stats
     @ViewBuilder let history: History
 

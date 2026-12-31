@@ -1,6 +1,6 @@
 import SwiftUI
 
-private extension RPGStore {
+extension RPGStore {
     var rewardBudget: RewardBudget {
         state.chest.budget(fp: state.reading(.financial).hp)
     }

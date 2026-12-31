@@ -67,13 +67,17 @@ Give Siri the title when prompted. Siri creates a one-time character quest using
 
 ## Financial health and Wallet
 
-Open **Financial → Set up allowance**. Enter a monthly allowance, a positive buffer worth 50 FP, and optional luxury subscriptions. Available spending equals allowance minus subscriptions. The first month starts with your existing FP. Tap the pencil beside the spending total to include purchases already made this month. Keep subscriptions out of this total.
+Open **Financial** and tap **Spend** to set your monthly plan: an allowance, optional luxury subscriptions, and a positive buffer worth 50 FP. Available spending equals allowance minus subscriptions. Tap an amount to type it, or use minus and plus. The first month starts with your existing FP.
 
-**Record expense** adds a purchase to this month. Use **Edit allowance** to change settings. **More stats** keeps the previous monthly targets and home stats available separately. Spending above the available amount reduces FP immediately, down to zero. On the first local day of each calendar month, unused allowance restores FP at the same rate, capped at 100, and spending resets. A deficit carries forward through the lower FP score. The app catches up on launch and treats skipped months as having no recorded spending. Editing settings recalculates the current month. There is no savings balance. Tasks and daily healing no longer change FP, including on older saves.
+After that, **Spend** adds a purchase to this month and shows what it leaves before you save. **Spend → Fix this month’s total** replaces the total, for purchases made before setup, refunds or duplicates. Keep subscriptions out of this total. **Late quests** lists what each late quest took this month and which open quests could be next. **Rewards** opens the reward budget. **Stats** holds the monthly plan, cost targets, home stats and Wallet setup.
+
+**History** charts FP and spending by month for a year, and spending by day for 28 days. Tap a day to see its purchases. Deleting one from the current month gives the money back. Finished months are settled and can’t change. Saves from before version 1.8 kept only the month’s total, so their history starts with the update.
+
+Spending above the available amount reduces FP immediately, down to zero. On the first local day of each calendar month, unused allowance restores FP at the same rate, capped at 100, and spending resets. A deficit carries forward through the lower FP score. The app catches up on launch and treats skipped months as having no recorded spending. Editing the plan recalculates the current month. There is no savings balance. Tasks and daily healing no longer change FP, including on older saves.
 
 To automate in-store iPhone payments, open **Shortcuts → Automation → + → Transaction**, select your USD cards and choose **Run Immediately**. In a blank automation, add **LifeRPG → Record Expense**. Set **Amount** to **Shortcut Input**, tap that variable and select **Amount**. Allow authentication if prompted. This action interprets every numeric amount as USD. Check the total after the first tap. Use a single automation per card, add missing expenses manually and correct the total for refunds or duplicates.
 
-The app stores the settings, month, opening FP and aggregate spending locally. It keeps no merchant names, card details or transaction history. Normal exports omit the monthly plan unless **Include allowance and spending** is enabled. Original save exports include all data. Keep those files private.
+The app stores the plan, the time and amount of each purchase, corrections, the names of late quests that took money, and the results of up to 120 finished months locally. It keeps no merchant names or card details. Normal exports omit the monthly plan and this history unless **Include allowance and spending** is enabled. Original save exports include all data. Keep those files private.
 
 ## Personal health playtest
 
@@ -177,7 +181,7 @@ In **Reward table → Change ranges**, set the minimum and maximum for money and
 
 Add names and costs in **Wishlist**. The list shows which tier is most likely to match each item and flags items that your money rolls rarely or never reach.
 
-Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the loot box gives time or a treat. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
+Open **Financial → Rewards** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the loot box gives time or a treat. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
 
 The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Saved “15 minutes of gaming” rewards become 15 minutes each in the **Gaming time** bucket. Other treats you already won stay in the chest until you use them. Older app versions cannot open the new save.
 

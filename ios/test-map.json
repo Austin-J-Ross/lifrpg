@@ -84,6 +84,7 @@
     "classScreens": ["testFirstClassMeasurement", "testClassDashboard"],
     "finances": [
       "testMonthlySpendingSettlement",
+      "testSpendingHistory",
       "testRecordExpenseShortcutAndPersistence",
       "testLateQuestsTakeFinancialDamage",
       "testLegacyTasksCannotChangeFP"
@@ -163,7 +164,7 @@
       "@classScreens"
     ],
     "LifeRPG/Core/Fetch.swift": ["@fetch", "@fetchScreens"],
-    "LifeRPG/Core/Finances.swift": ["@finances", "testFinancialAllowance"],
+    "LifeRPG/Core/Finances.swift": ["@finances", "testFinancialAllowance", "testFinancialPages"],
     "LifeRPG/Core/Rewards.swift": ["@rewards", "@rewardScreens"],
     "LifeRPG/Core/Training.swift": ["@training", "@trainingScreens"],
     "LifeRPG/Core/Traits.swift": ["@traits", "@traitScreens"],
@@ -181,9 +182,9 @@
     "LifeRPG/Views/BodyViews.swift": ["testPhysicalLogging", "testDomainShortcuts"],
     "LifeRPG/Views/Body3D.swift": ["testBodyPartsAndMesh", "testPhysicalLogging"],
     "LifeRPG/Resources/body.mesh": ["testBodyPartsAndMesh", "testPhysicalLogging"],
-    "LifeRPG/Views/DomainPages.swift": ["testPhysicalLogging", "testMentalCheckIn", "testDomainShortcuts"],
+    "LifeRPG/Views/DomainPages.swift": ["testFinancialPages", "testPhysicalLogging", "testMentalCheckIn", "testDomainShortcuts"],
     "LifeRPG/Views/StatPages.swift": ["testPhysicalLogging", "testMentalCheckIn"],
-    "LifeRPG/Views/HistoryPages.swift": ["testPhysicalLogging", "testMentalCheckIn"],
+    "LifeRPG/Views/HistoryPages.swift": ["testFinancialPages", "testPhysicalLogging", "testMentalCheckIn"],
     "LifeRPG/Views/PlateView.swift": ["testPhysicalLogging"],
     "LifeRPG/Views/ClassProgressView.swift": ["@classScreens"],
     "LifeRPG/Views/ClassesView.swift": [
@@ -197,6 +198,7 @@
     ],
     "LifeRPG/Views/FinanceViews.swift": [
       "testFinancialAllowance",
+      "testFinancialPages",
       "testDomainShortcuts",
       "testLoadoutFiltersAndHealthNavigation"
     ],

@@ -760,35 +760,98 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["domainShortcut.Financial"].tap()
         XCTAssertTrue(app.navigationBars["Financial"].waitForExistence(timeout: 5))
         captureScreen("FinancialSetup")
-        app.buttons["setupAllowance"].tap()
-        func fill(_ name: String, _ value: String) {
-            let field = app.textFields[name]
+        let points = app.descendants(matching: .any)["financialPoints"].firstMatch
+        let spend = app.buttons["recordExpense"]
+        func setPart(_ name: String, _ value: String) {
+            app.buttons["amount." + name].tap()
+            let field = app.alerts.textFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 4))
-            field.tap()
             field.typeText(value)
+            app.alerts.buttons["Set"].tap()
         }
-        fill("Allowance", "2000")
-        fill("Buffer", "500")
-        fill("Luxury subscriptions", "150")
-        let save = app.buttons["saveFinance"]
-        save.tap()
-        XCTAssertTrue(app.staticTexts["$1,850.00 left"].waitForExistence(timeout: 5))
-        app.buttons["recordExpense"].tap()
-        fill("Amount", "2110")
-        save.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["74 / 100 FP"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["$260.00 over budget"].exists)
-        captureScreen("FinancialSpending")
+        func type(_ amount: String) {
+            XCTAssertTrue(app.buttons["key.1"].waitForExistence(timeout: 5))
+            for key in amount { app.buttons["key.\(key)"].tap() }
+        }
+        func holds(_ element: XCUIElement, _ value: String) {
+            let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+            XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 5), .completed, "\(element.value ?? "nothing")")
+        }
+
+        // Without a plan, Spend opens it.
+        XCTAssertEqual(spend.value as? String, "Set up")
+        spend.tap()
+        XCTAssertTrue(app.buttons["savePlan"].waitForExistence(timeout: 5))
+        setPart("Allowance", "2000")
+        setPart("Buffer", "490")
+        app.buttons["more.Buffer"].tap()
+        setPart("Luxury subscriptions", "150")
+        XCTAssertTrue(app.staticTexts["$1,850"].waitForExistence(timeout: 4))
+        captureScreen("FinancialPlan")
+        app.buttons["savePlan"].tap()
+        XCTAssertTrue(spend.waitForExistence(timeout: 5))
+        holds(spend, "$0 / $1,850")
+
+        spend.tap()
+        type("2110.50")
+        captureScreen("FinancialSpend")
+        app.buttons["saveFinance"].tap()
+        holds(spend, "$2,110.50 / $1,850")
+        holds(points, "74 of 100 FP")
+        app.buttons["financialDetail"].tap()
+        captureScreen("FinancialOver")
+        spend.tap()
         app.buttons["correctTotal"].tap()
-        fill("New total", "1110")
-        save.tap()
-        XCTAssertTrue(app.staticTexts["$740.00 left"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["100 / 100 FP"].exists)
+        XCTAssertTrue(app.navigationBars["Fix total"].waitForExistence(timeout: 5))
+        type("1110")
+        app.buttons["saveFinance"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Spend"].waitForExistence(timeout: 5))
+        app.navigationBars["Spend"].buttons.firstMatch.tap()
+        holds(spend, "$1,110 / $1,850")
+        holds(points, "100 of 100 FP")
         XCTAssertFalse(app.buttons["Shopping list"].exists)
-        captureScreen("FinancialAllowance")
-        app.buttons["Edit allowance"].tap()
-        XCTAssertTrue(app.textFields["Allowance"].waitForExistence(timeout: 5))
-        captureScreen("FinancialSettings")
+
+        app.buttons["openHistory"].tap()
+        XCTAssertTrue(app.staticTexts["1 expense, total fixed"].waitForExistence(timeout: 5))
+        app.buttons["Monthly"].tap()
+        XCTAssertTrue(app.staticTexts["Spent each month, in dollars"].waitForExistence(timeout: 5))
+        app.buttons["historyDay"].tap()
+        XCTAssertTrue(app.buttons["deleteEntry"].waitForExistence(timeout: 5))
+        captureScreen("FinancialDay")
+    }
+
+    func testFinancialPages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot", "--demo-finances"]
+        app.launch()
+        app.buttons["domainShortcut.Financial"].tap()
+        let late = app.buttons["lateQuests"]
+        XCTAssertTrue(late.waitForExistence(timeout: 10))
+        XCTAssertEqual(late.value as? String, "−$12")
+        captureScreen("FinancialMain")
+        late.tap()
+        XCTAssertTrue(app.staticTexts["Return library books"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["lateQuest"].exists)
+        captureScreen("FinancialLate")
+        app.navigationBars["Late quests"].buttons.firstMatch.tap()
+        app.buttons["openHistory"].tap()
+        XCTAssertTrue(app.staticTexts["FP at the end of each month"].waitForExistence(timeout: 5))
+        captureScreen("FinancialHistoryFP")
+        app.buttons["Daily"].tap()
+        captureScreen("FinancialHistoryDaily")
+        app.buttons["Monthly"].tap()
+        captureScreen("FinancialHistoryMonthly")
+        app.navigationBars["History"].buttons.firstMatch.tap()
+        app.buttons["openStats"].tap()
+        XCTAssertTrue(app.buttons["plan.allowance"].waitForExistence(timeout: 5))
+        captureScreen("FinancialStats")
+        app.buttons["life.food"].tap()
+        let field = app.textFields["lifeValue"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("450")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["$450 a month"].waitForExistence(timeout: 5))
     }
 
     func testDomainShortcuts() {
@@ -801,7 +864,7 @@ final class LifeRPGUITests: XCTestCase {
         let center = home.frame.midY
         var previous = home.frame.maxX
         captureScreen("DomainHome")
-        for (name, tile) in [("Physical", "logMeal"), ("Mental", "checkIn"), ("Financial", "setupAllowance")] {
+        for (name, tile) in [("Physical", "logMeal"), ("Mental", "checkIn"), ("Financial", "recordExpense")] {
             let button = app.buttons["domainShortcut." + name]
             XCTAssertTrue(button.isHittable)
             XCTAssertGreaterThanOrEqual(button.frame.minX, previous - 1)
@@ -894,6 +957,8 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Quests"].waitForExistence(timeout: 5))
         app.buttons["homeShortcut"].tap()
         app.buttons["Financial health"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["openStats"].waitForExistence(timeout: 5))
+        app.buttons["openStats"].tap()
         XCTAssertTrue(app.buttons["Wallet setup"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Shopping list"].exists)
         app.buttons["Wallet setup"].tap()

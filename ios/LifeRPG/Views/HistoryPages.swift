@@ -1,6 +1,6 @@
 import SwiftUI
 
-private func dayTitle(_ day: Date) -> String {
+func dayTitle(_ day: Date) -> String {
     let calendar = Calendar.current
     if calendar.isDateInToday(day) { return "Today" }
     if calendar.isDateInYesterday(day) { return "Yesterday" }
@@ -143,14 +143,17 @@ struct HistoryPage: View {
     }
 }
 
-/// One value a day, ending today, as a line or as bars.
-private struct DayChart: View {
+/// One value a day, ending today, as a line or as bars. Other spans name their own ends.
+struct DayChart: View {
     let values: [Double?]
     let range: ClosedRange<Double>
     let ticks: [Double]
     var bars = false
     var goal: Double?
     let tint: Color
+    var ends: (first: String, last: String)?
+    /// Bars drawn in the damage color.
+    var over: Set<Int> = []
 
     var body: some View {
         Canvas { context, size in
@@ -167,7 +170,7 @@ private struct DayChart: View {
                 let aim = tick == goal
                 context.stroke(line, with: .color(aim ? RPGTheme.gold.opacity(0.7) : RPGTheme.muted.opacity(0.25)),
                                style: StrokeStyle(lineWidth: 1, dash: aim ? [4, 4] : []))
-                context.draw(Text("\(Int(tick))").font(.caption2).foregroundStyle(RPGTheme.muted),
+                context.draw(Text(tick >= 10_000 ? "\(Int(tick / 1000))k" : "\(Int(tick))").font(.caption2).foregroundStyle(RPGTheme.muted),
                              at: CGPoint(x: left - 6, y: y(tick)), anchor: .trailing)
             }
             if bars {
@@ -175,7 +178,8 @@ private struct DayChart: View {
                     guard let value else { continue }
                     let high = max(2, y(range.lowerBound) - y(value))
                     context.fill(Path(roundedRect: CGRect(x: x(index) - slot * 0.32, y: y(range.lowerBound) - high,
-                                                          width: slot * 0.64, height: high), cornerRadius: 2), with: .color(tint))
+                                                          width: slot * 0.64, height: high), cornerRadius: 2),
+                                 with: .color(over.contains(index) ? RPGTheme.damage : tint))
                 }
             } else {
                 var line = Path(), started = false, last: CGPoint?
@@ -191,9 +195,9 @@ private struct DayChart: View {
                 }
             }
             let start = Calendar.current.date(byAdding: .day, value: 1 - values.count, to: Date()) ?? Date()
-            context.draw(Text(start.formatted(.dateTime.month(.abbreviated).day())).font(.caption2).foregroundStyle(RPGTheme.muted),
+            context.draw(Text(ends?.first ?? start.formatted(.dateTime.month(.abbreviated).day())).font(.caption2).foregroundStyle(RPGTheme.muted),
                          at: CGPoint(x: left, y: size.height - 7), anchor: .leading)
-            context.draw(Text("Today").font(.caption2).foregroundStyle(RPGTheme.muted),
+            context.draw(Text(ends?.last ?? "Today").font(.caption2).foregroundStyle(RPGTheme.muted),
                          at: CGPoint(x: size.width, y: size.height - 7), anchor: .trailing)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -205,18 +209,18 @@ private struct DayChart: View {
     private var summary: String {
         let known = values.compactMap { $0 }
         guard let low = known.min(), let high = known.max(), let last = known.last else { return "Nothing logged" }
-        return "\(known.count) days, from \(Int(low.rounded())) to \(Int(high.rounded())), latest \(Int(last.rounded()))"
+        return "\(known.count) \(ends == nil ? "days" : "months"), from \(Int(low.rounded())) to \(Int(high.rounded())), latest \(Int(last.rounded()))"
     }
 }
 
 // MARK: - One day
 
-/// Something logged, with a button that deletes it.
-private struct LoggedRow: View {
+/// Something logged, with a button that deletes it where it can be.
+struct LoggedRow: View {
     let title, value: String
     var note = ""
     let tint: Color
-    let delete: () -> Void
+    var delete: (() -> Void)?
     @State private var asking = false
 
     var body: some View {
@@ -229,21 +233,23 @@ private struct LoggedRow: View {
                 }
                 if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(RPGTheme.muted) }
             }.accessibilityElement(children: .combine)
-            Button { asking = true } label: {
-                Image(systemName: "trash").font(.footnote).foregroundStyle(RPGTheme.muted)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).padding(.trailing, -14)
-            .accessibilityLabel("Delete \(title), \(value)").accessibilityIdentifier("deleteEntry")
-            .confirmationDialog("Delete this entry?", isPresented: $asking, titleVisibility: .visible) {
-                Button("Delete", role: .destructive, action: delete)
+            if let delete {
+                Button { asking = true } label: {
+                    Image(systemName: "trash").font(.footnote).foregroundStyle(RPGTheme.muted)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.trailing, -14)
+                .accessibilityLabel("Delete \(title), \(value)").accessibilityIdentifier("deleteEntry")
+                .confirmationDialog("Delete this entry?", isPresented: $asking, titleVisibility: .visible) {
+                    Button("Delete", role: .destructive, action: delete)
+                }
             }
         }.padding(.vertical, 6).frame(minHeight: 46)
     }
 }
 
 /// A heading over a panel of logged rows. Nothing shows when there are none.
-private struct LoggedPanel<Entry: Identifiable, Row: View>: View {
+struct LoggedPanel<Entry: Identifiable, Row: View>: View {
     let title: String
     let entries: [Entry]
     @ViewBuilder let row: (Entry) -> Row
@@ -265,7 +271,7 @@ private struct LoggedPanel<Entry: Identifiable, Row: View>: View {
 
 private func time(_ at: Double) -> String { Rules.date(at).formatted(date: .omitted, time: .shortened) }
 
-private struct EmptyDay: View {
+struct EmptyDay: View {
     var body: some View {
         Text("Nothing logged on this day.").font(.subheadline).foregroundStyle(RPGTheme.muted)
     }

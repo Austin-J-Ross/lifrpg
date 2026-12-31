@@ -123,6 +123,7 @@ extension RPGStore {
                                       WishlistItem(name: "Espresso machine", cents: 40_000)]
                     state.rewardChest = chest
                 }
+                if ProcessInfo.processInfo.arguments.contains("--demo-finances") { state.addFinancialExample() }
                 state.statusEffects = [
                     StatusEffect(name: "Health Conscious", domain: .physical, expiresAt: Rules.millis(Date().addingTimeInterval(2 * 86400)))
                 ]
@@ -201,6 +202,29 @@ extension AppState {
         }
         body.ailments = [Ailment(name: "Sore knee", part: .rightLeg, level: .limits,
                                  from: Rules.millis(now.addingTimeInterval(-86_400)))]
+    }
+
+    /// A year of spending on $600 a month, four months of it over.
+    mutating func addFinancialExample() {
+        let calendar = Calendar.current, now = Date()
+        let start = calendar.dateInterval(of: .month, for: calendar.date(byAdding: .month, value: -11, to: now) ?? now)?.start ?? now
+        var plan = MonthlyFinances(settings: .init(allowance: 70_000, buffer: 10_000, luxury: 10_000), fp: 100, now: start)
+        for (n, total) in [560, 630, 540, 680, 580, 550, 660, 570, 555, 650, 582, 400].enumerated() {
+            for (part, day) in [2, 5, 9, 12, 14, 17, 20, 23, 25, 27].enumerated() {
+                let month = calendar.date(byAdding: .month, value: n, to: start) ?? now
+                let date = calendar.date(byAdding: .hour, value: day * 24 + 12, to: month) ?? now
+                guard date <= now else { continue }
+                plan.advance(to: date)
+                try? plan.record(total * [16, 6, 9, 13, 7, 11, 5, 14, 8, 11][part], at: date)
+            }
+        }
+        plan.advance(to: now)
+        _ = plan.take(FinancialDamage(cents: 1_200), for: "Return library books", at: calendar.startOfDay(for: now))
+        finances = plan
+        if quests.indices.contains(1) { quests[1].character?.options.damage = FinancialDamage() }
+        var chest = self.chest
+        chest.monthlyCents = 10_000
+        rewardChest = chest
     }
 
     static func screenshotExample() -> AppState {

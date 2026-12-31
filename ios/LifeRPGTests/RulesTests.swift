@@ -1228,6 +1228,10 @@ extension RulesTests {
         Rules.advanceHealth(&state, now: noon(2, 3), calendar: cal)
         XCTAssertEqual(charged("once"), 2_500)
         XCTAssertEqual(charged("daily"), 500)
+        // Each charge is logged at its own midnight, and the finished month is kept.
+        XCTAssertEqual(state.finances?.lateThisMonth(calendar: cal), [LateQuest(title: "daily", times: 3, cents: 300)])
+        XCTAssertEqual(state.finances?.expenses(on: noon(1, 30), calendar: cal).map(\.cents).sorted(), [100, 2_500])
+        XCTAssertEqual(state.finances?.months, [MonthResult(month: 2027 * 12, spent: 2_700, available: 60_000, fp: 100)])
         XCTAssertNil(charged("free"))
         XCTAssertNil(charged("later"))
         XCTAssertEqual(state.finances?.spent, 300)
@@ -1299,6 +1303,61 @@ extension RulesTests {
         plan.advance(to: month(2027, 4), calendar: cal)
         XCTAssertEqual(plan.fp, 100)
         XCTAssertEqual(plan.spent, 0)
+    }
+
+    func testSpendingHistory() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: -18_000)!
+        func noon(_ month: Int, _ day: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))! }
+        var plan = MonthlyFinances(settings: .init(allowance: 70_000, buffer: 10_000, luxury: 10_000), fp: 84, now: noon(3, 1), calendar: cal)
+        try plan.record(2_450, at: noon(3, 2))
+        try plan.record(1_000, at: noon(3, 2))
+        try plan.record(60_000, at: noon(3, 9))
+        XCTAssertEqual(plan.fp, 67) // $34.50 over costs 17.25.
+        XCTAssertEqual(plan.healing, 0)
+        XCTAssertEqual(plan.expenses(on: noon(3, 2), calendar: cal).count, 2)
+
+        // Removing a purchase gives its money back.
+        plan.remove(try XCTUnwrap(plan.expenses?.last?.id), calendar: cal)
+        XCTAssertEqual(plan.spent, 3_450)
+        XCTAssertEqual(plan.fp, 84)
+        XCTAssertEqual(plan.healing, 16)
+
+        // A corrected total is logged as the difference, and can't be removed.
+        try plan.correctTotal(3_000, at: noon(3, 10))
+        try plan.correctTotal(3_000, at: noon(3, 10))
+        XCTAssertEqual(plan.expenses(on: noon(3, 10), calendar: cal).map(\.cents), [-450])
+        plan.remove(try XCTUnwrap(plan.expenses?.last?.id), calendar: cal)
+        XCTAssertEqual(plan.spent, 3_000)
+
+        // Previews leave the plan alone.
+        XCTAssertEqual(plan.spending(62_000).fp, 59)
+        XCTAssertEqual(plan.with(.init(allowance: 2_000, buffer: 1_000, luxury: 0)).fp, 34)
+        XCTAssertEqual(plan.spent, 3_000)
+
+        // Finished months keep their result, also ones the app was never opened in.
+        plan.advance(to: noon(6, 1), calendar: cal)
+        XCTAssertEqual(plan.months?.map(\.month), [2026 * 12 + 2, 2026 * 12 + 3, 2026 * 12 + 4])
+        XCTAssertEqual(plan.months?.map(\.spent), [3_000, 0, 0])
+        XCTAssertEqual(plan.months?.map(\.fp), [84, 100, 100])
+        XCTAssertEqual(plan.fp, 100)
+        plan.remove(try XCTUnwrap(plan.expenses?.first?.id), calendar: cal)
+        XCTAssertEqual(plan.expenses?.count, 3)
+        XCTAssertTrue(plan.valid)
+
+        // Saves from before 1.8 have only the total.
+        let old = Data(#"{"settings":{"allowance":70000,"buffer":10000,"luxury":0},"month":24312,"openingFP":84,"spent":4200}"#.utf8)
+        var opened = try JSONDecoder().decode(MonthlyFinances.self, from: old)
+        XCTAssertTrue(opened.valid)
+        XCTAssertNil(opened.expenses)
+        try opened.record(100, at: noon(3, 4))
+        XCTAssertEqual(opened.spent, 4_300)
+        XCTAssertEqual(opened.expenses?.count, 1)
+
+        // A clock set far ahead can't fill the save.
+        plan.advance(to: cal.date(byAdding: .year, value: 900, to: noon(6, 1))!, calendar: cal)
+        XCTAssertEqual(plan.months?.count, MonthlyFinances.history)
+        XCTAssertTrue(plan.valid)
     }
 
     @MainActor func testRecordExpenseShortcutAndPersistence() throws {
