@@ -1,0 +1,202 @@
+{
+  "default": ["LifeRPGTests/*", "@smoke"],
+  "groups": {
+    "smoke": [
+      "testCreateAndCompleteQuest",
+      "testCharacterQuest",
+      "testTraits",
+      "testAssets"
+    ],
+    "home": [
+      "testHealingAndMaintenanceFilters",
+      "testHealingFromFilteredHome",
+      "testTrainingAndAvailableSwipes",
+      "testCompactCards",
+      "testHomeScrollClearsBottomBar",
+      "testDomainShortcuts",
+      "testHomeMenuAndQuestLog",
+      "testLoadoutFiltersAndHealthNavigation",
+      "testCriticalRecovery",
+      "testCreateAndCompleteQuest"
+    ],
+    "fetch": [
+      "testFetchLocksCompletionAcrossTypesAndBackups",
+      "testFetchRepeatsNoRiskOrLateDamage",
+      "testTrainingFetchRequiresBothInEitherOrder"
+    ],
+    "fetchScreens": [
+      "testFetchMaintenanceAndHealing",
+      "testFetchQuantities",
+      "testCreateFetchQuest",
+      "testTrainingFetch",
+      "testTrainingFetchSessionsFirst"
+    ],
+    "training": [
+      "testOnlyPracticeAdvancesExperience",
+      "testTrainingFetchRequiresBothInEitherOrder",
+      "testClassProgressByTimestampAcrossSkills",
+      "testDailyPracticeReturnsAtLocalMidnight",
+      "testTrainingSessionMilestones",
+      "testPracticeScheduleAndProgress"
+    ],
+    "trainingScreens": [
+      "testFinishTraining",
+      "testCreateTrainingQuest",
+      "testTrainingFetch",
+      "testTrainingFetchSessionsFirst",
+      "testTrainingAndAvailableSwipes"
+    ],
+    "traits": [
+      "testHabitCardShowsOnlyAvailableTraitProgress",
+      "testTraitBonusEveryFiveRanks",
+      "testHabitRestorationIsOptional",
+      "testTraitDailyAwardAndDecay",
+      "testTraitBonusesOnlyOnFirstVisitToMilestone",
+      "testClassTaskMigrationKeepsDueDateAndExistingTraitSeparate",
+      "testLegacyTasksCannotChangeFP",
+      "testProgressionAndCompletion"
+    ],
+    "traitScreens": [
+      "testTraits",
+      "testFirstHabitFromHome",
+      "testHabitDoesNotAwardExperience"
+    ],
+    "rewards": [
+      "testRewardRangeRolls", "testRewardBudgetAndRollover",
+      "testMoneyRollChoosesBucketsOrWishlist", "testRewardTableMigration",
+      "testMaintenanceAndHealingPresentPlans",
+      "testCharacterQuests",
+      "testTraitBonusEveryFiveRanks",
+      "testTrainingSessionMilestones"
+    ],
+    "rewardScreens": ["testRewardChest", "testCharacterQuest"],
+    "assets": [
+      "testAssetPhotoBackup",
+      "testRecurringMaintenanceWindowAndBackup",
+      "testMaintenanceOverlapAndDeletion",
+      "testAssetValuation",
+      "testMaintenanceDeadlinesAndBackup",
+      "testMaintenanceAndHealingPresentPlans",
+      "testFetchRepeatsNoRiskOrLateDamage"
+    ],
+    "assetScreens": ["testRepeatAndDeleteAsset", "testAssets"],
+    "classScreens": ["testFirstClassMeasurement", "testClassDashboard"],
+    "finances": [
+      "testMonthlySpendingSettlement",
+      "testRecordExpenseShortcutAndPersistence",
+      "testLegacyTasksCannotChangeFP"
+    ],
+    "shortcuts": [
+      "testShortcutCreationAndPersistence",
+      "testShortcutInvalidInputDoesNotSave",
+      "testShortcutTitlePrompt",
+      "testRecordExpenseShortcutAndPersistence"
+    ],
+    "saves": [
+      "testBackupRoundTripAndInvalidReference",
+      "testLegacyWebBackup",
+      "testBadgeTracksQuestChanges",
+      "testLocalPersistenceAndImport"
+    ],
+    "health": [
+      "testHealthAtBoundaries",
+      "testHealingWithoutClassAndNoDuplicateCredit",
+      "testHealingCapAndValidation",
+      "testDailyDamageDoesNotStackAndFloorHasNoDebt",
+      "testRecoveryPrioritizesOverdueDamageToSelectedDomain",
+      "testCharacterSheetEffectsExpireAndSurviveBackup"
+    ],
+    "portraits": ["testPortraitSliders", "testAvatarAndHUD", "testHaircuts"]
+  },
+  "files": {
+    "LifeRPG/App/LifeRPGApp.swift": [
+      "@smoke",
+      "testHomeMenuAndQuestLog",
+      "testBadgeTracksQuestChanges"
+    ],
+    "LifeRPG/App/QuestIntents.swift": ["@shortcuts"],
+    "LifeRPG/Core/Models.swift": ["LifeRPGTests/*", "@smoke"],
+    "LifeRPG/Core/Rules.swift": [
+      "LifeRPGTests/*",
+      "@smoke",
+      "testCriticalRecovery"
+    ],
+    "LifeRPG/Core/Store.swift": [
+      "LifeRPGTests/*",
+      "@saves",
+      "@health",
+      "@smoke"
+    ],
+    "LifeRPG/Core/Assets.swift": ["@assets", "@assetScreens"],
+    "LifeRPG/Core/CharacterQuests.swift": [
+      "testCharacterQuests",
+      "testClassQuestMigrationPreservesHistoryAndDamage",
+      "@fetch",
+      "@rewards",
+      "testCharacterQuest"
+    ],
+    "LifeRPG/Core/ClassProgress.swift": [
+      "testClassProgressByTimestampAcrossSkills",
+      "testClassMeasurementsBackupValidation",
+      "@classScreens"
+    ],
+    "LifeRPG/Core/Fetch.swift": ["@fetch", "@fetchScreens"],
+    "LifeRPG/Core/Finances.swift": ["@finances", "testFinancialAllowance"],
+    "LifeRPG/Core/Rewards.swift": ["@rewards", "@rewardScreens"],
+    "LifeRPG/Core/Training.swift": ["@training", "@trainingScreens"],
+    "LifeRPG/Core/Traits.swift": ["@traits", "@traitScreens"],
+    "LifeRPG/Views/AssetsView.swift": ["@assetScreens", "testAssetPhotoBackup"],
+    "LifeRPG/Views/CharacterQuestViews.swift": [
+      "testCharacterQuest",
+      "testCreateFetchQuest",
+      "testCompactCards",
+      "testCreateAndCompleteQuest"
+    ],
+    "LifeRPG/Views/ClassProgressView.swift": ["@classScreens"],
+    "LifeRPG/Views/ClassesView.swift": [
+      "testClassDashboard",
+      "testCreateAndCompleteQuest"
+    ],
+    "LifeRPG/Views/FetchViews.swift": ["@fetchScreens"],
+    "LifeRPG/Views/FilesAndShopping.swift": [
+      "testHomeMenuAndQuestLog",
+      "@saves"
+    ],
+    "LifeRPG/Views/FinanceViews.swift": [
+      "testFinancialAllowance",
+      "testDomainShortcuts",
+      "testLoadoutFiltersAndHealthNavigation"
+    ],
+    "LifeRPG/Views/MoreView.swift": [
+      "testDomainShortcuts",
+      "testHomeMenuAndQuestLog",
+      "testDomainHealingIsIndependent",
+      "testLoadoutFiltersAndHealthNavigation",
+      "testCharacterSheet"
+    ],
+    "LifeRPG/Views/PortraitStudio.swift": ["@portraits", "testPortraitBackup"],
+    "LifeRPG/Views/PresentPreview.swift": [
+      "testAwardAnimation",
+      "@rewardScreens"
+    ],
+    "LifeRPG/Views/QuestCompletion.swift": [
+      "testAwardAnimation",
+      "testCharacterQuest",
+      "testFinishTraining",
+      "testHabitDoesNotAwardExperience",
+      "testCreateAndCompleteQuest"
+    ],
+    "LifeRPG/Views/RewardsView.swift": ["@rewardScreens"],
+    "LifeRPG/Views/RootView.swift": ["@home", "testCharacterSheet"],
+    "LifeRPG/Views/TrainingViews.swift": ["@trainingScreens"],
+    "LifeRPG/Views/TraitViews.swift": ["@traitScreens"],
+    "LifeRPG/Resources/shoppingPriceCatalog.json": ["testHomeMenuAndQuestLog"],
+    "LifeRPG/Resources/New Quest.shortcut": ["testHomeMenuAndQuestLog"],
+    "LifeRPG/Resources/Assets.xcassets/*": [],
+    "LifeRPG.xcodeproj/*": [
+      "testLocalPersistenceAndImport",
+      "testCreateAndCompleteQuest"
+    ],
+    "LifeRPGTests/legacy-v1.json": ["testLegacyWebBackup"]
+  }
+}

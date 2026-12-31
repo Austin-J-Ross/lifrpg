@@ -188,7 +188,7 @@ enum Backup {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(state)
-        // The web app requires class and skill references on every ordinary quest.
+        // Version 2 backups require class and skill references on every ordinary quest.
         guard state.quests.contains(where: { $0.healingDomain != nil || $0.maintenance != nil || $0.character != nil }) else { return data }
         guard var raw = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let quests = raw["quests"] as? [[String: Any]] else { throw SaveError.invalid("Invalid quests.") }
