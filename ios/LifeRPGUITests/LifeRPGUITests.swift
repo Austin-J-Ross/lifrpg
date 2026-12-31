@@ -658,9 +658,9 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(bucket.waitForNonExistence(timeout: 5))
         capture("Removed")
 
-        let add = app.buttons["Add treat"]
-        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
-        add.tap()
+        let addTreat = app.buttons["Add treat"]
+        for _ in 0..<4 where !addTreat.isHittable { app.swipeUp() }
+        addTreat.tap()
         let treat = app.textFields["Treat name"]
         XCTAssertTrue(treat.waitForExistence(timeout: 5))
         treat.tap()
