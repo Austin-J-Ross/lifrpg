@@ -194,15 +194,16 @@ struct CharacterQuestEditor: View {
     }
 
     private var damage: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        let affected = options.targets.filter(store.state.questDomains.contains)
+        return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("Damage domain").font(.subheadline.bold())
                 Spacer()
-                Text(options.targets.isEmpty ? "No damage" : options.targets.map(\.rawValue).joined(separator: ", ")).font(.footnote).foregroundStyle(RPGTheme.muted)
+                Text(affected.isEmpty ? "No damage" : affected.map(\.rawValue).joined(separator: ", ")).font(.footnote).foregroundStyle(RPGTheme.muted)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: type.isAccessibilitySize ? 1 : 3)) {
                 QuestChoice(selected: options.domain == nil, action: { options.domain = nil }) { Text("None").font(.subheadline) }
-                ForEach(Domain.taskDomains) { domain in
+                ForEach(store.state.questDomains) { domain in
                     QuestChoice(selected: options.targets.contains(domain), tint: domain.meterColor, action: { options.domain = domain }) {
                         HStack(spacing: 5) {
                             Image(systemName: domain.hudSymbol).foregroundStyle(domain.meterColor)
@@ -211,8 +212,8 @@ struct CharacterQuestEditor: View {
                     }.accessibilityLabel(domain.rawValue + " damage")
                 }
             }
-            if !options.targets.isEmpty {
-                let points = options.targets.map(\.points).joined(separator: ", ")
+            if !affected.isEmpty {
+                let points = affected.map(\.points).joined(separator: ", ")
                 Stepper("−\(options.dailyDamage) \(points) per overdue day", value: $options.dailyDamage, in: 1...100)
                     .font(.subheadline).foregroundStyle(RPGTheme.muted)
             }

@@ -16,6 +16,7 @@ struct SettingsView: View {
                 }
                 NavigationLink("Profile") { ProfileView() }
                 NavigationLink("Completion sound") { SoundView() }
+                NavigationLink("Check-in reminders") { CheckInReminderSettings() }
                 NavigationLink("Badge settings") { BadgeSettingsView() }
             }.listRowBackground(RPGTheme.panel)
             Section("Data") {
@@ -47,6 +48,14 @@ struct ReleaseNote: Identifiable {
 
     static let recent = Array(all.prefix(3))
     static let all = [
+        ReleaseNote(version: "1.3", date: "Dec 31, 2026", changes: [
+            "MP is now modelled from your sleep. The morning check-in records the night, and naps and caffeine count too.",
+            "Check in three times a day on two scales: upset to happy, and fighting sleep to fully awake. Both move MP by a few points, and what you report is drawn against the model.",
+            "The Mental page shows one MP bar and one line; the question mark opens the working behind it.",
+            "Log caffeine from a shelf of drinks, and log any past night's sleep.",
+            "See sleep by night and modelled MP through any day under Mental → Sleep and MP.",
+            "Below 80 MP, Home suggests healing. About explains the model and what it can't do."
+        ]),
         ReleaseNote(version: "1.2", date: "Dec 30, 2026", changes: [
             "Presents are now loot boxes. Each one gives a reward and has two chances at a bonus.",
             "Add small treats, like a piece of candy, with an optional daily limit. Any loot box can include one as a bonus.",
@@ -85,6 +94,20 @@ struct AboutView: View {
                 Section {
                     ForEach(note.changes, id: \.self) { Text($0) }
                 } header: { Text("New in \(note.version) · \(note.date)") }
+            }.listRowBackground(RPGTheme.panel)
+            Section("How MP is worked out") {
+                Text("MP is a rough, qualitative reading, not a measurement of you. It comes from a published fatigue model rather than from how LifeRPG feels about your day, but the number is a rule of thumb and nothing here is a safety check.")
+                Text("SAFTE (Hursh and others, 2004) carries a sleep reservoir. Being awake drains it, sleep refills it faster when your body clock favours sleep and when you are further behind, and the body clock adds a swing that peaks in the early evening. The score is its effectiveness, on 0 to 100.")
+                Text("Caffeine uses the dose-response model of Ramakrishnan and others (2014), which hides part of the shortfall rather than filling it. How you feel is the part you report: mood, and how tired or alert you are, each moving MP by the amounts you set under Check-ins.")
+                Text("80 and 70 MP are where Williamson and Feyer (2000) found 17 and 19 hours awake perform like a blood alcohol of 0.05% and 0.1%.")
+            }.listRowBackground(RPGTheme.panel)
+            Section("What the model can't do") {
+                Text("A night you don't log is assumed to be your recent average, so missing days flatten the picture.")
+                Text("Caffeine lands the moment you log it. A real drink takes 30 to 45 minutes to arrive, and the model was fitted to reaction-time lapses in people kept awake, not to everyday days.")
+                Text("Grogginess after waking is switched off for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking as the model does.")
+                Text("The reservoir moves slowly, so a run of short nights shows up as a few points, not a collapse. Sleep quality, alcohol, illness, caffeine tolerance, shift work and time zones are not modelled at all.")
+                Text("It was not fitted to you, which is why the Sleep and MP graph marks what you reported against the modelled line. A gap that persists means the model has you wrong, or that you have stopped noticing your own state, which is what happens under a run of short nights.")
+                Text("Nothing here is medical advice, and no number here should decide whether you drive, work or anything else that matters.")
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {
                 Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")
@@ -190,44 +213,49 @@ private struct DomainHealthSection: View {
     var body: some View {
         let reading = store.state.reading(domain)
         Section {
-            HStack(spacing: 14) {
-                HealthRing(domain: domain, hp: reading.hp)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(domain.rawValue) health").font(.custom("Georgia", size: 19, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
-                    Text("\(reading.hp) / 100 \(domain.points)").font(.subheadline).foregroundStyle(RPGTheme.muted)
-                }
-            }.padding(.vertical, 6)
-            Button {
-                amount = String(reading.healing)
-                editing = true
-            } label: {
-                HStack {
-                    Text("Daily healing").foregroundStyle(RPGTheme.ink)
-                    Spacer()
-                    Text("+\(reading.healing) \(domain.points)").foregroundStyle(domain.meterColor)
-                    Image(systemName: "pencil").foregroundStyle(RPGTheme.gold)
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    PointsBar(domain: domain, points: reading.hp)
+                    Text("Quest damage applies at midnight. Healing applies at 7 a.m.")
+                        .font(.subheadline).foregroundStyle(RPGTheme.muted)
+                }.padding(16).metalPanel()
+                VStack(alignment: .leading, spacing: 8) {
+                    PanelHeading("Healing")
+                    VStack(spacing: 0) {
+                        Button {
+                            amount = String(reading.healing)
+                            editing = true
+                        } label: {
+                            StatRow(name: "Daily healing", value: "+\(reading.healing) \(domain.points)",
+                                    icon: "cross.case", tint: domain.meterColor)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("dailyHealing")
+                        .accessibilityLabel("Daily healing")
+                        .accessibilityValue("\(reading.healing) \(domain.points)")
+                        .alert("\(domain.rawValue) healing", isPresented: $editing) {
+                            TextField("Points per day", text: $amount).keyboardType(.numberPad)
+                            Button("Cancel", role: .cancel) {}
+                            Button("Save") {
+                                guard let healing else { return }
+                                store.change { state in
+                                    var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
+                                    health.domains[domain.rawValue, default: DomainReading()].healing = healing
+                                    state.domainHealth = health
+                                }
+                            }.disabled(healing == nil)
+                        } message: {
+                            Text("Restore 0–100 \(domain.points) each day at 7 a.m. local time.")
+                        }
+                    }.padding(.horizontal, 14).metalPanel()
                 }
             }
-            .accessibilityIdentifier("dailyHealing")
-            .accessibilityLabel("Daily healing")
-            .accessibilityValue("\(reading.healing) \(domain.points)")
-            .alert("\(domain.rawValue) healing", isPresented: $editing) {
-                TextField("Points per day", text: $amount).keyboardType(.numberPad)
-                Button("Cancel", role: .cancel) {}
-                Button("Save") {
-                    guard let healing else { return }
-                    store.change { state in
-                        var health = state.domainHealth ?? DomainHealth(at: Rules.millis())
-                        health.domains[domain.rawValue, default: DomainReading()].healing = healing
-                        state.domainHealth = health
-                    }
-                }.disabled(healing == nil)
-            } message: {
-                Text("Restore 0–100 \(domain.points) each day at 7 a.m. local time.")
-            }
-        } footer: {
-            Text("Quest damage applies at midnight. Healing applies at 7 a.m.")
-        }.listRowBackground(RPGTheme.panel)
+            .padding(.vertical, 4)
+            .foregroundStyle(RPGTheme.ink)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+        .listRowSeparator(.hidden)
     }
 }
 
@@ -267,16 +295,27 @@ struct StatsView: View {
             if kind == .life {
                 FinanceSections()
             } else {
-                DomainHealthSection(domain: kind.domain)
+                if kind == .mental && store.state.tracksMental { MentalPointsSection() }
+                else { DomainHealthSection(domain: kind.domain) }
+                if kind == .mental && !store.state.tracksMental { CheckInLinks() }
             }
             if kind == .physical {
                 Section {
-                    PortraitView(profile: store.state.profile, size: 110).frame(maxWidth: .infinity)
-                    Picker("Units", selection: $units) { Text("Imperial").tag("imperial"); Text("Metric").tag("metric") }
-                        .onChange(of: units) { _, value in store.change { state in
-                            var p = state.physical ?? PhysicalProfile(); p.units = value; state.physical = p
-                        } }
+                    VStack(spacing: 12) {
+                        PortraitView(profile: store.state.profile, size: 110).frame(maxWidth: .infinity)
+                        Picker("Units", selection: $units) { Text("Imperial").tag("imperial"); Text("Metric").tag("metric") }
+                            .pickerStyle(.segmented)
+                            .onChange(of: units) { _, value in store.change { state in
+                                var p = state.physical ?? PhysicalProfile(); p.units = value; state.physical = p
+                            } }
+                    }
+                    .padding(16).metalPanel()
+                    .padding(.vertical, 4)
+                    .foregroundStyle(RPGTheme.ink)
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                .listRowSeparator(.hidden)
             }
             if kind == .life {
                 Section {
@@ -288,28 +327,50 @@ struct StatsView: View {
                 }.listRowBackground(RPGTheme.panel)
             } else {
                 ForEach(kind.groups, id: \.0) { group in
-                    Section(group.0) { statRows(group) }
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            PanelHeading(group.0)
+                            VStack(spacing: 0) { statRows(group) }.padding(.horizontal, 14).metalPanel()
+                        }
+                        .padding(.vertical, 4)
+                        .foregroundStyle(RPGTheme.ink)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                    .listRowSeparator(.hidden)
                 }
             }
             if kind != .life {
-                Section("Status log") {
-                    Button("Add log", systemImage: "plus") { logTitle = ""; logMessage = ""; logging = true }
-                    if kind == .physical {
-                        ForEach(store.state.physical?.statuses ?? []) { log in
-                            VStack(alignment: .leading) {
-                                Text(log.section).font(.headline); Text(log.message)
-                                Text(Rules.date(log.at), style: .date).font(.caption).foregroundStyle(.secondary)
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PanelHeading("Status log")
+                        VStack(spacing: 0) {
+                            Button { logTitle = ""; logMessage = ""; logging = true } label: {
+                                Label("Add log", systemImage: "plus").font(.subheadline.bold())
+                                    .foregroundStyle(RPGTheme.gold)
+                                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if kind == .physical {
+                                ForEach(store.state.physical?.statuses ?? []) { log in
+                                    Divider()
+                                    logEntry(title: log.section, body: log.message,
+                                             note: Rules.date(log.at).formatted(date: .abbreviated, time: .omitted))
+                                }
+                            } else {
+                                ForEach(store.state.mental?.logs ?? []) { log in
+                                    Divider()
+                                    logEntry(title: log.title, body: log.description, note: log.sentiment)
+                                }
                             }
-                        }
-                    } else {
-                        ForEach(store.state.mental?.logs ?? []) { log in
-                            VStack(alignment: .leading) {
-                                Text(log.title).font(.headline); Text(log.description)
-                                Text(log.sentiment).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        }.padding(.horizontal, 14).metalPanel()
                     }
+                    .padding(.vertical, 4)
+                    .foregroundStyle(RPGTheme.ink)
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                .listRowSeparator(.hidden)
             }
         }
         .rpgPage()
@@ -369,10 +430,32 @@ struct StatsView: View {
         }
     }
     @ViewBuilder private func statRows(_ group: (String, [(String, String)])) -> some View {
-        ForEach(group.1, id: \.0) { field in
-            LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
+        if kind == .life {
+            ForEach(group.1, id: \.0) { field in
+                LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
+            }
+            Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
+        } else {
+            ForEach(group.1, id: \.0) { field in
+                StatRow(name: field.1, value: display(field.0, currency: false),
+                        tint: kind.domain.meterColor, showsChevron: false)
+                    .accessibilityIdentifier("stat." + field.0)
+                Divider()
+            }
+            Button { beginEdit(group.1); editing = true } label: {
+                Label("Edit \(group.0)", systemImage: "pencil").font(.subheadline.bold())
+                    .foregroundStyle(RPGTheme.gold)
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
         }
-        Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
+    }
+
+    private func logEntry(title: String, body: String, note: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.body.weight(.medium))
+            Text(body).font(.subheadline).foregroundStyle(RPGTheme.muted)
+            Text(note).font(.caption).foregroundStyle(RPGTheme.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
     }
 
     private func label(_ key: String) -> String { kind.groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }
@@ -469,7 +552,7 @@ struct BadgeSettingsView: View {
     var body: some View {
         Form {
             Text("The app icon badge shows your outstanding quest count.")
-            Button("Request badge permission") { Task { await store.requestBadge() } }
+            Button("Request notification permission") { Task { await store.requestBadge() } }
             Button("Open iPhone settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
             }

@@ -1253,4 +1253,56 @@ extension LifeRPGUITests {
         XCTAssertTrue(app.navigationBars["Healing quest"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
     }
+
+    func testMentalCheckIn() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot"]
+        app.launch()
+        app.buttons["domainShortcut.Mental"].tap()
+        let start = app.buttons["Check in now"]
+        for _ in 0..<4 where !start.isHittable { app.swipeUp() }
+        start.tap()
+        XCTAssertTrue(app.buttons["saveCheckIn"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["saveCheckIn"].isEnabled)
+        // The sleep question only appears in the morning check-in.
+        if app.buttons["I don't know"].exists { app.buttons["I don't know"].tap() }
+        // The two scales: fourth step from upset, seventh step of alertness.
+        let mood = app.descendants(matching: .any)["moodRow"].firstMatch
+        XCTAssertTrue(mood.waitForExistence(timeout: 5))
+        mood.coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 9, dy: 0.8)).tap()
+        let alert = app.descendants(matching: .any)["alertRow"].firstMatch
+        alert.coordinate(withNormalizedOffset: CGVector(dx: 6.5 / 9, dy: 0.8)).tap()
+        let result = app.staticTexts["checkInResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.label.hasSuffix("Strained") || result.label.hasSuffix("Clear")
+                      || result.label.hasSuffix("Depleted"), result.label)
+        captureScreen("MoodScales")
+        app.buttons["saveCheckIn"].tap()
+        let points = app.descendants(matching: .any)["mentalPoints"].firstMatch
+        XCTAssertTrue(points.waitForExistence(timeout: 5))
+        XCTAssertTrue(points.value as? String == nil || (points.value as! String).contains("of 100 MP"),
+                      String(describing: points.value))
+        XCTAssertFalse(app.buttons["dailyHealing"].exists)
+        captureScreen("MentalPoints")
+
+        // The question mark opens the working, and everything that only reports.
+        app.buttons["mentalDetail"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["mentalBreakdown"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("MentalDetail")
+
+        // Logging a nap, and the sleep graph, both from inside it.
+        let nap = app.buttons["logNapHere"]
+        for _ in 0..<4 where !nap.isHittable { app.swipeUp() }
+        nap.tap()
+        XCTAssertTrue(app.buttons["saveNap"].waitForExistence(timeout: 5))
+        captureScreen("Nap")
+        app.buttons["saveNap"].tap()
+        let graph = app.buttons["sleepAndMP"]
+        for _ in 0..<4 where !graph.isHittable { app.swipeUp() }
+        XCTAssertTrue(graph.waitForExistence(timeout: 5))
+        graph.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sleepBars"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("SleepAndMP")
+    }
 }

@@ -84,6 +84,8 @@ struct RootView: View {
         return []
     }()
 
+    @ObservedObject private var checkIns = CheckInPrompt.shared
+
     private func shortcut(_ title: String, _ icon: String, _ route: [Destination]) -> some View {
         Button { path = route } label: {
             VStack(spacing: 4) {
@@ -107,6 +109,8 @@ struct RootView: View {
             shortcut("Rewards", "", [.treasure])
         }
         .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
+        // Five fixed slots: past this size the icons and names collide.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.horizontal, 8).padding(.vertical, 9)
         .background(RPGTheme.panel.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(RPGTheme.line).frame(height: 1) }
@@ -139,6 +143,13 @@ struct RootView: View {
         .alert("LifeRPG", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK", role: .cancel) { store.error = nil }
         } message: { Text(store.error ?? "") }
+        .onReceive(checkIns.$requested) { slot in
+            guard let slot else { return }
+            Task { @MainActor in
+                checkIns.requested = nil
+                await checkIns.present(slot, store: store)
+            }
+        }
     }
 }
 
@@ -193,7 +204,7 @@ extension Domain {
     }
 }
 
-private struct MeterTrack: Shape {
+struct MeterTrack: Shape {
     var fraction: CGFloat = 1
 
     func path(in rect: CGRect) -> Path {
@@ -206,6 +217,37 @@ private struct MeterTrack: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
         path.closeSubpath()
         return path
+    }
+}
+
+/// The character screen's health bar, for any screen that shows one domain's
+/// points on its own.
+struct PointsBar: View {
+    let domain: Domain
+    let points: Int
+    var showsLabel = true
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if showsLabel {
+                Text(domain.points)
+                    .font(.system(.headline, design: .rounded, weight: .heavy))
+                    .foregroundStyle(domain.meterColor)
+                    .fixedSize()
+            }
+            ZStack {
+                MeterTrack().fill(.black.opacity(0.65))
+                MeterTrack(fraction: CGFloat(min(100, max(0, points))) / 100).fill(domain.meterColor.gradient)
+                MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
+            }.frame(height: 13)
+            Text("\(points)/100").font(.subheadline.bold().monospacedDigit())
+                .foregroundStyle(RPGTheme.ink)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .frame(minHeight: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(domain.rawValue) health")
+        .accessibilityValue("\(points) of 100 \(domain.points)")
     }
 }
 
@@ -281,7 +323,7 @@ private struct CharacterBanner: View {
                     let reading = store.state.reading(domain)
                     let meter = meter(domain, hp: reading.hp)
                     Group {
-                        if domain != .financial && reading.critical {
+                        if domain != .financial && store.state.needsHealing(domain) {
                             Button { focus = domain } label: { meter }
                                 .accessibilityLabel("\(domain.rawValue) recovery")
                         } else {
@@ -312,6 +354,50 @@ private struct CharacterBanner: View {
         #if DEBUG
         .fullScreenCover(isPresented: $previewPresents) { PresentPreview() }
         #endif
+    }
+}
+
+/// The gold Georgia heading that sits above every panel.
+struct PanelHeading: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title).font(.custom("Georgia", size: 21, relativeTo: .headline))
+            .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The character sheet's row: an icon, a name, its value and a chevron.
+/// Every panel of rows in the app is built from this, so they stay alike.
+struct StatRow: View {
+    let name: String
+    let value: String
+    /// Empty leaves the icon column out, for rows that are all alike.
+    var icon: String = ""
+    var tint: Color = RPGTheme.gold
+    var showsChevron = true
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 10) {
+            // At the largest text sizes the icon only crowds the words.
+            if !icon.isEmpty, !typeSize.isAccessibilitySize {
+                Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
+            }
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
+                AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                Text(name).font(.body.weight(.medium)).foregroundStyle(RPGTheme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !value.isEmpty {
+                    Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(tint).layoutPriority(1)
+                }
+            }
+            if showsChevron {
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted).accessibilityHidden(true)
+            }
+        }.multilineTextAlignment(.leading).padding(.vertical, 8).frame(minHeight: 46).contentShape(Rectangle())
     }
 }
 
@@ -407,17 +493,7 @@ private struct CharacterSheet: View {
     }
 
     private func summaryRow(_ name: String, value: String, icon: String, tint: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
-                AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                Text(name).font(.body.weight(.medium)).foregroundStyle(RPGTheme.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(tint).layoutPriority(1)
-            }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted).accessibilityHidden(true)
-        }.multilineTextAlignment(.leading).padding(.vertical, 8).frame(minHeight: 46).contentShape(Rectangle())
+        StatRow(name: name, value: value, icon: icon, tint: tint)
     }
 
     private func addButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
@@ -427,10 +503,7 @@ private struct CharacterSheet: View {
         }.accessibilityIdentifier(id)
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title).font(.custom("Georgia", size: 21, relativeTo: .headline))
-            .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
-    }
+    private func heading(_ title: String) -> some View { PanelHeading(title) }
 }
 
 extension QuestKind {
@@ -562,10 +635,10 @@ private struct QuestDetails: View {
             if let end = job.damageAt { return "Damage " + CardDate.compact(Rules.date(end)) }
             return job.mode == .improve ? "Repair or upgrade" : nil
         }
-        if let domain = quest.healingDomain, domain != .financial, let size = quest.size {
+        if let domain = quest.healingDomain, store.state.questDomains.contains(domain), let size = quest.size {
             return "+\(size.healingHP) \(domain.points)"
         }
-        guard quest.fetch == nil, !quest.noDamage, quest.rate > 0, let domains = quest.damageTargets?.filter({ $0 != .financial }), !domains.isEmpty else { return nil }
+        guard quest.fetch == nil, !quest.noDamage, quest.rate > 0, let domains = quest.damageTargets?.filter(store.state.questDomains.contains), !domains.isEmpty else { return nil }
         return "−\(quest.rate) \(domains.map(\.points).joined(separator: ", "))/day"
     }
 }
@@ -690,10 +763,9 @@ struct QuestsView: View {
     @State private var focus: Domain?
 
     private var critical: Domain? {
-        if let focus, focus != .financial, store.state.reading(focus).critical { return focus }
+        if let focus, focus != .financial, store.state.needsHealing(focus) { return focus }
         return Domain.taskDomains.first {
-            let reading = store.state.reading($0)
-            return reading.critical && reading.recoveryDismissed != true
+            store.state.needsHealing($0) && store.state.reading($0).recoveryDismissed != true
         }
     }
 
@@ -969,6 +1041,14 @@ private struct RecoveryCard: View {
                         Image(systemName: "chevron.right")
                     }.frame(minHeight: 44)
                 }.buttonStyle(.plain)
+            } else if domain == .mental, store.state.tracksMental {
+                let reading = store.state.mentalReading()
+                Text("\(reading.points) MP · \(reading.state.rawValue)").font(.headline).foregroundStyle(domain.meterColor)
+                Text(reading.state.advice)
+                Text(reading.mood < 0 ? "A walk or a talk with someone you trust can help."
+                     : "You're \(reading.debtText) of sleep behind. A nap or an earlier night is what moves this.")
+                    .foregroundStyle(RPGTheme.muted)
+                CheckInButton(title: "Check in again").buttonStyle(.bordered)
             } else {
                 Text("No overdue tasks are causing damage.").font(.subheadline)
             }
@@ -1027,14 +1107,19 @@ private struct HealingEditor: View {
                 Section {
                     PresentOptions(estimate: $present.estimate, overrideTier: $present.overrideTier)
                 }
-                Section("Healing reward") {
+                if !store.state.questDomains.contains(domain) {
+                    Section("Healing") {
+                        Text("This won't change MP by itself. Check in afterward to see if it helped.")
+                            .font(.footnote).foregroundStyle(RPGTheme.muted)
+                    }
+                } else { Section("Healing reward") {
                     let hp = store.state.reading(domain).hp
                     let next = min(100, hp + size.healingHP)
                     LabeledContent(domain.rawValue, value: "\(hp) → \(next) \(domain.points)")
                     ProgressView(value: Double(next), total: 100).tint(.green)
                     Text("Restores up to \(size.healingHP) \(domain.points) on completion. No XP or late penalty.")
                         .font(.footnote).foregroundStyle(RPGTheme.muted)
-                }
+                } }
                 if clean.count > 90 { Text("Use 90 characters or fewer.") }
             }.rpgPage()
             .navigationTitle("Healing quest").navigationBarTitleDisplayMode(.inline)
@@ -1052,7 +1137,7 @@ private struct HealingEditor: View {
                                 state.quests[i] = quest
                             } else {
                                 state.quests.append(quest)
-                                if state.reading(domain).critical {
+                                if state.needsHealing(domain) {
                                     state.domainHealth?.domains[domain.rawValue]?.recoveryDismissed = true
                                 }
                             }

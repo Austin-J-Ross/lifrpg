@@ -21,6 +21,9 @@ struct QuestCompletion: View {
                             ProgressView(value: Double(store.state.reading(domain).hp), total: 100).tint(domain.meterColor)
                         }
                         RewardReveal(reward: reward, tier: quest.present.tier, finished: $finished)
+                        if finished, quest.healingDomain == .mental, store.state.tracksMental {
+                            CheckInButton(title: "Check in now").buttonStyle(.bordered)
+                        }
                         Button(finished ? "Done" : "Skip") {
                             if finished { dismiss() } else { finished = true }
                         }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
@@ -48,9 +51,11 @@ struct QuestCompletion: View {
             Label("\(asset.name) · \(job.stat.rawValue)", systemImage: "hammer.fill").foregroundStyle(RPGTheme.maintenance)
             Text(job.mode == .improve ? "Apply this improvement to the asset." :
                  quest.fetch != nil ? "Finish this maintenance quest." : job.applied ? "Existing damage will remain." : "Clear the risk of damage from this quest.")
-        } else if let domain = quest.healingDomain, domain != .financial, let size = quest.size {
+        } else if let domain = quest.healingDomain, let size = quest.size, domain != .financial {
             let hp = store.state.reading(domain).hp
-            Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) \(domain.points)")
+            if store.state.questDomains.contains(domain) {
+                Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) \(domain.points)")
+            } else { Text("Check in afterward to see if it helped your MP.") }
         }
     }
 
@@ -62,7 +67,7 @@ struct QuestCompletion: View {
             let before = quest.healingDomain.map { state.reading($0).hp }
             Rules.complete(quest.id, in: &state)
             earned = state.quests[i].reward
-            if let before, let domain = quest.healingDomain, domain != .financial { gain = state.reading(domain).hp - before }
+            if let before, let domain = quest.healingDomain, state.questDomains.contains(domain) { gain = state.reading(domain).hp - before }
         }
         guard saved, let earned else {
             failure = store.error ?? "Couldn't complete this quest. Check its requirements and reward table."

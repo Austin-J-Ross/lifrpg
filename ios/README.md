@@ -14,7 +14,30 @@ Capacitor was considered for code reuse. SwiftUI was selected for native iPhone 
 
 The bottom bar has **Home**, **Physical**, **Mental**, **Financial** and **Rewards**. The three domain buttons open their respective stats, even when health is critical. The Home menu contains **Assets**, **Quests**, **Siri & Shortcuts**, **Settings** and **About**. Open **Settings** to change the HUD, profile, completion sound or badge, or to view the error log. **About** shows the build number and build time. Every build gets a new number, so you can check that an update reached the phone. It also lists what changed in the last three versions. **Settings → Backups** lets you export or restore progress. LifeRPG saves locally and excludes its data directory from iPhone backups.
 
-Tap a health bar or open the corresponding domain on the character sheet. For HP and MP, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+Tap a health bar or open the corresponding domain on the character sheet. For HP, and for MP before the first check-in, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+
+## Mental points and check-ins
+
+From the first check-in or recorded night on, MP is modelled rather than reported. Quest damage, habits, healing quests and daily healing no longer change it.
+
+The model is **SAFTE** (Hursh and others, *Aviation, Space and Environmental Medicine* 2004). It carries a sleep reservoir of 2,880 units. Being awake drains it at 0.5 units a minute; sleep refills it faster when the body clock favours sleep and when the debt is larger, up to 4.4 units a minute. The reported score is its effectiveness:
+
+`MP = 100 × reservoir / capacity + clock × (7 + 5 × debt / capacity) − grogginess + caffeine + mood`
+
+- **Clock** is the 24-hour cosine peaking at 18:00 plus the 12-hour harmonic offset by 3 hours.
+- **Grogginess** is up to 5 points at waking, decaying over two hours. It is skipped for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking.
+- **Caffeine** multiplies what is missing, `MP = 100 − (100 − MP) × g`, with `g = 1 / (1 + 9.86·D·e^(−0.49·e^(−1.63·D)·t))` for a dose `D` in grams and `t` hours since. That is Study A of Ramakrishnan and others (*Journal of Sleep Research* 2014). It has no absorption delay, so a drink lands at once.
+- **How you feel** is the part you report. By default very happy is +2, upset is −5 and very upset is −10 across the mood axis, and ±2 at the ends of the tired-to-alert axis. All are interpolated across the nine steps and adjustable under **Mental → Reminders and mood weights**.
+
+What you report on the tired-to-alert axis is also kept as a check on the model: the Sleep and MP graph marks each check-in as a gold dot against the modelled line, and the page shows the average gap over the last fortnight. The modelled figure used for that comparison leaves out what the check-in itself adds, so the two are independent. A persistent gap means either the model has your sleep wrong, or you have stopped noticing: under a run of short nights, self-reported sleepiness flattens out while performance keeps falling (Choudhary and others, 2016).
+
+Thresholds come from Williamson and Feyer (*Occupational and Environmental Medicine* 2000), who found 17 to 19 hours awake performs like a blood alcohol of 0.05%, and longer like 0.1%. Through the model those land at **80** (Strained) and **70** (Depleted). Below 80, Home shows the recovery card.
+
+Nights with nothing logged are assumed to be your recent average, so missing days flatten the picture. A night reported with **I didn't sleep** is not filled in. The model runs over the last 14 days at five-minute steps.
+
+There are two kinds of check-in. The **morning** one assumes you have just woken up, so it asks when you fell asleep and records the night exactly. **Every other** one asks only how you feel, and can log a nap or a caffeinated drink. Reminders stay at three times a day: set them or turn them off under **Mental → Reminders and mood weights** or **Settings → Check-in reminders**.
+
+**Mental → Sleep and MP** draws sleep by night for the last two weeks, with faded bars for nights that were assumed, and modelled MP through any day you tap. Check-ins, sleep, naps, caffeine, mood weights and reminder times are all included in backups.
 
 ## Siri and Shortcuts
 

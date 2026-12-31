@@ -8,6 +8,7 @@ SwiftUI provides native navigation, forms, file import and export, photo selecti
 
 - `ios/LifeRPG/Core/Models.swift` defines the JSON-compatible data model.
 - `ios/LifeRPG/Core/Rules.swift` implements XP, habits and local-time health changes.
+- `ios/LifeRPG/Core/CheckIns.swift` models MP from logged sleep with SAFTE, caffeine and mood, and holds the check-in data.
 - `ios/LifeRPG/Core/Store.swift` validates backups, migrates version 1, saves atomically, and updates the app icon badge.
 - `ios/LifeRPG/Views/` contains the native screens and file workflows.
 - `ios/LifeRPG/Resources/` contains the app icon and the bundled shopping catalog.
@@ -42,7 +43,7 @@ Run tests only on the owner's MacBook. Do not add GitHub workflows that run them
 
 With MobileBuildMCP, set the project path to `ios/LifeRPG.xcodeproj` as an absolute path, scheme to LifeRPG and simulator to iPhone 17 Pro. Use build_run_sim, test_sim and screenshot to verify changes. Debug launch argument `--demo-screenshot` loads a disposable example. Add `--screen-classes` or `--screen-quests` to show those tabs. `--ui-testing` uses a separate temporary store. These modes are absent from Release builds.
 
-The icon badge requires iOS badge permission. The app requests it on first launch. If denied, enable badges in iPhone Settings for LifeRPG. Changes to quests update the count on each successful save. The operating system controls whether the badge is visible.
+The icon badge and the check-in reminders require iOS notification permission. The app requests it on first launch. If denied, enable notifications and badges in iPhone Settings for LifeRPG. Changes to quests update the count on each successful save. The operating system controls whether the badge is visible.
 
 ## Physical iPhone
 

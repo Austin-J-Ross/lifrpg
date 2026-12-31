@@ -17,6 +17,7 @@
       "testHomeMenuAndQuestLog",
       "testLoadoutFiltersAndHealthNavigation",
       "testCriticalRecovery",
+      "testMentalCheckIn",
       "testCreateAndCompleteQuest"
     ],
     "fetch": [
@@ -106,6 +107,12 @@
       "testRecoveryPrioritizesOverdueDamageToSelectedDomain",
       "testCharacterSheetEffectsExpireAndSurviveBackup"
     ],
+    "checkIns": [
+      "testMoodPoints",
+      "testReservoirSetsMentalPoints",
+      "testNapsCaffeineAndMoodMoveMentalPoints",
+      "testSleepGraphSlotsAndBackup"
+    ],
     "portraits": ["testPortraitSliders", "testAvatarAndHUD", "testHaircuts"]
   },
   "files": {
@@ -135,6 +142,7 @@
       "@rewards",
       "testCharacterQuest"
     ],
+    "LifeRPG/Core/CheckIns.swift": ["@checkIns", "@health", "testMentalCheckIn"],
     "LifeRPG/Core/ClassProgress.swift": [
       "testClassProgressByTimestampAcrossSkills",
       "testClassMeasurementsBackupValidation",
@@ -152,6 +160,7 @@
       "testCompactCards",
       "testCreateAndCompleteQuest"
     ],
+    "LifeRPG/Views/CheckInViews.swift": ["testMentalCheckIn", "testDomainShortcuts"],
     "LifeRPG/Views/ClassProgressView.swift": ["@classScreens"],
     "LifeRPG/Views/ClassesView.swift": [
       "testClassDashboard",
@@ -172,6 +181,7 @@
       "testDomainShortcuts",
       "testHomeMenuAndQuestLog",
       "testDomainHealingIsIndependent",
+      "testMentalCheckIn",
       "testLoadoutFiltersAndHealthNavigation",
       "testCharacterSheet"
     ],

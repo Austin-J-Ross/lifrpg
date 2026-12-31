@@ -1295,4 +1295,219 @@ extension RulesTests {
         Rules.complete(quest.id, in: &state)
         XCTAssertEqual(state.reading(.financial).hp, 64)
     }
+
+    func testMoodPoints() {
+        let weights = MoodWeights()
+        XCTAssertEqual([9, 7, 5, 4, 3, 2, 1].map { CheckIn.moodPoints($0, weights) }, [2, 1, 0, -3, -5, -8, -10])
+        let mine = MoodWeights(happy: 6, upset: -10, veryUpset: -30)
+        XCTAssertEqual([9, 5, 3, 1].map { CheckIn.moodPoints($0, mine) }, [6, 0, -10, -30])
+        XCTAssertTrue(mine.valid)
+        XCTAssertFalse(MoodWeights(happy: 2, upset: -10, veryUpset: -5).valid)
+        // How alert you say you feel is a small correction either way.
+        XCTAssertEqual([9, 7, 5, 3, 1].map { CheckIn.alertPoints($0, weights) }, [2, 1, 0, -1, -2])
+        XCTAssertEqual([9, 5, 1].map { CheckIn.alertPoints($0, MoodWeights(alert: 6)) }, [6, 0, -6])
+        XCTAssertEqual([1, 5, 9].map(CheckIn.alertnessAsPoints), [60, 80, 100])
+        XCTAssertEqual([60, 80, 100].map(CheckIn.pointsAsAlertness), [1, 5, 9])
+        XCTAssertEqual([80, 79, 70, 69].map { MentalState(points: $0) }, [.clear, .strained, .strained, .depleted])
+
+        // A time-only picker keeps its day, so a bedtime after waking is the
+        // night before, not a night of no sleep.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let waking = utc.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 7, minute: 55))!
+        let sameDayBedtime = utc.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23, minute: 34))!
+        let moved = CheckIn.before(waking, sameDayBedtime, calendar: utc)
+        XCTAssertEqual(Int(waking.timeIntervalSince(moved) / 60), 8 * 60 + 21)
+        // A bedtime already before waking is left where it is.
+        let night = utc.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 0, minute: 40))!
+        XCTAssertEqual(CheckIn.before(waking, night, calendar: utc), night)
+        // And a time the picker put on an earlier day moves forward, so going
+        // from 11 pm back to 1 am gives the 1 am before waking, not two days of
+        // sleep.
+        let dayBefore = utc.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 1, minute: 0))!
+        XCTAssertEqual(Int(waking.timeIntervalSince(CheckIn.before(waking, dayBefore, calendar: utc)) / 60), 6 * 60 + 55)
+    }
+
+    /// Sleep sets MP, a long day wears it down, and the thresholds sit where
+    /// the alcohol equivalence put them.
+    func testReservoirSetsMentalPoints() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+        }
+        func nights(_ hours: Int) throws -> AppState {
+            var state = AppState()
+            for day in 10...20 {
+                try state.recordSleep(SleepSession(start: Rules.millis(at(day, 7 - hours)), end: Rules.millis(at(day, 7))))
+            }
+            return state
+        }
+        let short = try nights(5), long = try nights(8)
+        let morning = at(20, 9), evening = at(20, 22)
+        XCTAssertGreaterThan(long.mentalReading(at: morning, calendar: calendar).points,
+                             short.mentalReading(at: morning, calendar: calendar).points)
+        XCTAssertGreaterThan(long.mentalReading(at: morning, calendar: calendar).debtMinutes, 0)
+        XCTAssertGreaterThan(short.mentalReading(at: morning, calendar: calendar).debtMinutes,
+                             long.mentalReading(at: morning, calendar: calendar).debtMinutes)
+        // MP falls across a day awake.
+        XCTAssertLessThan(long.mentalReading(at: evening, calendar: calendar).points,
+                          long.mentalReading(at: morning, calendar: calendar).points)
+        XCTAssertEqual(long.mentalReading(at: morning, calendar: calendar).minutesAwake, 120)
+        XCTAssertTrue(long.mentalReading(at: at(20, 3), calendar: calendar).asleep)
+        XCTAssertTrue(long.tracksMental)
+        XCTAssertEqual(long.questDomains, [.physical])
+
+        // Staying up through the night crosses both thresholds.
+        var up = long
+        up.checkInLog.sleep.removeAll { $0.end > Rules.millis(at(20, 8)) }
+        up.recordNoSleep(on: at(21, 6), calendar: calendar)
+        let seventeen = up.mentalReading(at: at(21, 0), calendar: calendar).points // 17 hours awake
+        let twentyone = up.mentalReading(at: at(21, 4), calendar: calendar).points // 21 hours awake
+        XCTAssertLessThan(seventeen, up.mentalReading(at: at(20, 9), calendar: calendar).points)
+        XCTAssertLessThan(twentyone, seventeen)
+        XCTAssertEqual(MentalState(points: twentyone), .depleted)
+        // A night reported as sleepless is not filled in with an average one.
+        XCTAssertTrue(up.sleepRecorded(on: at(21, 9), calendar: calendar))
+    }
+
+    func testNapsCaffeineAndMoodMoveMentalPoints() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+        }
+        var state = AppState()
+        for day in 10...20 {
+            try state.recordSleep(SleepSession(start: Rules.millis(at(day, 1)), end: Rules.millis(at(day, 7))))
+        }
+        let evening = at(20, 21)
+        let plain = state.mentalReading(at: evening, calendar: calendar).points
+
+        var napped = state
+        try napped.recordSleep(SleepSession(start: Rules.millis(at(20, 14)), end: Rules.millis(at(20, 15))))
+        XCTAssertGreaterThan(napped.mentalReading(at: evening, calendar: calendar).points, plain)
+        // Grogginess costs points right after a long nap, but not after a short one.
+        XCTAssertLessThan(napped.mentalReading(at: at(20, 15, 10), calendar: calendar).rested,
+                          napped.mentalReading(at: at(20, 16, 30), calendar: calendar).rested)
+        var dozed = state
+        try dozed.recordSleep(SleepSession(start: Rules.millis(at(20, 14, 45)), end: Rules.millis(at(20, 15))))
+        XCTAssertGreaterThanOrEqual(dozed.mentalReading(at: at(20, 15, 10), calendar: calendar).points,
+                                    state.mentalReading(at: at(20, 15, 10), calendar: calendar).points)
+
+        var drank = state
+        try drank.recordCaffeine(CaffeineDose(at: Rules.millis(at(20, 20)), milligrams: 200, drink: "Large coffee"))
+        let lifted = drank.mentalReading(at: evening, calendar: calendar)
+        XCTAssertGreaterThan(lifted.points, plain)
+        XCTAssertGreaterThan(lifted.caffeineGain, 0)
+        // It wears off, and a bigger cup does more than a small one.
+        XCTAssertEqual(drank.mentalReading(at: at(21, 21), calendar: calendar).points,
+                       state.mentalReading(at: at(21, 21), calendar: calendar).points)
+        XCTAssertLessThan(Fatigue.caffeineFactor(hoursSince: 1, milligrams: 200),
+                          Fatigue.caffeineFactor(hoursSince: 1, milligrams: 100))
+
+        // Mood moves MP by the weights, and only while it is recent.
+        var upset = state
+        try upset.recordCheckIn(CheckIn(at: Rules.millis(at(20, 20, 30)), slot: .night, feeling: 1, alertness: 5))
+        XCTAssertEqual(upset.mentalReading(at: evening, calendar: calendar).points, plain - 10)
+        XCTAssertEqual(upset.mentalReading(at: evening, calendar: calendar).mood, -10)
+        XCTAssertEqual(upset.mentalReading(at: at(21, 12), calendar: calendar).mood, 0)
+        upset.checkInLog.mood.veryUpset = -20
+        XCTAssertEqual(upset.mentalReading(at: evening, calendar: calendar).points, plain - 20)
+
+        // Saying you feel wide awake is worth a couple of points, and the gap
+        // between what you say and what the model says is kept for the graph.
+        var awake = state
+        for hour in [12, 16, 20] {
+            try awake.recordCheckIn(CheckIn(at: Rules.millis(at(20, hour)), slot: .midday, feeling: 5, alertness: 9))
+        }
+        XCTAssertEqual(awake.mentalReading(at: evening, calendar: calendar).points, plain + 2)
+        XCTAssertEqual(awake.mentalReading(at: evening, calendar: calendar).mood, 2)
+        let marks = awake.reportedAgainstModel(for: at(20, 12), calendar: calendar)
+        XCTAssertEqual(marks.count, 3)
+        XCTAssertEqual(marks.map(\.reported), [100, 100, 100])
+        // The model's own figure leaves out what the check-in adds, so the two
+        // are independent.
+        XCTAssertTrue(marks.allSatisfy { $0.modelled < 100 })
+        XCTAssertEqual(awake.modelGap(at: evening, calendar: calendar)?.count, 3)
+        XCTAssertGreaterThan(awake.modelGap(at: evening, calendar: calendar)?.gap ?? 0, 0)
+        XCTAssertNil(state.modelGap(at: evening, calendar: calendar))
+
+        // Quests and daily healing leave MP alone once the model is running.
+        var withQuest = state
+        withQuest.domainHealth = DomainHealth(at: Rules.millis(at(19, 12)))
+        withQuest.domainHealth?.domains["Mental"] = DomainReading(hp: 40)
+        XCTAssertEqual(withQuest.reading(.mental).hp, withQuest.mentalReading().points)
+        let walk = Quest.healing(.mental, title: "Walk", size: .large, due: at(20, 12))
+        withQuest.quests.append(walk)
+        Rules.complete(walk.id, in: &withQuest, now: at(20, 12))
+        XCTAssertEqual(withQuest.reading(.mental).hp, withQuest.mentalReading().points)
+        XCTAssertNil(Rules.recommendedQuest(for: .mental, in: withQuest))
+    }
+
+    func testSleepGraphSlotsAndBackup() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        func at(_ day: Int, _ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
+        var state = AppState()
+        XCTAssertEqual([2, 7, 14, 22].map { state.checkInSlot(at: at(30, $0), calendar: calendar) }, [.night, .morning, .midday, .night])
+        XCTAssertEqual([CheckInSlot.morning, .midday, .night].map(\.kind), [.morning, .anytime, .anytime])
+
+        for (day, hours) in [(27, 5), (28, 6)] {
+            try state.recordSleep(SleepSession(start: Rules.millis(at(day, 7 - hours)), end: Rules.millis(at(day, 7))))
+        }
+        XCTAssertNil(state.averageSleep(at: at(30, 12)))
+        try state.recordSleep(SleepSession(start: Rules.millis(at(29, 0)), end: Rules.millis(at(29, 7))))
+        XCTAssertEqual(state.averageSleep(at: at(30, 12)), 360)
+        XCTAssertTrue(state.sleepRecorded(on: at(29, 20), calendar: calendar))
+        XCTAssertFalse(state.sleepRecorded(on: at(30, 9), calendar: calendar))
+        XCTAssertThrowsError(try state.recordSleep(SleepSession(start: Rules.millis(at(29, 6)), end: Rules.millis(at(29, 9)))))
+
+        // A nap counts as sleep but not as a night.
+        try state.recordSleep(SleepSession(start: Rules.millis(at(29, 14)), end: Rules.millis(at(29, 15))))
+        XCTAssertEqual(state.averageSleep(at: at(30, 12)), 360)
+        XCTAssertEqual(state.napsToday(at: at(29, 20), calendar: calendar).count, 1)
+
+        let nights = state.sleepByNight(days: 4, to: at(30, 12), calendar: calendar)
+        XCTAssertEqual(nights.map(\.logged), [true, true, true, false])
+        XCTAssertEqual(nights.map(\.minutes), [300, 360, 420, 360])
+        XCTAssertEqual(nights.last?.day, calendar.startOfDay(for: at(30, 12)))
+        XCTAssertFalse(state.mentalCurve(for: at(29, 12), calendar: calendar).isEmpty)
+
+        // Logging a night again corrects it rather than clashing with it, and
+        // the nap of that day is left alone.
+        try state.replaceNight(SleepSession(start: Rules.millis(at(28, 23)), end: Rules.millis(at(29, 8))),
+                               calendar: calendar)
+        let corrected = state.sleepByNight(days: 4, to: at(30, 12), calendar: calendar)
+        // The assumed night for today follows the new average, 400 minutes.
+        XCTAssertEqual(corrected.map(\.minutes), [300, 360, 540, 400])
+        XCTAssertEqual(state.napsToday(at: at(29, 20), calendar: calendar).count, 1)
+        // A day said to be sleepless can be corrected too.
+        state.recordNoSleep(on: at(30, 9), calendar: calendar)
+        XCTAssertTrue(state.sleepRecorded(on: at(30, 9), calendar: calendar))
+        state.forgetNight(at(30, 9), calendar: calendar)
+        XCTAssertFalse(state.sleepRecorded(on: at(30, 9), calendar: calendar))
+
+        // What caffeine adds through a day, and the drinks behind it.
+        try state.recordCaffeine(CaffeineDose(at: Rules.millis(at(29, 9)), milligrams: 200, drink: "Large coffee"))
+        XCTAssertEqual(state.caffeine(on: at(29, 12), calendar: calendar).count, 1)
+        XCTAssertTrue(state.caffeine(on: at(28, 12), calendar: calendar).isEmpty)
+        let lift = state.caffeineCurve(for: at(29, 12), calendar: calendar)
+        XCTAssertEqual(lift.count, state.mentalCurve(for: at(29, 12), calendar: calendar).count)
+        XCTAssertEqual(lift.prefix(16).map(\.gain).max(), 0)
+        XCTAssertGreaterThan(lift.map(\.gain).max() ?? 0, 0)
+
+        state.checkInLog.reminders[.midday] = 12 * 60 + 15
+        state.checkInLog.mood.happy = 4
+        try state.recordCheckIn(CheckIn(at: Rules.millis(at(29, 8)), slot: .morning, feeling: 5, alertness: 5, sleepMinutes: 420))
+        try state.recordCaffeine(CaffeineDose(at: Rules.millis(at(29, 9)), milligrams: 95, drink: "Coffee"))
+        let saved = try Backup.decode(Backup.encode(state))
+        XCTAssertEqual(saved.checkIns, state.checkIns)
+        state.checkInLog.caffeine[0].milligrams = 0
+        XCTAssertThrowsError(try Backup.encode(state))
+        state.checkInLog.caffeine[0].milligrams = 95
+        state.checkInLog.mood.veryUpset = 5
+        XCTAssertThrowsError(try Backup.encode(state))
+        XCTAssertThrowsError(try state.recordCheckIn(CheckIn(at: 0, slot: .morning, feeling: 0, alertness: 5)))
+    }
 }
