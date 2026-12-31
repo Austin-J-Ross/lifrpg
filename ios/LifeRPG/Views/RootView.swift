@@ -109,6 +109,8 @@ struct RootView: View {
             shortcut("Rewards", "", [.treasure])
         }
         .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
+        // Five fixed slots: past this size the icons and names collide.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .padding(.horizontal, 8).padding(.vertical, 9)
         .background(RPGTheme.panel.ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(RPGTheme.line).frame(height: 1) }

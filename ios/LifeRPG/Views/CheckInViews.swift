@@ -103,6 +103,7 @@ private struct CheckInScreen: View {
     @State private var adding: MentalExtra?
     @State private var failure: String?
     @State private var showingDetail = false
+    @ScaledMetric(relativeTo: .footnote) private var ring = 28
 
     private var asksSleep: Bool { slot.kind == .morning && !store.state.sleepRecorded(on: Date()) }
     private var sleepMinutes: Int { max(0, Int(wokeUp.timeIntervalSince(fellAsleep) / 60)) }
@@ -227,9 +228,9 @@ private struct CheckInScreen: View {
                     Image(systemName: "questionmark")
                         .font(.footnote.bold())
                         .foregroundStyle(showingDetail ? RPGTheme.gold : RPGTheme.muted)
-                        .frame(width: 28, height: 28)
+                        .frame(width: ring, height: ring)
                         .overlay(Circle().strokeBorder(showingDetail ? RPGTheme.gold : RPGTheme.muted.opacity(0.5)))
-                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .frame(width: max(44, ring), height: max(44, ring), alignment: .trailing)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -704,6 +705,8 @@ struct MentalPointsSection: View {
     @State private var adding: MentalExtra?
     @State private var opening: MentalScreen?
     @State private var showingDetail = false
+    /// The ring around the question mark grows with the text inside it.
+    @ScaledMetric(relativeTo: .footnote) private var ring = 28
 
     var body: some View {
         let reading = store.state.mentalReading()
@@ -752,9 +755,9 @@ struct MentalPointsSection: View {
                     Image(systemName: "questionmark")
                         .font(.footnote.bold())
                         .foregroundStyle(showingDetail ? RPGTheme.gold : RPGTheme.muted)
-                        .frame(width: 28, height: 28)
+                        .frame(width: ring, height: ring)
                         .overlay(Circle().strokeBorder(showingDetail ? RPGTheme.gold : RPGTheme.muted.opacity(0.5)))
-                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .frame(width: max(44, ring), height: max(44, ring), alignment: .trailing)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -956,7 +959,7 @@ private struct MPCurve: View {
     var body: some View {
         GeometryReader { area in
             Canvas { context, size in
-                let left = 28.0, bottom = 18.0
+                let left = 34.0, bottom = 24.0
                 let width = size.width - left, height = size.height - bottom
                 func y(_ mp: Double) -> CGFloat { height * (1 - (min(high, max(low, mp)) - low) / (high - low)) }
                 // The line is placed by the time of day, so a part-finished day
@@ -1000,6 +1003,7 @@ private struct MPCurve: View {
                 }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Modelled MP through the day")
         .accessibilityValue(points.isEmpty ? "No data" :
@@ -1017,7 +1021,7 @@ private struct CaffeineCurve: View {
         let ceiling = Double(max(5, points.map(\.gain).max() ?? 0))
         return Canvas { context, size in
             // The same margins as the MP curve above it, so the hours line up.
-            let left = 28.0, bottom = 18.0, top = 10.0
+            let left = 34.0, bottom = 24.0, top = 10.0
             let width = size.width - left, height = size.height - bottom
             func y(_ gain: Double) -> CGFloat { top + (height - top) * (1 - min(1, max(0, gain / ceiling))) }
             func x(_ hours: Double) -> CGFloat { left + width * CGFloat(min(24, max(0, hours)) / 24) }
@@ -1068,6 +1072,7 @@ private struct CaffeineCurve: View {
                              at: CGPoint(x: place, y: height + 9), anchor: .center)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Caffeine through the day")
         .accessibilityValue(drinks.isEmpty ? "None logged"
