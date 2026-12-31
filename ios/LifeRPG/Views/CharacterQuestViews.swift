@@ -382,11 +382,7 @@ struct RewardReveal: View {
     var body: some View {
         let sample = reward.tier == .legendary && tier != .legendary ? GiftSample.surprise : reward.tier.art
         let name = reward.categoryID.flatMap { store.state.rewardChest?.category($0)?.symbol } ?? "star.fill"
-        let icon = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 48, weight: .medium)).flatMap { image in
-            UIGraphicsImageRenderer(size: image.size).image { _ in
-                image.withTintColor(UIColor(reward.tier.color), renderingMode: .alwaysOriginal).draw(at: .zero)
-            }.cgImage
-        }
+        let icon = rewardArtwork(name, color: UIColor(reward.tier.color))
         return VStack(spacing: 0) {
             TimelineView(.animation(minimumInterval: 1/60, paused: finished || reduceMotion)) { frame in
                 Canvas { context, size in

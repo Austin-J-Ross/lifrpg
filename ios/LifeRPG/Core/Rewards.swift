@@ -262,8 +262,12 @@ extension RewardChest {
         if buckets(.money).isEmpty { categories.append(Self.spendingMoney) }
     }
 
+    // Earlier versions filled the table with these treats. They are never carried over.
+    private static let formerDefaults: Set = ["coffee break", "15 minutes of gaming", "reading time", "favorite snack",
+                                              "dinner out", "movie night", "new game"]
+
     fileprivate mutating func addWishes(_ names: [String]) {
-        var seen = Set(PresentTier.allCases.flatMap(\.examples).map { $0.lowercased() })
+        var seen = Self.formerDefaults
         for name in names where seen.insert(name.lowercased()).inserted {
             wishlist.append(WishlistItem(id: "legacy-wish-\(wishlist.count)", name: name, cents: 0))
         }
@@ -275,17 +279,14 @@ extension AppState {
     var chest: RewardChest {
         if let rewardChest { return rewardChest }
         var result = RewardChest()
-        if rewardTable != nil { result.addWishes(PresentTier.allCases.flatMap(rewards)) }
-        let symbols = ["Coffee break": "cup.and.saucer.fill", "15 minutes of gaming": "gamecontroller.fill",
-                       "Reading time": "book.fill", "Favorite snack": "carrot.fill", "Dinner out": "fork.knife",
-                       "Movie night": "film.fill", "New game": "gamecontroller.fill"]
+        if let rewardTable { result.addWishes(PresentTier.allCases.flatMap { rewardTable[$0.rawValue] ?? [] }) }
         var ids = [String: String]()
         for quest in quests {
             guard let reward = quest.character?.reward, let at = quest.completedAt else { continue }
             let key = reward.name.lowercased()
             let id = ids[key] ?? "legacy-\(ids.count)"
             if ids.updateValue(id, forKey: key) == nil {
-                result.categories.append(RewardCategory(id: id, name: reward.name, money: false, symbol: symbols[reward.name] ?? "star.fill"))
+                result.categories.append(RewardCategory(id: id, name: reward.name, money: false, symbol: "star.fill"))
             }
             result.entries.append(RewardEntry(id: quest.id, categoryID: id, amount: 1, at: at, tier: reward.tier))
         }

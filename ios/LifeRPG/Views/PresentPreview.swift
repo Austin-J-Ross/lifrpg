@@ -36,12 +36,19 @@ enum GiftSample: String, CaseIterable {
     var tier: String { self == .surprise ? "LEGENDARY" : rawValue.uppercased() }
     var prize: String {
         switch self {
-        case .ordinary: "Coffee break"
-        case .uncommon: "Reading time"
-        case .rare: "Dinner out"
-        case .five: "Movie night"
-        case .ten: "A new game"
-        case .surprise: "$100 hobby fund"
+        case .ordinary: "15 min free time"
+        case .uncommon: "$14 spending money"
+        case .rare: "1 h 30 min free time"
+        case .five: "$38 spending money"
+        case .ten: "3 h free time"
+        case .surprise: "A wishlist item"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .ordinary, .rare, .ten: "hourglass"
+        case .uncommon, .five: "banknote.fill"
+        case .surprise: "gift.fill"
         }
     }
     var accent: Int { self == .surprise ? 0xffbd37 : wrap.halo }
@@ -54,6 +61,14 @@ enum GiftSample: String, CaseIterable {
         case .ten: 1.24
         case .surprise: 1.66
         }
+    }
+}
+
+func rewardArtwork(_ symbol: String, color: UIColor) -> CGImage? {
+    UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 48, weight: .medium)).flatMap { image in
+        UIGraphicsImageRenderer(size: image.size).image { _ in
+            image.withTintColor(color, renderingMode: .alwaysOriginal).draw(at: .zero)
+        }.cgImage
     }
 }
 
@@ -313,42 +328,10 @@ struct PresentArt {
             c.restoreGState()
             return
         }
-        switch sample {
-        case .ordinary:
-            shape([-23,-7, 17,-7, 14,14, 6,20, -12,20, -20,14], accent)
-            shape([17,-4, 27,-4, 27,6, 15,12], accent, width: 4)
-            shape([-27,24, 23,24], accent, width: 3)
-            for x: CGFloat in [-12,0,12] { shape([x,-13,x-3,-19,x+1,-25,x,-31], white, width: 2) }
-        case .uncommon:
-            for side: CGFloat in [-1,1] {
-                group {
-                    c.scaleBy(x: side,y: 1)
-                    shape([2,-15, 13,-21, 29,-22, 29,16, 14,17, 2,23], accent)
-                    shape([7,-6, 15,-10, 24,-11], dark, width: 2)
-                    shape([7,3, 15,-1, 24,-2], dark, width: 2)
-                }
-            }
-        case .rare:
-            shape([-29,10, -27,0, -20,-12, -9,-18, 9,-18, 20,-12, 27,0, 29,10], accent)
-            shape([-33,15, 33,15, 23,21, -23,21], accent)
-            shape([-19,1, -15,-7, -9,-11], white, width: 3)
-            group(0,-24) { ring(3,accent,width: 4) }
-        case .five:
-            shape([-27,-8, 27,-8, 27,22, -27,22], accent)
-            shape([-27,-14, -27,-23, 26,-31, 27,-22], accent)
-            for x: CGFloat in [-20,-7,6,19] { shape([x,-14-(x+27)*0.15, x-6,-23-(x+27)*0.15], dark, width: 4) }
-            shape([-5,-2, 10,7, -5,16], dark)
-        case .ten:
-            shape([-35,15, -28,-14, -17,-21, -7,-18, 7,-18, 17,-21, 28,-14, 35,15, 29,23, 22,21, 12,10, -12,10, -22,21, -29,23], accent)
-            shape([-24,-4, -9,-4], dark, width: 5)
-            shape([-16,-11, -16,3], dark, width: 5)
-            for i: CGFloat in [-1,1] { group(16+i*5,-4-i*4) { ring(2, dark, width: 3) } }
-        case .surprise:
-            for i in 0..<5 {
-                group(angle: CGFloat(i) * .pi * 0.4) {
-                    shape([0,0,-11,-15,0,-39], white)
-                    shape([0,0,0,-39,11,-15], accent)
-                }
+        for i in 0..<5 {
+            group(angle: CGFloat(i) * .pi * 0.4) {
+                shape([0,0,-11,-15,0,-39], white)
+                shape([0,0,0,-39,11,-15], accent)
             }
         }
     }
@@ -491,6 +474,8 @@ struct PresentPreview: View {
         start = .now
     }
 
+    private var icon: CGImage? { rewardArtwork(sample.symbol, color: UIColor(cgColor: rgb(sample.accent))) }
+
     var body: some View {
         VStack(spacing: 10) {
             HStack {
@@ -527,6 +512,7 @@ struct PresentPreview: View {
                 Text("Common present · Surprise Legendary").font(.subheadline).foregroundStyle(RPGTheme.gold)
             }
             Spacer(minLength: 0)
+            let icon = icon
             TimelineView(.animation(minimumInterval: 1/60, paused: finished || reduceMotion)) { frame in
                 Canvas { context, size in
                     let scale = min(size.width/360, size.height/420)
@@ -535,7 +521,7 @@ struct PresentPreview: View {
                     context.withCGContext { cg in
                         cg.translateBy(x: (size.width-scale*360)/2, y: (size.height-scale*420)/2)
                         cg.scaleBy(x: scale, y: scale)
-                        PresentArt(c: cg, design: design, sample: sample).render(time: time, still: reduceMotion)
+                        PresentArt(c: cg, design: design, sample: sample, rewardIcon: icon).render(time: time, still: reduceMotion)
                     }
                 }
             }

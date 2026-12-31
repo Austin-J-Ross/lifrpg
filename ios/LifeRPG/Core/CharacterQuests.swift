@@ -22,16 +22,6 @@ enum PresentTier: String, Codable, CaseIterable {
         }
         return self
     }
-
-    var examples: [String] {
-        switch self {
-        case .common: ["Coffee break", "15 minutes of gaming"]
-        case .uncommon: ["Reading time", "Favorite snack"]
-        case .rare: ["Dinner out"]
-        case .epic: ["Movie night"]
-        case .legendary: ["New game"]
-        }
-    }
 }
 
 enum QuestEstimate: String, Codable, CaseIterable {
@@ -126,9 +116,6 @@ struct CharacterSchedule: Codable, Identifiable, Equatable {
 
 extension AppState {
     var characterPlans: [CharacterSchedule] { characterSchedules ?? [] }
-    func rewards(_ tier: PresentTier) -> [String] {
-        rewardTable?[tier.rawValue] ?? tier.examples
-    }
 
     mutating func generateCharacterQuests(now: Date = Date(), calendar: Calendar = .current) {
         guard var plans = characterSchedules else { return }
@@ -152,7 +139,7 @@ extension Backup {
         }
         guard state.characterDefaults?.valid != false,
               Set(state.characterPlans.map(\.id)).count == state.characterPlans.count,
-              PresentTier.allCases.allSatisfy({ !state.rewards($0).isEmpty && state.rewards($0).allSatisfy(validName) })
+              (state.rewardTable ?? [:]).values.allSatisfy({ $0.allSatisfy(validName) })
         else { throw SaveError.invalid("Invalid quest settings or reward table.") }
         for plan in state.characterPlans {
             guard !plan.id.isEmpty, validName(plan.title), plan.options.repeats,
