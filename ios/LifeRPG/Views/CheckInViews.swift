@@ -537,7 +537,7 @@ struct SleepSheet: View {
     @ViewBuilder private var times: some View {
         if let answered = answer {
             VStack(alignment: .leading, spacing: 10) {
-                Text(answered).font(.headline).accessibilityIdentifier("nightLength")
+                Text(answered).font(.headline).accessibilityIdentifier("nightAnswer")
                 Text("Saving times below replaces that.").font(.footnote).foregroundStyle(RPGTheme.muted)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(14).metalPanel()
         }
@@ -632,7 +632,6 @@ struct SignalRow: View {
             }
             GeometryReader { area in
                 let gap = 5.0
-                let cell = area.size.width / Double(count)
                 HStack(alignment: .bottom, spacing: gap) {
                     ForEach(CheckIn.scale, id: \.self) { step in
                         Button { value = step } label: {
@@ -647,13 +646,6 @@ struct SignalRow: View {
                     }
                 }
                 .frame(width: area.size.width, height: area.size.height, alignment: .bottom)
-                // Sideways only, and alongside the scroll rather than instead
-                // of it, so a scroll that starts on the row still scrolls.
-                .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { touch in
-                    guard abs(touch.translation.width) > abs(touch.translation.height) else { return }
-                    let step = min(count, max(1, Int(touch.location.x / cell) + 1))
-                    if step != value { value = step }
-                })
             }
             .frame(height: 58)
             HStack { Text(low); Spacer(); Text(high) }
