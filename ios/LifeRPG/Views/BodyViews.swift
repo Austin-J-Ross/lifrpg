@@ -532,7 +532,7 @@ private struct AilmentSheet: View {
                             .padding(.horizontal, 14).padding(.vertical, 6).metalPanel()
                     }.padding(18).frame(maxWidth: 460).frame(maxWidth: .infinity)
                 }
-                ConfirmBar(title: logged == nil ? "Add \(title.prefix(1).lowercased() + title.dropFirst())" : "Save", ready: title.count <= 40,
+                ConfirmBar(title: logged == nil ? "Add \(title == suggestion ? title.lowercased() : title)" : "Save", ready: title.count <= 40,
                            identifier: "saveAilment", action: save) {
                     let next = reading(level)
                     PointsBar(domain: .physical, points: next.points, locked: next.lock)
