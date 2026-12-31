@@ -132,6 +132,13 @@ struct RewardChest: Codable {
                             earned: earned, fp: fp)
     }
 
+    // Receives time when nothing else can be won, even if every bucket has been removed from the table.
+    private var fallback: RewardCategory? { buckets(.time).first ?? categories.first { $0.kind == .time } }
+
+    mutating func retire(_ id: String) {
+        if let i = categories.firstIndex(where: { $0.id == id }) { categories[i].retired = true }
+    }
+
     /// A roll wins items it can pay for. Items under half the roll are left for smaller rolls.
     func matches(_ roll: Int, budget: RewardBudget) -> [WishlistItem] {
         wishlist.filter { $0.cents > 0 && $0.cents <= roll && $0.cents >= roll - $0.cents && $0.cents <= budget.available }
@@ -148,7 +155,8 @@ struct RewardChest: Codable {
     }
 
     // The tier rolls money first. That amount decides which rewards are possible, then each possible type
-    // has equal odds. Time is always possible, so a paused budget never blocks a completion.
+    // has equal odds. With no other option the reward is time, so an empty table or a paused budget
+    // never blocks a completion.
     mutating func award<G: RandomNumberGenerator>(_ tier: PresentTier, fp: Int, now: Date, calendar: Calendar,
                                                   using generator: inout G) -> QuestReward? {
         let limit = budget(fp: fp, now: now, calendar: calendar)
@@ -161,13 +169,13 @@ struct RewardChest: Codable {
             case .item: !items.isEmpty
             }
         }
-        guard let kind = kinds.randomElement(using: &generator) else { return nil }
+        let kind = kinds.randomElement(using: &generator) ?? .time
         let type: RewardCategory
         var amount = 1
         var cost: Int?
         switch kind {
         case .time, .money:
-            guard let bucket = buckets(kind).randomElement(using: &generator) else { return nil }
+            guard let bucket = buckets(kind).randomElement(using: &generator) ?? fallback else { return nil }
             type = bucket
             amount = kind == .money ? roll : timeRange.roll(tier, using: &generator)
         case .item:
@@ -206,8 +214,8 @@ struct RewardChest: Codable {
               wishlist.allSatisfy({ !$0.id.isEmpty && named($0.name) && (0...Self.amountLimit).contains($0.cents) }) else {
             throw SaveError.invalid("Invalid wishlist.")
         }
-        guard !buckets(.time).isEmpty else {
-            throw SaveError.invalid("Keep one time bucket for when money is paused.")
+        guard fallback != nil else {
+            throw SaveError.invalid("The reward chest has no time bucket.")
         }
         var totals: [String: Int] = [:]
         var earned = 0

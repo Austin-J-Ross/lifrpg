@@ -56,7 +56,7 @@ struct RewardBudgetView: View {
                 Label("\(budget.fp) FP · 74 required", systemImage: budget.fp >= RewardBudget.threshold ? "checkmark.circle" : "lock.fill")
                     .foregroundStyle(budget.fp >= RewardBudget.threshold ? RPGTheme.ink : RPGTheme.gold)
             } header: { Text("Year to date") }
-              footer: { Text("Money and wishlist items can only be won while they fit in the remaining budget. A wishlist item counts at its cost. Spending never refills the budget. Each January starts a new budget and you keep your rewards.") }
+              footer: { Text("Only money and wishlist items that fit within the remaining budget can drop. Spending never refills the budget. Each January starts a new budget and you keep your rewards.") }
             Button("Save target") {
                 if let value, store.changeChest({ $0.monthlyCents = value }) { dismiss() }
             }.disabled(value == nil)
@@ -188,11 +188,13 @@ struct RewardsView: View {
                         if item.cents > 0 { Text(dollars(item.cents)).monospacedDigit().foregroundStyle(RPGTheme.ink) }
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted)
                     }.padding(.vertical, 3)
+                }.swipeActions {
+                    Button("Remove", role: .destructive) { store.changeChest { $0.wishlist.removeAll { $0.id == item.id } } }
                 }
             }
             Button("Add item", systemImage: "plus") { wishing = WishlistItem(name: "", cents: 0) }
         } header: { Text("Wishlist") }
-          footer: { Text("A present can win an item when its money roll covers the cost without being more than double. Won items move to your treasure chest.") }
+          footer: { Text("A present can win an item when its money roll covers the cost without being more than double. Swipe left to remove an item. Won items move to your treasure chest.") }
             .listRowBackground(RPGTheme.panel)
     }
 
@@ -231,6 +233,8 @@ struct RewardsView: View {
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted)
                         }.padding(.vertical, 3)
+                    }.swipeActions {
+                        Button("Remove", role: .destructive) { store.changeChest { $0.retire(type.id) } }
                     }
                 }
                 Button(kind == .money ? "Add money bucket" : "Add time bucket", systemImage: "plus") {
@@ -242,7 +246,8 @@ struct RewardsView: View {
                     Label(pause, systemImage: "lock.fill").font(.footnote).foregroundStyle(RPGTheme.gold)
                 }
             } header: { Text(kind == .money ? "Money buckets" : "Time buckets") }
-              footer: { Text(kind == .money ? "Each money reward adds to one of these at random." : "Each time reward adds to one of these at random. Keep at least one.") }
+              footer: { Text(kind == .money ? "Each money reward adds to one of these at random. Swipe left to remove one. You keep its balance."
+                                : "Each time reward adds to one of these at random. If nothing else can be won, you still get time.") }
                 .listRowBackground(RPGTheme.panel)
         }
         Section("Odds for a \(tier.rawValue) present") {
@@ -466,7 +471,6 @@ private struct BucketEditor: View {
     @State private var name: String
     @State private var symbol: String
     @State private var error: String?
-    @State private var removing = false
 
     init(bucket: RewardCategory) {
         self.bucket = bucket
@@ -477,7 +481,6 @@ private struct BucketEditor: View {
     private var chest: RewardChest { store.state.chest }
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var new: Bool { chest.category(bucket.id) == nil }
-    private var canRemove: Bool { !new && (bucket.money || chest.buckets(.time).count > 1) }
     private var duplicate: Bool {
         chest.buckets(bucket.kind).contains { $0.id != bucket.id && $0.name.lowercased() == clean.lowercased() }
     }
@@ -502,16 +505,12 @@ private struct BucketEditor: View {
                         LabeledContent("Balance", value: bucket.formatted(chest.balances[bucket.id, default: 0]))
                     }
                 }
-                if canRemove {
-                    Button("Remove from table", role: .destructive) { removing = true }
-                        .confirmationDialog("Stop adding rewards to this bucket? You keep its balance.", isPresented: $removing, titleVisibility: .visible) {
-                            Button("Remove bucket", role: .destructive) {
-                                let saved = store.changeChest { chest in
-                                    if let i = chest.categories.firstIndex(where: { $0.id == bucket.id }) { chest.categories[i].retired = true }
-                                }
-                                if saved { dismiss() } else { error = store.error }
-                            }
+                if !new {
+                    Section {
+                        Button("Remove from table", role: .destructive) {
+                            if store.changeChest({ $0.retire(bucket.id) }) { dismiss() } else { error = store.error }
                         }
+                    } footer: { Text("You keep the balance. Add a bucket with the same name to bring it back.") }
                 }
                 if let error { Text(error).foregroundStyle(RPGTheme.damage) }
             }.rpgPage().navigationTitle(bucket.money ? "Money bucket" : "Time bucket").navigationBarTitleDisplayMode(.inline)

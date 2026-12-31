@@ -592,6 +592,7 @@ final class LifeRPGUITests: XCTestCase {
         let monthly = app.textFields["Monthly target"]
         monthly.tap()
         monthly.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "25")
+        for _ in 0..<3 where !app.buttons["Save target"].exists { app.swipeUp() }
         app.buttons["Save target"].tap()
         XCTAssertTrue(app.buttons["Use Hobbies"].waitForExistence(timeout: 5))
         app.buttons["Reward budget"].tap()
@@ -616,6 +617,12 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Board game"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["$26.00"].exists)
         capture("Wishlist")
+        app.staticTexts["Nice candle"].swipeLeft()
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(app.staticTexts["Nice candle"].waitForNonExistence(timeout: 5))
+        app.staticTexts["Board game"].tap()
+        app.buttons["Remove from wishlist"].tap()
+        XCTAssertTrue(app.staticTexts["Board game"].waitForNonExistence(timeout: 5))
 
         app.buttons["Reward table"].tap()
         app.buttons["present.Rare"].tap()
@@ -631,6 +638,13 @@ final class LifeRPGUITests: XCTestCase {
         for _ in 0..<4 where !app.buttons["Save ranges"].isHittable { app.swipeUp() }
         app.buttons["Save ranges"].tap()
         XCTAssertTrue(app.staticTexts["around $52.00"].waitForExistence(timeout: 5))
+        // Even the only time bucket can be removed.
+        let bucket = app.staticTexts["Free time"]
+        for _ in 0..<4 where !bucket.isHittable { app.swipeUp() }
+        bucket.tap()
+        app.buttons["Remove from table"].tap()
+        XCTAssertTrue(bucket.waitForNonExistence(timeout: 5))
+        capture("Removed")
     }
 
     func testCharacterQuest() {

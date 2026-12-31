@@ -473,6 +473,13 @@ final class RulesTests: XCTestCase {
                 XCTAssertEqual(copy.award(.legendary, fp: fp, now: now, calendar: .current, using: &dice)?.time, true)
             }
         }
+        // Every row can be removed. A present still gives time, into the removed bucket.
+        chest.wishlist = []
+        for type in chest.categories { chest.retire(type.id) }
+        XCTAssertNoThrow(try chest.validate())
+        XCTAssertEqual(chest.award(.rare, fp: 100, now: now, calendar: .current, using: &dice)?.categoryID, "time")
+        XCTAssertTrue(chest.buckets(.time).isEmpty)
+        XCTAssertEqual(chest.balances, ["time": 45])
         XCTAssertEqual(duration(60), "1 h")
         XCTAssertEqual(duration(85), "1 h 25 min")
     }
@@ -513,7 +520,7 @@ final class RulesTests: XCTestCase {
             XCTAssertThrowsError(try Backup.encode(AppState(rewardChest: copy)))
         }
         rejects { $0.entries.append(RewardEntry(categoryID: hobby.id, amount: -427, at: Rules.millis(next), tier: nil)) }
-        rejects { $0.categories[0].retired = true }
+        rejects { $0.categories.removeAll { $0.id == "time" } }
         rejects { $0.moneyRange = RewardRange(min: 10, max: 9) }
         rejects { $0.timeRange = RewardRange(min: 0, max: 9) }
         rejects { $0.wishlist = [WishlistItem(name: " ", cents: 5)] }
