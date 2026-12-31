@@ -24,7 +24,7 @@ private func rewardAmount(_ text: String, money: Bool) -> Int? {
     money ? cents(text) : Int(text)
 }
 
-private extension View {
+extension View {
     // Number keyboards have no return key, so this adds a button above them.
     func keyboardDone(_ typing: FocusState<Bool>.Binding) -> some View {
         toolbar {

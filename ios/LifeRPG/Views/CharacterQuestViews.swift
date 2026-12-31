@@ -78,10 +78,28 @@ struct GiftButtons: View {
     }
 }
 
+/// A form row's name after an icon, lined up with the character sheet's rows.
+struct RowLabel: View {
+    let name: String
+    let icon: String
+    let tint: Color
+    init(_ name: String, icon: String, tint: Color = RPGTheme.gold) {
+        self.name = name
+        self.icon = icon
+        self.tint = tint
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
+            Text(name).font(.body.weight(.medium)).foregroundStyle(RPGTheme.ink)
+        }
+    }
+}
+
 struct CharacterQuestEditor: View {
     @EnvironmentObject private var store: RPGStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
     private let original: Quest?
     private let schedule: CharacterSchedule?
     private let defaults: Bool
@@ -89,6 +107,10 @@ struct CharacterQuestEditor: View {
     @State private var due: Date
     @State private var fetch: FetchDraft
     @State private var options: CharacterOptions
+    @State private var damaging: Bool
+    @State private var daily: Bool
+    @State private var amount: String
+    @FocusState private var typing: Bool
     @State private var stop = false
     @State private var error: String?
 
@@ -99,17 +121,21 @@ struct CharacterQuestEditor: View {
         _name = State(initialValue: quest?.title ?? plan?.title ?? "")
         _fetch = State(initialValue: FetchDraft(quest?.fetch ?? plan?.fetch))
         _due = State(initialValue: quest?.due ?? plan?.nextDue() ?? Date())
-        var options = quest?.character?.options ?? plan?.options ?? state.characterDefaults ?? CharacterOptions()
-        // Legacy selections can include FP alone or together with a second target.
-        if options.targets.contains(.financial) {
-            let targets = options.targets.filter { $0 != .financial }
-            options.domain = targets.first
-            if targets.count > 1 { options.additionalDomains = Array(targets.dropFirst()) }
-        }
+        let options = quest?.character?.options ?? plan?.options ?? state.characterDefaults ?? CharacterOptions()
         _options = State(initialValue: options)
+        let damage = options.damage ?? FinancialDamage()
+        _damaging = State(initialValue: options.damage != nil)
+        _daily = State(initialValue: damage.daily)
+        _amount = State(initialValue: Self.text(damage.cents))
     }
 
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private static func text(_ amount: Int) -> String { (Decimal(amount) / 100).formatted(.number.grouping(.never)) }
+    private var damage: FinancialDamage? { cents(amount).map { FinancialDamage(cents: $0, daily: daily) } }
+    private var takesDamage: Bool { damaging && !fetch.enabled }
+    private var ready: Bool {
+        (!takesDamage || damage != nil) && (defaults || !(clean.isEmpty || clean.count > 90 || !fetch.valid))
+    }
     private var occurrence: Bool { original?.character?.scheduleID != nil }
     private var editing: Bool { original != nil || schedule != nil }
     private var earliest: Date {
@@ -125,14 +151,13 @@ struct CharacterQuestEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 19) {
-                    if !defaults { identity }
+                    identity
                     PresentOptions(estimate: $options.estimate, overrideTier: $options.overrideTier)
-                    if !fetch.enabled && !store.state.questDomains.isEmpty { damage }
-                    if occurrence {
-                        Text("Editing this occurrence only. Manage repeats in Character quests.")
+                    if !fetch.enabled { financialDamage }
+                    if occurrence || defaults {
+                        Text(defaults ? "Applies to new character quests only."
+                             : "Editing this occurrence only. Manage repeats in Character quests.")
                             .font(.footnote).foregroundStyle(RPGTheme.muted)
-                    } else {
-                        repetition
                     }
                     if let error { Text(error).foregroundStyle(RPGTheme.damage) }
                     if let schedule {
@@ -147,13 +172,13 @@ struct CharacterQuestEditor: View {
                     }
                 }.padding(16)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.interactively).keyboardDone($typing)
             .safeAreaInset(edge: .bottom) {
                 Button(action: save) {
                     Text(defaults ? "Save defaults" : editing ? "Save changes" : options.repeats ? "Create recurring quest" : "Create quest")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 40)
                 }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
-                    .disabled(!defaults && (clean.isEmpty || clean.count > 90 || !fetch.valid))
+                    .disabled(!ready)
                     .accessibilityIdentifier("saveCharacterQuest")
                     .padding(.horizontal, 16).padding(.vertical, 6).background(RPGTheme.paper)
             }
@@ -165,7 +190,7 @@ struct CharacterQuestEditor: View {
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 6) {
                         Image(systemName: defaults ? "slider.horizontal.3" : "exclamationmark.circle")
-                        Text(defaults ? "Quest defaults" : editing ? "Edit quest" : "New character quest")
+                        Text(defaults ? "Quest defaults" : editing ? "Edit quest" : "New quest")
                             .font(.custom("Georgia-Bold", size: 18)).minimumScaleFactor(0.76).lineLimit(1)
                     }.foregroundStyle(RPGTheme.gold)
                 }
@@ -181,88 +206,114 @@ struct CharacterQuestEditor: View {
     }
 
     private var identity: some View {
-        VStack(spacing: 10) {
-            TextField("Quest name", text: $name).font(.headline).frame(minHeight: 36)
-            Divider()
-            FetchFields(draft: $fetch)
-            if options.repeats && !occurrence {
-                DatePicker(fetch.enabled ? "Start date" : (schedule == nil ? "First due date" : "Next due"), selection: $due, in: earliest..., displayedComponents: .date)
-            } else if !fetch.enabled {
-                DatePicker("Due date", selection: $due, displayedComponents: .date)
+        VStack(alignment: .leading, spacing: 0) {
+            if !defaults {
+                TextField("Quest name", text: $name).font(.headline).frame(minHeight: 46)
+                Divider()
+                FetchFields(draft: $fetch).padding(.vertical, 6)
+                if !occurrence { Divider() }
             }
-        }.padding(14).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 13))
-    }
-
-    private var damage: some View {
-        let affected = options.targets.filter(store.state.questDomains.contains)
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text("Damage domain").font(.subheadline.bold())
-                Spacer()
-                Text(affected.isEmpty ? "No damage" : affected.map(\.rawValue).joined(separator: ", ")).font(.footnote).foregroundStyle(RPGTheme.muted)
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: type.isAccessibilitySize ? 1 : 3)) {
-                QuestChoice(selected: options.domain == nil, action: { options.domain = nil }) { Text("None").font(.subheadline) }
-                ForEach(store.state.questDomains) { domain in
-                    QuestChoice(selected: options.targets.contains(domain), tint: domain.meterColor, action: { options.domain = domain }) {
-                        HStack(spacing: 5) {
-                            Image(systemName: domain.hudSymbol).foregroundStyle(domain.meterColor)
-                            Text(domain.points)
-                        }.font(.subheadline.weight(.medium))
-                    }.accessibilityLabel(domain.rawValue + " damage")
+            if !occurrence { repetition }
+            if !defaults {
+                if options.repeats && !occurrence {
+                    Divider()
+                    DatePicker(selection: $due, in: earliest..., displayedComponents: .date) {
+                        RowLabel(fetch.enabled ? "Start date" : (schedule == nil ? "First due date" : "Next due"), icon: "calendar")
+                    }.frame(minHeight: 46)
+                } else if !fetch.enabled {
+                    Divider()
+                    DatePicker(selection: $due, displayedComponents: .date) { RowLabel("Due date", icon: "calendar") }
+                        .frame(minHeight: 46)
                 }
             }
-            if !affected.isEmpty {
-                let points = affected.map(\.points).joined(separator: ", ")
-                Stepper("−\(options.dailyDamage) \(points) per overdue day", value: $options.dailyDamage, in: 1...100)
-                    .font(.subheadline).foregroundStyle(RPGTheme.muted)
+        }.padding(.horizontal, 14).padding(.vertical, 2).metalPanel()
+    }
+
+    @ViewBuilder private var repetition: some View {
+        if schedule == nil {
+            Toggle(isOn: $options.repeats) { RowLabel("Recurring", icon: "repeat") }.tint(RPGTheme.line)
+                .frame(minHeight: 46).accessibilityIdentifier("recurringCharacterQuest")
+        } else {
+            RowLabel("Recurring schedule", icon: "repeat").frame(minHeight: 46)
+        }
+        if options.repeats {
+            Divider()
+            HStack(spacing: 0) {
+                Text("Repeat every " + (options.interval == 1 ? "" : "\(options.interval) ") + unit(options.unit))
+                Spacer(minLength: 8)
+                StepButton(symbol: "minus", label: "Repeat more often", disabled: options.interval <= 1) { options.interval -= 1 }
+                StepButton(symbol: "plus", label: "Repeat less often", disabled: options.interval >= 365) { options.interval += 1 }
+            }.padding(.trailing, -7).frame(minHeight: 46)
+            Picker("Frequency", selection: $options.unit) {
+                ForEach(MaintenanceSchedule.Unit.allCases, id: \.self) { Text(unit($0).capitalized).tag($0) }
+            }.pickerStyle(.segmented).padding(.bottom, 12)
+            if fetch.enabled {
+                Text("A fresh checklist appears on each start date.").font(.footnote).foregroundStyle(RPGTheme.muted)
+                    .padding(.bottom, 10)
+            } else {
+                Divider()
+                HStack {
+                    Text("Show in log")
+                    Spacer()
+                    Picker("Advance notice", selection: $options.leadDays) {
+                        ForEach(CharacterOptions.leads, id: \.self) { day in
+                            Text(day == 0 ? "On due date" : "\(day) \(day == 1 ? "day" : "days") ahead").tag(day)
+                        }
+                    }.labelsHidden()
+                }.frame(minHeight: 46)
             }
         }
     }
 
-    private var repetition: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if schedule == nil {
-                Toggle("Recurring", isOn: $options.repeats).tint(RPGTheme.gold)
-                    .accessibilityIdentifier("recurringCharacterQuest")
-            } else { Label("Recurring schedule", systemImage: "repeat").font(.headline) }
-            if options.repeats {
+    private func unit(_ unit: MaintenanceSchedule.Unit) -> String { unit.rawValue + (options.interval == 1 ? "" : "s") }
+
+    private var financialDamage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Toggle(isOn: $damaging) {
+                RowLabel("Financial damage", icon: "dollarsign", tint: Domain.financial.meterColor)
+            }.tint(RPGTheme.line).frame(minHeight: 46).accessibilityIdentifier("financialDamage")
+            if damaging {
                 Divider()
-                Stepper("Repeat every \(options.interval)", value: $options.interval, in: 1...365)
-                Picker("Frequency", selection: $options.unit) {
-                    ForEach(MaintenanceSchedule.Unit.allCases, id: \.self) {
-                        Text($0.rawValue.capitalized + (options.interval == 1 ? "" : "s")).tag($0)
-                    }
-                }.pickerStyle(.segmented)
-                if fetch.enabled {
-                    Text("A fresh checklist appears on each start date.").font(.footnote).foregroundStyle(RPGTheme.muted)
-                } else {
-                    HStack {
-                        Text("Show in log")
-                        Spacer()
-                        Picker("Advance notice", selection: $options.leadDays) {
-                            ForEach(CharacterOptions.leads, id: \.self) { day in
-                                Text(day == 0 ? "On due date" : "\(day) \(day == 1 ? "day" : "days") ahead").tag(day)
-                            }
-                        }.labelsHidden()
-                    }
-                    if !defaults {
-                        let start = Calendar.current.date(byAdding: .day, value: -options.leadDays, to: due) ?? due
-                        let release = Calendar.current.startOfDay(for: start) <= Date() ? "today" : start.formatted(date: .abbreviated, time: .omitted)
-                        Text("Appears \(release). Each occurrence earns its own loot box.").font(.footnote).foregroundStyle(RPGTheme.muted)
-                    }
-                }
+                HStack(spacing: 0) {
+                    Text("Amount")
+                    Spacer(minLength: 8)
+                    StepButton(symbol: "minus", label: "5 dollars less", disabled: (cents(amount) ?? 0) <= 500) { step(-500) }
+                    HStack(spacing: 0) {
+                        Text("−$").accessibilityHidden(true)
+                        TextField("25", text: $amount).keyboardType(.decimalPad).focused($typing).fixedSize()
+                            .accessibilityLabel("Damage in dollars").accessibilityIdentifier("damageAmount")
+                    }.font(.headline.monospacedDigit()).foregroundStyle(RPGTheme.damage).frame(minWidth: 64, minHeight: 44)
+                        .contentShape(Rectangle()).onTapGesture { typing = true }
+                    StepButton(symbol: "plus", label: "5 dollars more") { step(500) }
+                }.padding(.trailing, -7).frame(minHeight: 46)
+                Picker("How often", selection: $daily) {
+                    Text("Once").tag(false)
+                    Text("Every day late").tag(true)
+                }.pickerStyle(.segmented).padding(.bottom, 10)
+                Text(explanation).font(.footnote)
+                    .foregroundStyle(damage == nil ? RPGTheme.damage : RPGTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true).padding(.bottom, 12)
             }
-            if defaults { Text("Applies to new character quests only.").font(.footnote).foregroundStyle(RPGTheme.muted) }
-        }.padding(14).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 13))
+        }.padding(.horizontal, 14).padding(.vertical, 2).metalPanel()
+    }
+
+    private var explanation: String {
+        guard let damage else { return "Enter a positive amount with up to two decimal places." }
+        if store.state.finances == nil { return "Set up your allowance under Financial first. Until then, being late costs nothing." }
+        return "Takes \(shortDollars(damage.cents)) from your monthly allowance " + (daily ? "each day this is late." : "if this is late.")
+    }
+
+    private func step(_ change: Int) {
+        // Ten digits is the most that the field accepts.
+        amount = Self.text(min(999_999_999_900, max(500, (cents(amount) ?? 0) + change)))
     }
 
     private func save() {
         var stale = false
         let saved = store.change { state in
-            if defaults { state.characterDefaults = options; return }
             var options = self.options
-            if fetch.enabled { options.domain = nil }
+            options.damage = takesDamage ? damage : nil
+            if defaults { state.characterDefaults = options; return }
             let deadline = Rules.deadline(due)
             if options.repeats && !occurrence {
                 var plan = CharacterSchedule(title: clean, options: options, firstDue: deadline, fetch: fetch.list?.fresh)
@@ -286,8 +337,7 @@ struct CharacterQuestEditor: View {
                 if let original {
                     guard let i = state.quests.firstIndex(where: { $0.id == original.id && $0.active }) else { stale = true; return }
                     quest.id = original.id
-                    quest.damageDealt = state.quests[i].damageDealt
-                    quest.damageByDomain = state.quests[i].damageByDomain
+                    quest.character?.charged = state.quests[i].character?.charged
                     state.quests[i] = quest
                 } else { state.quests.append(quest) }
             }
@@ -447,7 +497,6 @@ struct RewardReveal: View {
 struct PresentOptions: View {
     @Binding var estimate: QuestEstimate
     @Binding var overrideTier: PresentTier?
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         timing
@@ -456,26 +505,35 @@ struct PresentOptions: View {
 
     private var timing: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Estimated time").font(.subheadline.bold())
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: type.isAccessibilitySize ? 2 : 3), spacing: 7) {
-                ForEach(QuestEstimate.allCases, id: \.self) { time in
-                    QuestChoice(selected: time == estimate, action: { estimate = time }) {
-                        Text(time.rawValue).font(.subheadline.weight(.medium))
-                    }
-                }
+            HStack(alignment: .firstTextBaseline) {
+                PanelHeading("Estimated time")
+                Spacer()
+                Text(estimate.rawValue).font(.title3.bold()).foregroundStyle(estimate.suggested.color)
+                    .accessibilityHidden(true)
             }
+            Slider(value: Binding(get: { Double(estimate.step) }, set: { moved in
+                estimate = QuestEstimate.allCases[Int(moved.rounded())]
+            }), in: 0...Double(QuestEstimate.allCases.count - 1))
+                .tint(estimate.suggested.color)
+                .accessibilityLabel("Estimated time").accessibilityValue(estimate.rawValue)
+                .accessibilityIdentifier("estimatedTime")
+            HStack {
+                Text(QuestEstimate.ten.rawValue)
+                Spacer()
+                Text(QuestEstimate.day.rawValue)
+            }.font(.footnote).foregroundStyle(RPGTheme.muted).accessibilityHidden(true)
         }
     }
 
     private var reward: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Loot box").font(.subheadline.bold())
+                PanelHeading("Loot box")
                 Spacer()
                 if overrideTier != nil {
                     Button("Use suggested") { overrideTier = nil }.font(.footnote.weight(.medium))
                 } else {
-                    Text("Suggested by time").font(.footnote).foregroundStyle(RPGTheme.muted)
+                    Text("Set by time").font(.footnote).foregroundStyle(RPGTheme.muted)
                 }
             }
             GiftButtons(tier: overrideTier ?? estimate.suggested) { tier in

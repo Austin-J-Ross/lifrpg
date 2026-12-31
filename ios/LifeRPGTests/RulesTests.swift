@@ -83,7 +83,7 @@ final class RulesTests: XCTestCase {
         state.domainHealth = health
         let job = Maintenance(assetID: car.id, stat: .function, mode: .improve, cents: 200)
         state.quests += [
-            .characterQuest("Get food", deadline: 1, options: CharacterOptions(domain: .mental)),
+            .characterQuest("Get food", deadline: 1, options: CharacterOptions(damage: FinancialDamage())),
             .healing(.mental, title: "Refill", size: .small, due: Date()),
             Quest(title: "Buy parts", classId: "", skillId: "", deadline: 0, xp: 0, rate: 0, noDamage: true, maintenance: job)
         ]
@@ -724,7 +724,7 @@ final class RulesTests: XCTestCase {
         let cal = Calendar.current
         let due = cal.startOfDay(for: Date())
         let release = cal.date(byAdding: .day, value: -14, to: due)!
-        let options = CharacterOptions(domain: .physical, dailyDamage: 3, repeats: true)
+        let options = CharacterOptions(repeats: true)
         var state = AppState()
         state.characterSchedules = [CharacterSchedule(title: "Budget", options: options, firstDue: Rules.deadline(due))]
         state.rewardTable = Dictionary(uniqueKeysWithValues: PresentTier.allCases.map { ($0.rawValue, ["Break"]) })
@@ -735,7 +735,8 @@ final class RulesTests: XCTestCase {
         let tomorrow = cal.date(byAdding: .day, value: 1, to: due)!
         Rules.advanceHealth(&state, now: tomorrow)
         let q = try XCTUnwrap(state.quests.first)
-        XCTAssertEqual(q.damageDealt, 3)
+        XCTAssertNil(q.character?.charged)
+        XCTAssertEqual(state.reading(.physical).hp, 100)
         XCTAssertEqual(q.xp, 0)
         Rules.complete(q.id, in: &state, now: tomorrow)
         state = try Backup.decode(Backup.encode(state))
@@ -967,12 +968,13 @@ final class RulesTests: XCTestCase {
         var s = fixture()
         s.quests[0].damageTargets = [.physical]
         s.domainHealth = DomainHealth(at: Rules.millis(day(1, 12)))
+        s.domainHealth?.domains["Physical"]?.hp = 90
         s.quests[0].deadline = Rules.deadline(day(1, 12), calendar: cal)
         Rules.advanceHealth(&s, now: day(2, 1), calendar: cal)
-        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 96)
-        XCTAssertEqual(s.quests[0].damageDealt, 4)
+        XCTAssertEqual(s.domainHealth?.at, Rules.millis(day(2, 0)))
+        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 90)
         Rules.advanceHealth(&s, now: day(2, 8), calendar: cal)
-        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 100)
+        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 95)
     }
     func testBackupRoundTripAndInvalidReference() throws {
         let s = fixture()
@@ -1065,7 +1067,8 @@ extension RulesTests {
         let migrated = try Backup.decode(Backup.encode(state))
         let reopened = try Backup.decode(Backup.encode(migrated))
         XCTAssertEqual(reopened.quests.count, 1)
-        XCTAssertEqual(reopened.quests.first?.character?.options.targets, [.financial])
+        XCTAssertNil(reopened.quests.first?.character?.options.damage)
+        XCTAssertEqual(reopened.quests.first?.noDamage, true)
         XCTAssertEqual(reopened.traits.map(\.name), ["Daily habits", "Daily habits 2"])
         let habit = try XCTUnwrap(reopened.traits.last?.habits.first)
         XCTAssertEqual(habit.id, "later")
@@ -1073,10 +1076,9 @@ extension RulesTests {
         XCTAssertTrue(habit.due(on: tomorrow))
     }
 
-    func testClassQuestMigrationPreservesHistoryAndDamage() throws {
+    func testClassQuestMigrationPreservesHistory() throws {
         var state = fixture()
         state.quests[0].damageTargets = [.physical, .financial]
-        state.quests[0].damageDealt = 8
         var past = state.quests[0]
         past.id = "past"
         past.completedAt = 100
@@ -1085,14 +1087,10 @@ extension RulesTests {
         state = try Backup.decode(Backup.encode(state))
         let active = try XCTUnwrap(state.quests.first(where: \.active))
         XCTAssertEqual(active.id, "q")
-        XCTAssertEqual(active.damageTargets, [.physical, .financial])
-        XCTAssertEqual(active.damageDealt, 8)
+        XCTAssertEqual(active.damageTargets, [])
+        XCTAssertEqual(active.rate, 0)
         XCTAssertEqual(active.deadline, past.deadline)
-        XCTAssertEqual(active.character?.options.dailyDamage, 4)
-        var edited = try XCTUnwrap(active.character?.options)
-        edited.domain = .financial
-        XCTAssertEqual(edited.targets, [.financial])
-        XCTAssertTrue(edited.valid)
+        XCTAssertNil(active.character?.options.damage)
         XCTAssertTrue(active.classId.isEmpty && active.skillId.isEmpty)
         XCTAssertTrue(state.chest.entries.isEmpty)
         XCTAssertEqual(state.quests.first(where: { $0.id == "past" })?.completedAt, 100)
@@ -1159,7 +1157,7 @@ extension RulesTests {
         XCTAssertThrowsError(try Backup.encode(state))
     }
 
-    func testDailyDamageDoesNotStackAndFloorHasNoDebt() throws {
+    func testLateQuestsLeaveHealthAlone() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
         func noon(_ day: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 2, day: day, hour: 12))! }
@@ -1168,31 +1166,91 @@ extension RulesTests {
         state.domainHealth = DomainHealth(at: Rules.millis(noon(1)))
         state.domainHealth?.domains["Physical"]?.healing = 0
         Rules.advanceHealth(&state, now: noon(4), calendar: cal)
-        XCTAssertEqual(state.reading(.physical).hp, 88)
-        state.quests[0].rate = 100
-        Rules.advanceHealth(&state, now: noon(6), calendar: cal)
-        XCTAssertEqual(state.reading(.physical).hp, 5)
-        state.quests = []
-        state.domainHealth?.domains["Physical"]?.healing = 5
-        Rules.advanceHealth(&state, now: noon(7), calendar: cal)
-        XCTAssertEqual(state.reading(.physical).hp, 10)
+        XCTAssertEqual(state.reading(.physical).hp, 100)
         state.domainHealth?.domains["Physical"]?.hp = 0
         let legacy = try JSONEncoder().encode(state)
         XCTAssertEqual(try Backup.decode(legacy).reading(.physical).hp, 5)
     }
 
-    func testRecoveryPrioritizesOverdueDamageToSelectedDomain() {
-        var state = fixture()
-        state.quests[0].damageTargets = [.physical]
-        let now = Date()
-        let urgent = Quest(title: "Urgent", classId: "c", skillId: "s", deadline: Rules.millis(now)-1,
-                           xp: 100, rate: 10, noDamage: false, damageTargets: [.physical])
-        state.quests.append(urgent)
-        state.quests.append(.healing(.physical, title: "Rest", size: .medium, due: .distantPast))
-        XCTAssertEqual(Rules.recommendedQuest(for: .physical, in: state, now: now)?.id, urgent.id)
-        XCTAssertNil(Rules.recommendedQuest(for: .mental, in: state, now: now))
-        state.quests[1].deadline = Rules.millis(now)+1000
-        XCTAssertEqual(Rules.recommendedQuest(for: .physical, in: state, now: now)?.id, "q")
+    func testCharacterQuestSavedWithHealthDamage() throws {
+        let quest = Quest.characterQuest("Plan", deadline: 1_700_000_000_000, options: CharacterOptions())
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Backup.encode(AppState(quests: [quest]))) as? [String: Any])
+        var old = try XCTUnwrap((raw["characterQuests"] as? [[String: Any]])?.first)
+        var task = try XCTUnwrap(old["character"] as? [String: Any])
+        task["options"] = ["estimate": "1 hour", "domain": "Mental", "additionalDomains": ["Physical"], "dailyDamage": 4,
+                           "repeats": false, "interval": 1, "unit": "month", "leadDays": 14]
+        old.merge(["character": task, "rate": 4, "noDamage": false, "damageTargets": ["Mental", "Physical"],
+                   "damageDealt": 8, "damageByDomain": ["Mental": 8]]) { _, new in new }
+        raw["characterQuests"] = [old]
+        let state = try Backup.decode(JSONSerialization.data(withJSONObject: raw))
+        let saved = try XCTUnwrap(state.quests.first)
+        XCTAssertEqual(saved.character?.options.estimate, .hour)
+        XCTAssertNil(saved.character?.options.damage)
+        XCTAssertEqual(saved.rate, 0)
+        XCTAssertNoThrow(try Backup.encode(state))
+    }
+
+    func testLateQuestsTakeFinancialDamage() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: -18_000)!
+        func noon(_ month: Int, _ day: Int) -> Date { cal.date(from: DateComponents(year: 2027, month: month, day: day, hour: 12))! }
+        func quest(_ id: String, due: Date, _ damage: FinancialDamage?) -> Quest {
+            var quest = Quest.characterQuest(id, deadline: Rules.deadline(due, calendar: cal), options: CharacterOptions(damage: damage))
+            quest.id = id
+            return quest
+        }
+        var state = AppState(quests: [
+            quest("once", due: noon(1, 28), FinancialDamage(cents: 2_500)),
+            quest("daily", due: noon(1, 29), FinancialDamage(cents: 100, daily: true)),
+            quest("free", due: noon(1, 28), nil),
+            quest("later", due: noon(2, 20), FinancialDamage(cents: 9_900))
+        ])
+        func charged(_ id: String) -> Int? { state.quests.first { $0.id == id }?.character?.charged }
+
+        // With no allowance nothing is taken, and the one-off damage waits.
+        state.domainHealth = DomainHealth(at: Rules.millis(noon(1, 28)))
+        Rules.advanceHealth(&state, now: noon(1, 29), calendar: cal)
+        XCTAssertNil(charged("once"))
+        state.finances = MonthlyFinances(settings: .init(allowance: 60_000, buffer: 10_000, luxury: 0),
+                                         fp: 100, now: noon(1, 29), calendar: cal)
+        Rules.advanceHealth(&state, now: noon(1, 30), calendar: cal)
+        Rules.advanceHealth(&state, now: noon(1, 30), calendar: cal)
+        XCTAssertEqual(charged("once"), 2_500)
+        XCTAssertEqual(charged("daily"), 100)
+        XCTAssertEqual(state.finances?.spent, 2_600)
+        XCTAssertEqual(state.finances?.lateQuests, 2_600)
+        XCTAssertEqual(state.reading(.financial).hp, 100)
+
+        // January 31 counts in January, even when the app next opens in February.
+        var january = state
+        Rules.advanceHealth(&january, now: noon(1, 31), calendar: cal)
+        XCTAssertEqual(january.finances?.spent, 2_700)
+        Rules.advanceHealth(&state, now: noon(2, 3), calendar: cal)
+        XCTAssertEqual(charged("once"), 2_500)
+        XCTAssertEqual(charged("daily"), 500)
+        XCTAssertNil(charged("free"))
+        XCTAssertNil(charged("later"))
+        XCTAssertEqual(state.finances?.spent, 300)
+        XCTAssertEqual(state.finances?.lateQuests, 300)
+
+        // Finishing stops it and gives nothing back.
+        state = try Backup.decode(Backup.encode(state))
+        Rules.complete("daily", in: &state, now: noon(2, 3), calendar: cal)
+        Rules.advanceHealth(&state, now: noon(2, 5), calendar: cal)
+        XCTAssertEqual(state.finances?.lateQuests, 300)
+        try state.finances?.correctTotal(200)
+        XCTAssertEqual(state.finances?.lateQuests, 200)
+        XCTAssertNoThrow(try Backup.encode(state))
+        state.quests[3].character?.options.damage?.cents = 0
+        XCTAssertThrowsError(try Backup.encode(state))
+    }
+
+    func testEstimatedTimeSteps() {
+        XCTAssertEqual(QuestEstimate.allCases.map(\.step), Array(0...10))
+        XCTAssertEqual(QuestEstimate.allCases.map(\.suggested), Array(repeating: .common, count: 5)
+                       + Array(repeating: .uncommon, count: 3) + Array(repeating: .rare, count: 3))
+        XCTAssertEqual(QuestEstimate.allCases.map { QuestSize(fitting: $0) },
+                       [.tiny, .tiny, .tiny, .small, .small, .medium, .medium, .large, .large, .veryLarge, .veryLarge])
     }
 }
 
@@ -1285,8 +1343,6 @@ extension RulesTests {
         state.quests[0].deadline = Rules.millis(now.addingTimeInterval(-259200))
         Rules.advanceHealth(&state, now: now)
         XCTAssertEqual(state.reading(.financial).hp, 64)
-        XCTAssertNil(state.quests[0].damageDealt)
-        XCTAssertNil(Rules.recommendedQuest(for: .financial, in: state))
         let habit = TraitHabit(name: "Read", domains: [.financial, .physical], recovery: 10)
         state.traits = [PersonalTrait(name: "Reader", habits: [habit])]
         XCTAssertNotNil(state.completeHabit(habit.id))
@@ -1442,7 +1498,6 @@ extension RulesTests {
         withQuest.quests.append(walk)
         Rules.complete(walk.id, in: &withQuest, now: at(20, 12))
         XCTAssertEqual(withQuest.reading(.mental).hp, withQuest.mentalReading().points)
-        XCTAssertNil(Rules.recommendedQuest(for: .mental, in: withQuest))
     }
 
     func testSleepGraphSlotsAndBackup() throws {

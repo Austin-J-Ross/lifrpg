@@ -265,9 +265,11 @@ final class LifeRPGUITests: XCTestCase {
         app.launchArguments = ["--demo-screenshot", "--demo-cards", "--demo-assets"]
         app.launch()
         XCTAssertTrue(app.buttons["Complete Change engine oil"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Damage taken · 8 pts"].exists)
+        XCTAssertTrue(app.staticTexts["Damage taken · $8"].exists)
         XCTAssertTrue(app.staticTexts["0/2"].exists)
         XCTAssertTrue(app.staticTexts["+10 MP"].exists)
+        XCTAssertTrue(app.staticTexts["−$4/day"].exists)
+        XCTAssertTrue(app.staticTexts["−$25 if late"].exists)
         XCTAssertFalse(app.staticTexts["Damage: 0 points"].exists)
         XCTAssertFalse(app.staticTexts["No damage"].exists)
         captureScreen("CompactDamage")
@@ -693,13 +695,24 @@ final class LifeRPGUITests: XCTestCase {
         let name = app.textFields["Quest name"]
         name.tap()
         name.typeText("Review monthly budget\n")
-        app.buttons["1 hour"].tap()
+        let time = app.sliders["estimatedTime"]
+        time.adjust(toNormalizedSliderPosition: 0.6)
         XCTAssertTrue(app.buttons["present.Uncommon"].isSelected)
         app.buttons["present.Epic"].tap()
-        app.buttons["30 min"].tap()
+        time.adjust(toNormalizedSliderPosition: 0.1)
         XCTAssertTrue(app.buttons["present.Epic"].isSelected)
         capture("Create")
         app.switches["recurringCharacterQuest"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let damage = app.switches["financialDamage"].firstMatch
+        for _ in 0..<3 where !damage.isHittable { app.swipeUp() }
+        damage.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let amount = app.textFields["damageAmount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        let more = app.buttons["5 dollars more"]
+        for _ in 0..<3 where !more.isHittable { app.swipeUp() }
+        more.tap()
+        XCTAssertEqual(amount.value as? String, "30")
+        capture("RecurringWithDamage")
         app.buttons["saveCharacterQuest"].tap()
         let complete = app.buttons["Complete Review monthly budget"]
         XCTAssertTrue(complete.waitForExistence(timeout: 5))

@@ -145,7 +145,6 @@ struct Quest: Codable, Identifiable {
     var noDamage: Bool
     var kind: QuestKind? = .quest, size: QuestSize? = .medium
     var completedAt: Double? = nil, damageTargets: [Domain]? = nil
-    var damageDealt: Int? = nil, damageByDomain: [String: Int]? = nil
     var character: CharacterTask?
     var maintenance: Maintenance?
     var healingDomain: Domain? = nil
@@ -167,9 +166,6 @@ struct Quest: Codable, Identifiable {
     var active: Bool { completedAt == nil }
     var isOpenClassTask: Bool { active && character == nil && maintenance == nil && healingDomain == nil }
     var due: Date? { deadline.map(Rules.date) }
-    func targets(in entry: CharacterClass) -> [Domain] {
-        damageTargets ?? (noDamage ? [] : [entry.domain])
-    }
 }
 struct DomainReading: Codable {
     static let floor = 5

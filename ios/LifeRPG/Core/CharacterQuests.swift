@@ -61,12 +61,16 @@ enum PresentTier: String, Codable, CaseIterable {
 }
 
 enum QuestEstimate: String, Codable, CaseIterable {
-    case ten = "10 min", thirty = "30 min", hour = "1 hour", two = "2 hours", five = "5 hours", day = "1 day"
+    // In order, since the slider steps through them.
+    case ten = "10 min", fifteen = "15 min", twenty = "20 min", thirty = "30 min", fortyFive = "45 min"
+    case hour = "1 hour", ninety = "1.5 hours", two = "2 hours", three = "3 hours", five = "5 hours", day = "1 day"
+
+    var step: Int { Self.allCases.firstIndex(of: self)! }
     var suggested: PresentTier {
         switch self {
-        case .ten, .thirty: .common
-        case .hour, .two: .uncommon
-        case .five, .day: .rare
+        case .ten, .fifteen, .twenty, .thirty, .fortyFive: .common
+        case .hour, .ninety, .two: .uncommon
+        case .three, .five, .day: .rare
         }
     }
 }
@@ -75,14 +79,8 @@ struct CharacterOptions: Codable, Equatable {
     var estimate = QuestEstimate.thirty
     var overrideTier: PresentTier?
     var tier: PresentTier { overrideTier ?? estimate.suggested }
-    var domain: Domain? {
-        // Explicitly choosing a new target replaces the entire imported selection.
-        didSet { additionalDomains = nil }
-    }
-    // Older imported tasks could affect several domains at once.
-    var additionalDomains: [Domain]?
-    var targets: [Domain] { domain.map { [$0] + (additionalDomains ?? []) } ?? [] }
-    var dailyDamage = 1
+    /// What a late quest takes from the monthly allowance. Nil costs nothing.
+    var damage: FinancialDamage?
     var repeats = false
     var interval = 1
     var unit = MaintenanceSchedule.Unit.month
@@ -90,8 +88,7 @@ struct CharacterOptions: Codable, Equatable {
 
     static let leads = [0, 1, 3, 7, 14, 30]
     var valid: Bool {
-        (1...365).contains(interval) && Self.leads.contains(leadDays) && (1...100).contains(dailyDamage)
-            && (domain != nil || additionalDomains == nil) && Set(targets).count == targets.count
+        (1...365).contains(interval) && Self.leads.contains(leadDays) && damage?.valid != false
     }
 }
 
@@ -99,6 +96,8 @@ struct CharacterTask: Codable {
     var options: CharacterOptions
     var scheduleID: String?
     var reward: QuestReward?
+    /// Cents that being late has taken so far.
+    var charged: Int?
 }
 
 struct QuestReward: Codable {
@@ -127,11 +126,16 @@ struct QuestReward: Codable {
 }
 
 extension Quest {
+    /// Late quests once took HP, MP or FP. Those rates mean nothing now.
+    mutating func clearLegacyDamage() {
+        noDamage = true
+        rate = 0
+        damageTargets = []
+    }
+
     static func characterQuest(_ title: String, deadline: Double, options: CharacterOptions, scheduleID: String? = nil) -> Quest {
-        let targets = options.targets
-        return Quest(title: title, classId: "", skillId: "", deadline: deadline, xp: 0,
-                     rate: targets.isEmpty ? 0 : options.dailyDamage, noDamage: targets.isEmpty,
-                     size: nil, damageTargets: targets, character: CharacterTask(options: options, scheduleID: scheduleID))
+        Quest(title: title, classId: "", skillId: "", deadline: deadline, xp: 0, rate: 0, noDamage: true,
+              size: nil, damageTargets: [], character: CharacterTask(options: options, scheduleID: scheduleID))
     }
 }
 
@@ -188,7 +192,7 @@ extension Backup {
         else { throw SaveError.invalid("Invalid quest settings or reward table.") }
         for plan in state.characterPlans {
             guard !plan.id.isEmpty, validName(plan.title), plan.options.repeats,
-                  plan.fetch.map({ $0.valid && $0.acquired == 0 && plan.options.domain == nil }) ?? true,
+                  plan.fetch.map({ $0.valid && $0.acquired == 0 && plan.options.damage == nil }) ?? true,
                   (0..<253_402_300_800_000).contains(plan.firstDue),
                   let next = plan.nextDue(), Rules.millis(next) < 253_402_300_800_000 else {
                 throw SaveError.invalid("Invalid character quest schedule.")
@@ -199,8 +203,9 @@ extension Backup {
             let options = details.options
             guard options.valid, quest.healingDomain == nil, quest.maintenance == nil,
                   quest.classId.isEmpty, quest.skillId.isEmpty, quest.kind == .quest, quest.xp == 0,
-                  quest.noDamage == (options.domain == nil), quest.rate == (options.domain == nil ? 0 : options.dailyDamage),
-                  quest.damageTargets == options.targets,
+                  quest.noDamage, quest.rate == 0, quest.damageTargets?.isEmpty != false,
+                  quest.fetch == nil || options.damage == nil,
+                  details.charged.map({ (1...MonthlyFinances.limit).contains($0) }) ?? true,
                   quest.active == (details.reward == nil), details.reward.map({ validName($0.name) && $0.validExtras }) ?? true,
                   validName(quest.title), quest.deadline.map({ (0..<253_402_300_800_000).contains($0) }) ?? (quest.fetch != nil)
             else { throw SaveError.invalid("Invalid character quest.") }
@@ -218,6 +223,11 @@ extension QuestSize {
         case .veryLarge: .five
         }
     }
+
+    /// The largest size that fits in the time.
+    init(fitting estimate: QuestEstimate) {
+        self = Self.allCases.last { $0.estimate.step <= estimate.step } ?? .tiny
+    }
 }
 
 extension AppState {
@@ -229,7 +239,7 @@ extension AppState {
         var usedIDs = Set(traits.flatMap { [$0.id] + $0.habits.map(\.id) })
         for var task in quests {
             guard task.isOpenClassTask,
-                  let entry = classes.first(where: { $0.id == task.classId }) else {
+                  classes.contains(where: { $0.id == task.classId }) else {
                 converted.append(task)
                 continue
             }
@@ -239,18 +249,13 @@ extension AppState {
                 habits.append(TraitHabit(id: id, name: task.title, estimate: estimate, startsAt: task.deadline))
                 continue
             }
-            let targets = task.rate > 0 ? task.targets(in: entry) : []
-            var options = CharacterOptions(estimate: estimate, domain: targets.first, dailyDamage: min(100, max(1, task.rate)))
-            if targets.count > 1 { options.additionalDomains = Array(targets.dropFirst()) }
-            task.character = CharacterTask(options: options)
+            task.character = CharacterTask(options: CharacterOptions(estimate: estimate))
             task.classId = ""
             task.skillId = ""
             task.kind = .quest
             task.xp = 0
             task.size = nil
-            task.noDamage = targets.isEmpty
-            task.rate = targets.isEmpty ? 0 : options.dailyDamage
-            task.damageTargets = targets
+            task.clearLegacyDamage()
             converted.append(task)
         }
         quests = converted
