@@ -208,13 +208,21 @@ enum Fitness {
         100 * marks.values.reduce(0) { $0 + $1.points } / marks.values.reduce(0) { $0 + $1.of }
     }
 
-    /// Calories a day for an inactive adult, from the 2023 equations of the US
-    /// National Academies. They come in a version for men and one for women, so
-    /// the two are averaged when neither is given.
-    static func energyNeed(_ body: BodyMeasures) -> Double {
-        let male = 753.07 - 10.83 * body.age + 6.50 * body.height + 14.10 * body.weight
-        let female = 584.90 - 7.01 * body.age + 5.72 * body.height + 11.71 * body.weight
-        return max(1000, body.male.map { $0 ? male : female } ?? (male + female) / 2)
+    /// Calories a day at complete rest: Mifflin and St Jeor (1990). It comes in
+    /// a version for men and one for women, so the two are averaged when
+    /// neither is given.
+    static func restingCalories(_ body: BodyMeasures) -> Double {
+        let base = 10 * body.weight + 6.25 * body.height - 5 * body.age
+        return max(800, base + (body.male.map { $0 ? 5.0 : -161.0 } ?? -78))
+    }
+    /// What a day of sitting, standing and pottering about multiplies that by.
+    /// Exercise is added from what you log.
+    static let everyday = 1.2
+    /// Calories that one workout adds to the everyday ones, from typical MET
+    /// values for light, moderate and hard exercise.
+    static func calories(_ workout: Workout, weight: Double) -> Double {
+        let met = [2.5, 4, 6.5][Workout.multiplier(workout.effort)]
+        return (met - everyday) * weight * Double(workout.minutes) / 60
     }
 
     /// Grams a day that earn full marks, to the nearest 5.
@@ -262,7 +270,13 @@ struct CaloriePlan: Equatable {
     static let perPound = 500.0
     /// Pounds a week.
     static let fastest = 2.0
+    /// The pace until you choose one, so that a target always does something.
+    static let usual = "1 lb"
 
+    /// What your body uses lying still.
+    var rest: Double
+    /// What the exercise you log adds to a day, on average.
+    var exercise: Double
     /// What holds your weight steady.
     var keep: Double
     /// What to eat, never below the floor when losing.
@@ -274,16 +288,18 @@ struct CaloriePlan: Equatable {
     /// Pounds from here to the target. Negative is a loss.
     var gap = 0.0
 
-    init(stats: [String: String]) {
+    init(stats: [String: String], exercise: Double = 0) {
         let body = BodyMeasures(stats: stats)
-        keep = Fitness.energyNeed(body)
+        rest = Fitness.restingCalories(body)
+        self.exercise = exercise
+        keep = rest * Fitness.everyday + exercise
         calories = keep
         guard let weight = StatUnits.kilograms(stats["weight"] ?? ""), (25...350).contains(weight),
               let target = StatUnits.kilograms(stats["targetWeight"] ?? ""), (25...350).contains(target) else { return }
         gap = (target - weight) / StatUnits.poundInKilograms
         // Less than a tenth of a pound is there.
         guard abs(gap) >= 0.1 else { gap = 0; return }
-        let pace = min(Self.fastest, max(0, (StatUnits.kilograms(stats["weightPace"] ?? "") ?? 0) / StatUnits.poundInKilograms))
+        let pace = min(Self.fastest, max(0, (StatUnits.kilograms(stats["weightPace"] ?? Self.usual) ?? 0) / StatUnits.poundInKilograms))
         guard pace > 0 else { return }
         if gap < 0 {
             // Nobody is asked to eat more than they need just to reach the floor.
@@ -331,7 +347,8 @@ enum StatUnits {
         case "height":
             let bare = Double(value.replacingOccurrences(of: ",", with: ".")) != nil
             let full = bare ? value + (metric ? " cm" : " in") : value
-            return centimetres(full) == nil ? nil : full
+            // "5.10" would be 5.1 inches, and the calories would ignore it.
+            return centimetres(full).map { (90...250).contains($0) } == true ? full : nil
         default: return value
         }
     }
@@ -397,7 +414,26 @@ extension AppState {
     /// From the first meal or workout on, HP comes from the model.
     var tracksPhysical: Bool { !body.meals.isEmpty || !body.workouts.isEmpty }
     var measures: BodyMeasures { BodyMeasures(stats: physical?.stats ?? [:]) }
-    var caloriePlan: CaloriePlan { CaloriePlan(stats: physical?.stats ?? [:]) }
+    var caloriePlan: CaloriePlan { caloriePlan() }
+    func caloriePlan(at date: Date = Date(), calendar: Calendar = .current) -> CaloriePlan {
+        CaloriePlan(stats: physical?.stats ?? [:], exercise: exerciseCalories(at: date, calendar: calendar))
+    }
+    /// Calories a day from the exercise of the last 28 days, on average.
+    func exerciseCalories(at date: Date = Date(), calendar: Calendar = .current) -> Double {
+        let now = Rules.millis(date), days = exerciseDays(at: date, calendar: calendar), weight = measures.weight
+        let first = calendar.date(byAdding: .day, value: 1 - Fitness.days, to: calendar.startOfDay(for: date)) ?? date
+        return body.workouts.filter { $0.at >= Rules.millis(first) && $0.at <= now }
+            .reduce(0) { $0 + Fitness.calories($1, weight: weight) } / Double(days)
+    }
+    /// How many days exercise is averaged over: since the first workout, up to
+    /// 28. The first week counts as a whole week, so that one session on the
+    /// first day doesn't read as one every day.
+    private func exerciseDays(at date: Date, calendar: Calendar) -> Int {
+        let now = Rules.millis(date), today = calendar.startOfDay(for: date)
+        guard let started = body.workouts.map(\.at).filter({ $0 <= now }).min() else { return 7 }
+        let since = calendar.startOfDay(for: Rules.date(started))
+        return min(Fitness.days, max(7, (calendar.dateComponents([.day], from: since, to: today).day ?? 0) + 1))
+    }
     var foodTargets: [Food: Int] { Fitness.targets(calories: caloriePlan.calories) }
 
     // MARK: - The model
@@ -411,7 +447,7 @@ extension AppState {
         // Food: amounts added up over the days you logged, against the
         // calories you are meant to eat on them. Today is judged on what you have eaten so far,
         // so breakfast alone doesn't count as a day without greens.
-        let need = caloriePlan.calories
+        let need = caloriePlan(at: date, calendar: calendar).calories
         var grams: [Food: Double] = [:], eaten: [Date: Double] = [:]
         for meal in body.meals where meal.hasFood && meal.at >= from && meal.at <= now {
             for food in Food.allCases { grams[food, default: 0] += Double(meal[food]) }
@@ -427,16 +463,12 @@ extension AppState {
 
         // Exercise: a weekly average since you started logging it.
         var weekly = 0.0, exercise: Double?
-        if let started = body.workouts.map(\.at).filter({ $0 <= now }).min() {
+        if body.workouts.contains(where: { $0.at <= now }) {
             var minutes: [Date: Int] = [:]
             for workout in body.workouts where workout.at >= from && workout.at <= now {
                 minutes[calendar.startOfDay(for: Rules.date(workout.at)), default: 0] += workout.credited
             }
-            // The first week counts as a whole week, so that one session on the
-            // first day doesn't read as one every day.
-            let since = max(first, calendar.startOfDay(for: Rules.date(started)))
-            let counted = max(7, (calendar.dateComponents([.day], from: since, to: today).day ?? 0) + 1)
-            weekly = Double(minutes.values.reduce(0, +)) / Double(counted) * 7
+            weekly = Double(minutes.values.reduce(0, +)) / Double(exerciseDays(at: date, calendar: calendar)) * 7
             exercise = Fitness.exerciseScore(weekly: weekly)
         }
         return PhysicalReading(food: food, exercise: exercise, weeklyMinutes: weekly, foods: foods)

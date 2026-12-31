@@ -48,6 +48,11 @@ struct ReleaseNote: Identifiable {
 
     static let recent = Array(all.prefix(3))
     static let all = [
+        ReleaseNote(version: "1.7", date: "Dec 31, 2026", changes: [
+            "Your calories a day were too high. They now start from what your body uses at rest, plus everyday moving and the exercise you log.",
+            "The weight goal page shows each part of that sum. A target weight without a pace now aims for 1 lb a week.",
+            "A height that can’t be right, like 5.10, is no longer accepted without a word."
+        ]),
         ReleaseNote(version: "1.6", date: "Dec 31, 2026", changes: [
             "The Physical and Mental pages are simpler: one bar, three things to log, and buttons for Stats and History. The question mark still opens what is behind the number.",
             "Set a target weight and a pace under Physical → Stats. They work out your calories a day, and your food targets follow.",
@@ -126,7 +131,8 @@ struct AboutView: View {
             Section("How HP is worked out") {
                 Text("HP is a rough, qualitative reading, not a measurement of you. It averages a food score and an exercise score over your last 28 days. No published model covers both, so LifeRPG joins published parts, and the joins are its own.")
                 Text("Exercise uses the activity points of Life’s Essential 8 from the American Heart Association, where 150 moderate minutes a week is full marks. Effort of 5 or 6 out of 10 counts once, 7 or more counts double, and less than 5 doesn’t count.")
-                Text("Food uses the parts of the Healthy Eating Index 2020 that the five foods can show, scaled to 100. The 2023 energy equations of the US National Academies turn your age, sex, height and weight into daily amounts, for an inactive adult.")
+                Text("Food uses the parts of the Healthy Eating Index 2020 that the five foods can show, scaled to 100. The daily amounts scale with your calories.")
+                Text("Calories start from what your body uses at rest, by the equation of Mifflin and St Jeor (1990) from your age, sex, height and weight. Everyday moving adds a fifth. The exercise you logged over the last 28 days is added as a daily average, from typical values for light, moderate and hard effort. If your work keeps you on your feet, you need more than this.")
                 Text("A weight goal changes those calories by 500 a day for each pound a week. That overestimates a long diet, because a lighter body needs less, so update your weight now and then. The app won’t suggest less than 1,500 calories for men or 1,200 for women.")
                 Text("Injuries and illnesses are status effects. They are a record for you and a doctor and don’t change HP, so days spent resting still count as days without exercise.")
             }.listRowBackground(RPGTheme.panel)

@@ -1525,9 +1525,9 @@ extension RulesTests {
         // Daily targets for the two people worked through in the model notes.
         var state = body()
         XCTAssertTrue(state.measures.complete)
-        XCTAssertEqual(state.foodTargets, [.meat: 195, .green: 470, .fruit: 275, .bread: 135, .sweet: 135])
+        XCTAssertEqual(state.foodTargets, [.meat: 150, .green: 365, .fruit: 215, .bread: 110, .sweet: 105])
         let other = body(sex: "Female", height: "5 ft 5 in", weight: "143.3 lb")
-        XCTAssertEqual(other.foodTargets, [.meat: 145, .green: 355, .fruit: 210, .bread: 105, .sweet: 100])
+        XCTAssertEqual(other.foodTargets, [.meat: 115, .green: 280, .fruit: 165, .bread: 85, .sweet: 80])
         XCTAssertFalse(AppState().measures.complete)
 
         // The published steps, and straight lines between them.
@@ -1542,9 +1542,9 @@ extension RulesTests {
         XCTAssertTrue(state.tracksPhysical)
         XCTAssertEqual(state.questDomains, [.mental])
         var reading = state.physicalReading(at: at(30), calendar: calendar)
-        XCTAssertEqual(try XCTUnwrap(reading.food), 78.33, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(reading.food), 77.12, accuracy: 0.1)
         XCTAssertNil(reading.exercise)
-        XCTAssertEqual(reading.points, Int(78.33.rounded()))
+        XCTAssertEqual(reading.points, 77)
 
         // 110 moderate minutes a week, counting 55 hard minutes twice.
         for day in [3, 10, 17, 24] {
@@ -1553,7 +1553,9 @@ extension RulesTests {
         }
         reading = state.physicalReading(at: at(30), calendar: calendar)
         XCTAssertEqual(reading.weeklyMinutes, 110, accuracy: 0.01)
-        XCTAssertEqual(reading.base, (78.33 + 86.67) / 2, accuracy: 0.1)
+        XCTAssertEqual(reading.base, (77.32 + 86.67) / 2, accuracy: 0.1)
+        // Exercise adds to the calories: MET over the everyday 1.2, times kilos and hours.
+        XCTAssertEqual(state.exerciseCalories(at: at(30), calendar: calendar), 4 * (393.525 + 157.95) / 28, accuracy: 0.01)
 
         // Injuries and illnesses are a record. They never move HP.
         let before = reading.points
@@ -1571,7 +1573,7 @@ extension RulesTests {
         // Every target met with 150 minutes a week is a full bar.
         var full = body()
         for day in 1...28 {
-            try full.recordMeal(Meal(at: Rules.millis(at(day)), meat: 195, green: 470, fruit: 275, bread: 135, sweet: 130))
+            try full.recordMeal(Meal(at: Rules.millis(at(day)), meat: 160, green: 385, fruit: 225, bread: 110, sweet: 105))
         }
         for day in [2, 9, 16, 23] { try full.recordWorkout(Workout(at: Rules.millis(at(day)), kind: .swim, minutes: 75, effort: 7)) }
         XCTAssertEqual(full.physicalReading(at: at(28, 23), calendar: calendar).points, 100)
@@ -1614,19 +1616,25 @@ extension RulesTests {
     func testWeightGoalSetsCalories() throws {
         let man = ["age": "34", "sex": "Male", "height": "5 ft 10 in", "weight": "178 lb"]
         func plan(_ extra: [String: String]) -> CaloriePlan { CaloriePlan(stats: man.merging(extra) { $1 }) }
-        // No target, no pace or no weight: only what keeps you as you are.
-        XCTAssertEqual(plan([:]).target, 2680)
-        XCTAssertEqual(plan(["targetWeight": "172 lb"]).target, 2680)
-        XCTAssertNil(plan(["targetWeight": "172 lb"]).weeks)
+        // Rest, times 1.2 for everyday moving, plus the exercise logged.
+        XCTAssertEqual(plan([:]).rest, 1753.6, accuracy: 0.1)
+        XCTAssertEqual(plan([:]).target, 2100)
+        XCTAssertEqual(CaloriePlan(stats: man, exercise: 200).target, 2300)
+        // No target, a pace of 0 or no weight: only what keeps you as you are.
+        XCTAssertEqual(plan(["targetWeight": "172 lb", "weightPace": "0 lb"]).target, 2100)
+        XCTAssertNil(plan(["targetWeight": "172 lb", "weightPace": "0 lb"]).weeks)
+        // A target without a pace aims for a pound a week.
+        XCTAssertEqual(plan(["targetWeight": "172 lb"]).target, 1600)
         XCTAssertEqual(CaloriePlan(stats: ["targetWeight": "60 kg", "weightPace": "1 lb"]).gap, 0)
         // Each pound a week is 500 calories a day, in whichever direction the target is.
         let loss = plan(["targetWeight": "172 lb", "weightPace": "1 lb"])
-        XCTAssertEqual(loss.target, 2180)
+        XCTAssertEqual(loss.target, 1600)
         XCTAssertEqual(loss.weeks, 6)
         XCTAssertEqual(loss.gap, -6, accuracy: 0.001)
-        XCTAssertEqual(plan(["targetWeight": "184 lb", "weightPace": "0.5 lb"]).target, 2930)
+        XCTAssertEqual(plan(["targetWeight": "184 lb", "weightPace": "0.5 lb"]).target, 2350)
         // The pace stops at 2 lb a week, and the calories at 1,500.
-        XCTAssertEqual(plan(["targetWeight": "150 lb", "weightPace": "5 lb"]).target, 1680)
+        XCTAssertEqual(CaloriePlan(stats: man.merging(["targetWeight": "150 lb", "weightPace": "5 lb"]) { $1 }, exercise: 600).target, 1700)
+        XCTAssertEqual(plan(["targetWeight": "150 lb", "weightPace": "5 lb"]).target, 1500)
         let small = CaloriePlan(stats: ["age": "60", "sex": "Male", "height": "165 cm", "weight": "60 kg",
                                         "targetWeight": "55 kg", "weightPace": "2 lb"])
         XCTAssertTrue(small.held)
@@ -1645,6 +1653,7 @@ extension RulesTests {
         XCTAssertEqual(StatUnits.stored(" 70 ", for: "height", metric: false), "70 in")
         XCTAssertEqual(StatUnits.stored("5'10\"", for: "height", metric: true), "5'10\"")
         XCTAssertNil(StatUnits.stored("tall", for: "height", metric: false))
+        XCTAssertNil(StatUnits.stored("5.10", for: "height", metric: false))
         XCTAssertNil(StatUnits.stored("200", for: "age", metric: false))
         XCTAssertEqual(StatUnits.stored("", for: "age", metric: false), "")
     }

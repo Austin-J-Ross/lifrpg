@@ -159,8 +159,9 @@ struct PhysicalStatsPage: View {
     private var pace: String {
         let plan = store.state.caloriePlan
         guard plan.gap != 0 else { return weight("weight").isEmpty || weight("targetWeight").isEmpty ? "" : "At target" }
-        guard let kilos = StatUnits.kilograms(stats["weightPace"] ?? ""), kilos > 0 else { return "" }
-        return (plan.gap < 0 ? "Lose " : "Gain ") + StatUnits.display(stats["weightPace"] ?? "", height: false, metric: metric) + " a week"
+        let pace = stats["weightPace"] ?? CaloriePlan.usual
+        guard let kilos = StatUnits.kilograms(pace), kilos > 0 else { return "None" }
+        return (plan.gap < 0 ? "Lose " : "Gain ") + StatUnits.display(pace, height: false, metric: metric) + " a week"
     }
     private func goal(_ name: String, _ value: String, _ id: String) -> some View {
         Button { openingGoal = true } label: {
@@ -201,11 +202,12 @@ struct WeightGoalPage: View {
     private var weights: ClosedRange<Double> { metric ? 30...300 : 66...660 }
     private var fastest: Double { metric ? 0.75 : CaloriePlan.fastest }
     private var draft: [String: String] {
-        ["weight": text(now), "targetWeight": text(target), "weightPace": pace > 0 ? text(pace) : ""]
+        ["weight": text(now), "targetWeight": text(target), "weightPace": text(pace)]
     }
     private var plan: CaloriePlan {
-        CaloriePlan(stats: (store.state.physical?.stats ?? [:]).merging(draft) { $1 })
+        CaloriePlan(stats: stats, exercise: store.state.exerciseCalories())
     }
+    private var stats: [String: String] { (store.state.physical?.stats ?? [:]).merging(draft) { $1 } }
 
     var body: some View {
         let plan = plan
@@ -223,6 +225,12 @@ struct WeightGoalPage: View {
                         stepper("Pace", text(pace) + " a week", $pace, step: metric ? 0.25 : 0.5, in: 0...fastest, id: "pace")
                     }.padding(.horizontal, 14).metalPanel()
                     VStack(spacing: 8) {
+                        // Moving is what is left, so that the lines add up.
+                        let rest = CaloriePlan.shown(plan.rest), exercise = CaloriePlan.shown(plan.exercise)
+                        line("Your body at rest", rest.formatted())
+                        line("Everyday moving", "+" + (CaloriePlan.shown(plan.keep) - rest - exercise).formatted())
+                        line("Exercise you log, on average", exercise == 0 ? "0" : "+" + exercise.formatted())
+                        Divider()
                         line("To stay at your weight", CaloriePlan.shown(plan.keep).formatted())
                         if plan.gap != 0 && pace > 0 {
                             line(plan.gap < 0 ? "To lose weight" : "To gain weight", change(plan))
@@ -230,8 +238,8 @@ struct WeightGoalPage: View {
                     }.padding(16).metalPanel()
                     Text(outcome(plan)).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("goalOutcome")
-                    if !store.state.measures.complete && missing {
-                        Text("Add your age, sex and height under Stats to make this yours. Until then it uses average ones.")
+                    if !BodyMeasures(stats: stats).complete {
+                        Text("Check your age, sex and height under Stats. One is missing or can’t be read, so an average stands in for it.")
                             .font(.footnote).foregroundStyle(RPGTheme.muted).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }.padding(18).frame(maxWidth: 460).frame(maxWidth: .infinity)
@@ -241,11 +249,6 @@ struct WeightGoalPage: View {
         .foregroundStyle(RPGTheme.ink)
         .rpgPage().pageTitle("Weight goal")
         .onAppear(perform: load)
-    }
-
-    private var missing: Bool {
-        let stats = store.state.physical?.stats ?? [:]
-        return ["age", "sex", "height"].contains { (stats[$0] ?? "").isEmpty }
     }
 
     private func stepper(_ name: String, _ shown: String, _ value: Binding<Double>, step: Double,
@@ -294,7 +297,7 @@ struct WeightGoalPage: View {
         guard !loaded else { return }
         let stats = store.state.physical?.stats ?? [:]
         func read(_ key: String) -> Double? {
-            StatUnits.kilograms(stats[key] ?? "").map { kilos in
+            StatUnits.kilograms(stats[key] ?? (key == "weightPace" ? CaloriePlan.usual : "")).map { kilos in
                 ((metric ? kilos : kilos / StatUnits.poundInKilograms) * 10).rounded() / 10
             }
         }

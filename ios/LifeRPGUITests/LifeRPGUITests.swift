@@ -1280,7 +1280,7 @@ extension LifeRPGUITests {
         captureScreen("MentalDay")
     }
 
-    func testPhysicalLogging() {
+    func testPhysicalLogging() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--demo-screenshot", "--demo-physical", "--screen-physical"]
@@ -1363,10 +1363,11 @@ extension LifeRPGUITests {
         open("goal.pace")
         let calories = app.staticTexts["goalCalories"]
         XCTAssertTrue(calories.waitForExistence(timeout: 5))
-        XCTAssertEqual(calories.label, 2180.formatted())
+        let slower = try XCTUnwrap(Int(calories.label.filter(\.isNumber))) + 250
+        XCTAssertTrue((1500...2200).contains(slower - 250), calories.label)
         captureScreen("WeightGoal")
         app.buttons["less.pace"].tap()
-        XCTAssertEqual(calories.label, 2430.formatted())
+        XCTAssertEqual(calories.label, slower.formatted())
         app.buttons["saveGoal"].tap()
         XCTAssertTrue(app.buttons["goal.pace"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
