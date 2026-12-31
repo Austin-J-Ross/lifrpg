@@ -107,6 +107,7 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
             let geometry = SCNGeometry(sources: sources, elements: [SCNGeometryElement(indices: corners, primitiveType: .triangles)])
             let material = SCNMaterial()
             material.lightingModel = .physicallyBased
+            material.isDoubleSided = true // Hides hairline cracks between facets.
             material.roughness.contents = 0.9
             material.metalness.contents = 0
             material.diffuse.contents = Self.slate
@@ -127,7 +128,7 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
             root.addChildNode(node)
         }
         // Mostly from one side, so that every facet has its own tone.
-        light(.ambient, 130)
+        light(.ambient, 230)
         light(.directional, 1250, pitch: -0.75, yaw: -0.7)
         light(.directional, 420, pitch: -0.1, yaw: 1.2)
 
