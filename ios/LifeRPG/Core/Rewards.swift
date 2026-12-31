@@ -48,13 +48,16 @@ struct RewardRange: Codable, Equatable {
     // Half the distance between neighboring tiers, so they overlap without blurring together.
     var deviation: Double { Double(max - min) / 8 }
 
+    // Time stays close to each tier's average: at least 95% of rolls land within 5 minutes of it.
+    static let timeDeviation = 5 / 1.96
+
     /// Results outside the range are rolled again, so they never pile up at either end.
-    func roll<G: RandomNumberGenerator>(_ tier: PresentTier, using generator: inout G) -> Int {
+    func roll<G: RandomNumberGenerator>(_ tier: PresentTier, deviation: Double? = nil, using generator: inout G) -> Int {
         guard max > min else { return min }
         while true {
             let radius = (-2 * log(1 - Double.random(in: 0..<1, using: &generator))).squareRoot()
             let normal = radius * cos(2 * Double.pi * Double.random(in: 0..<1, using: &generator))
-            let value = (average(tier) + deviation * normal).rounded()
+            let value = (average(tier) + (deviation ?? self.deviation) * normal).rounded()
             if value >= Double(min), value <= Double(max) { return Int(value) }
         }
     }
@@ -177,7 +180,7 @@ struct RewardChest: Codable {
         case .time, .money:
             guard let bucket = buckets(kind).randomElement(using: &generator) ?? fallback else { return nil }
             type = bucket
-            amount = kind == .money ? roll : timeRange.roll(tier, using: &generator)
+            amount = kind == .money ? roll : timeRange.roll(tier, deviation: RewardRange.timeDeviation, using: &generator)
         case .item:
             // A won item moves from the wishlist to the chest.
             guard let item = items.randomElement(using: &generator) else { return nil }

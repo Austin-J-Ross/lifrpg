@@ -366,7 +366,7 @@ private struct RewardRangeView: View {
                     if let money, let time, store.changeChest({ $0.moneyRange = money; $0.timeRange = time }) { dismiss() }
                 }.disabled(money == nil || time == nil)
                 if let error = store.error { Text(error).foregroundStyle(RPGTheme.damage) }
-            } footer: { Text("Rolls follow a bell curve that peaks at these amounts. Results never go below the minimum or above the maximum.") }
+            } footer: { Text("Rolls follow a bell curve that peaks at these amounts. At least 95% of time rolls land within 5 minutes. Results never go below the minimum or above the maximum.") }
         }
         .rpgPage().navigationTitle("Reward ranges").navigationBarTitleDisplayMode(.inline)
         .onAppear {

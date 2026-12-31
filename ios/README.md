@@ -119,7 +119,7 @@ Each possible type has equal odds, then buckets or matching items within it have
 
 Swipe left on any bucket or wishlist item to remove it, or tap it and choose the remove button. A removed bucket keeps its balance in the chest, and adding the same name again restores it. You can remove every row. A present that has nothing else to give then adds time to a removed time bucket.
 
-In **Reward table → Change ranges**, set the minimum and maximum for money and for time. The defaults are $2 to $50 and 10 to 180 minutes. The five tiers are spaced evenly from Common at the minimum to Legendary at the maximum. Each tier rolls on a normal distribution centered on its point, with a standard deviation of one eighth of the range. Results outside the range are rolled again. The cutoff therefore pulls real averages slightly inward, most noticeably for Common and Legendary.
+In **Reward table → Change ranges**, set the minimum and maximum for money and for time. The defaults are $2 to $50 and 10 to 180 minutes. The five tiers are spaced evenly from Common at the minimum to Legendary at the maximum. Each tier rolls on a normal distribution centered on its point, with a standard deviation of one eighth of the range for money. Time is tighter: at least 95% of rolls land within 5 minutes of the tier’s point. Results outside the range are rolled again. The cutoff therefore pulls real averages slightly inward, most noticeably for Common and Legendary.
 
 Add names and costs in **Wishlist**. The list shows which tier is most likely to match each item and flags items that your money rolls rarely or never reach.
 

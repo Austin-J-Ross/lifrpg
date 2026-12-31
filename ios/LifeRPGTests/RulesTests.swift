@@ -418,6 +418,13 @@ final class RulesTests: XCTestCase {
         }
         XCTAssertEqual(averages, averages.sorted())
         XCTAssertEqual(averages[2], 2600, accuracy: 25)
+        let time = RewardRange.defaultTime
+        for tier in PresentTier.allCases {
+            let rolls = (0..<20_000).map { _ in time.roll(tier, deviation: RewardRange.timeDeviation, using: &dice) }
+            XCTAssertTrue(rolls.allSatisfy { (time.min...time.max).contains($0) })
+            let near = rolls.filter { abs(Double($0) - time.average(tier)) <= 5 }.count
+            XCTAssertEqual(Double(near) / 20_000, 0.96, accuracy: 0.018)
+        }
         let fixed = RewardRange(min: 30, max: 30)
         XCTAssertEqual(fixed.roll(.epic, using: &dice), 30)
         XCTAssertEqual(fixed.chance(.epic, from: 20, to: 40), 1)
