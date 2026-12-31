@@ -258,6 +258,8 @@ struct MentalPage: View {
     /// The one thing that says most about the number.
     private func advice(_ reading: MentalReading) -> String {
         if reading.asleep { return "Asleep now. MP is set when you wake and log the night." }
+        // The debt before any night is logged is the model's guess, not yours.
+        guard store.state.checkInLog.sleep.contains(where: { !$0.isNap }) else { return "Log your sleep to make this yours." }
         if reading.debtMinutes >= 30 { return "\(Rules.spell(minutes: reading.debtMinutes)) of sleep behind." }
         return reading.state.advice
     }

@@ -1343,7 +1343,7 @@ extension LifeRPGUITests {
         func expectSheet(_ part: String) {
             let sheet = app.buttons["saveAilment"]
             XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-            XCTAssertTrue(sheet.label.contains("Sore " + part), sheet.label)
+            XCTAssertTrue(sheet.label.contains("sore " + part), sheet.label)
         }
         func cancel() {
             app.navigationBars.buttons["Cancel"].tap()
@@ -1412,7 +1412,7 @@ extension LifeRPGUITests {
         app.buttons["Exercise"].firstMatch.tap()
         captureScreen("ExerciseHistory")
         open("historyDay")
-        XCTAssertTrue(app.staticTexts["Swipe a row left to delete it."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["deleteEntry"].firstMatch.waitForExistence(timeout: 5))
         captureScreen("PhysicalDay")
     }
 }
