@@ -90,6 +90,7 @@ private struct CheckInScreen: View {
     @State private var fellAsleep = Date()
     @State private var wokeUp = Date()
     @State private var sleepAnswered = false
+    @State private var sleepEdited = false
     @State private var skippedSleep = false
     @State private var noSleep = false
     @State private var adding: MentalExtra?
@@ -108,13 +109,13 @@ private struct CheckInScreen: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if asksSleep { sleepQuestion } else { extras }
                     Text("How do you feel?").font(.custom("Georgia", size: 21, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
-                    MoodGrid(feeling: $feeling, alertness: $alertness, weights: store.state.checkInLog.mood)
                     result.frame(maxWidth: .infinity, minHeight: 66, alignment: .top)
+                    MoodGrid(feeling: $feeling, alertness: $alertness, weights: store.state.checkInLog.mood)
                     if let failure { Text(failure).foregroundStyle(RPGTheme.damage) }
                 }.padding().frame(maxWidth: 460).frame(maxWidth: .infinity)
             }
             .rpgPage()
-            .navigationTitle(slot.kind.title).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(asksSleep ? slot.kind.title : CheckInKind.anytime.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -129,6 +130,8 @@ private struct CheckInScreen: View {
             let slept = store.state.averageSleep() ?? Fatigue.assumedNight
             wokeUp = Date()
             fellAsleep = wokeUp.addingTimeInterval(-Double(slept) * 60)
+            // The suggested times count as an answer, so Save is never stuck.
+            sleepAnswered = true
         }
     }
 
@@ -137,25 +140,34 @@ private struct CheckInScreen: View {
     private var sleepQuestion: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Last night").font(.custom("Georgia", size: 21, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
-            DatePicker("Fell asleep", selection: Binding(get: { fellAsleep }, set: {
-                fellAsleep = $0; sleepAnswered = true; skippedSleep = false
-            }), displayedComponents: [.hourAndMinute])
-            DatePicker("Woke up", selection: Binding(get: { wokeUp }, set: {
-                wokeUp = $0; sleepAnswered = true; skippedSleep = false
-            }), in: ...Date(), displayedComponents: [.hourAndMinute])
-            HStack {
-                Text(noSleep ? "No sleep" : skippedSleep ? "A typical night assumed"
-                     : sleepUsable ? Rules.spell(minutes: sleepMinutes) : "Set the times")
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(noSleep ? RPGTheme.damage : skippedSleep ? RPGTheme.muted
-                                     : sleepUsable ? RPGTheme.ink : RPGTheme.damage)
-                    .accessibilityIdentifier("sleepAmount")
-                Spacer()
-                Button(skippedSleep ? "Skipped" : "I don't know") {
+            if !skippedSleep && !noSleep {
+                DatePicker("Fell asleep", selection: Binding(get: { fellAsleep }, set: {
+                    fellAsleep = $0; sleepAnswered = true; sleepEdited = true
+                }), displayedComponents: [.hourAndMinute])
+                DatePicker("Woke up", selection: Binding(get: { wokeUp }, set: {
+                    wokeUp = $0; sleepAnswered = true; sleepEdited = true
+                }), in: ...Date(), displayedComponents: [.hourAndMinute])
+            }
+            Text(noSleep ? "No sleep" : skippedSleep ? "A typical night assumed"
+                 : sleepUsable ? Rules.spell(minutes: sleepMinutes) + (sleepEdited ? "" : " · suggested, change if wrong")
+                 : "Set the times")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(noSleep ? RPGTheme.damage : skippedSleep || !sleepEdited ? RPGTheme.muted
+                                 : sleepUsable ? RPGTheme.ink : RPGTheme.damage)
+                .accessibilityIdentifier("sleepAmount")
+            HStack(spacing: 16) {
+                Button("I don't know") {
                     sleepAnswered = false; skippedSleep = true; noSleep = false
-                }.font(.subheadline)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .accessibilityIdentifier("skipSleep")
                 Button("I didn't sleep") { sleepAnswered = false; skippedSleep = false; noSleep = true }
-                    .font(.subheadline).accessibilityIdentifier("noSleep")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .tint(RPGTheme.damage).accessibilityIdentifier("noSleep")
+            }.buttonStyle(.bordered).font(.subheadline)
+            if skippedSleep || noSleep {
+                Button("Enter the times instead") { skippedSleep = false; noSleep = false; sleepAnswered = true }
+                    .font(.subheadline).frame(minHeight: 44)
             }
         }.padding(14).metalPanel()
     }
@@ -163,7 +175,7 @@ private struct CheckInScreen: View {
     private var extras: some View {
         HStack(spacing: 12) {
             Button("Log a nap") { adding = .nap }.accessibilityIdentifier("logNap")
-            Button("Log a drink") { adding = .drink }.accessibilityIdentifier("logDrink")
+            Button("Log caffeine") { adding = .drink }.accessibilityIdentifier("logDrink")
         }.buttonStyle(.bordered).font(.subheadline)
     }
 
@@ -233,9 +245,7 @@ struct NapSheet: View {
                     }
                     Slider(value: $minutes, in: 5...180, step: 5).accessibilityLabel("Nap length")
                 } footer: {
-                    Text(Int(minutes) < Fatigue.shortestGroggyNap
-                         ? "Short enough to avoid grogginess (Brooks and Lack, 2006)."
-                         : "Long enough that grogginess costs a few MP for up to two hours after.")
+                    Text(effect)
                 }.listRowBackground(RPGTheme.panel)
                 if let failure { Text(failure).foregroundStyle(RPGTheme.damage).listRowBackground(RPGTheme.panel) }
             }
@@ -245,6 +255,18 @@ struct NapSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).accessibilityIdentifier("saveNap") }
             }
         }
+    }
+
+    /// What this nap would do to MP, worked out before you save it.
+    private var effect: String {
+        let grogginess = Int(minutes) < Fatigue.shortestGroggyNap
+            ? "Short enough to avoid grogginess (Brooks and Lack, 2006)."
+            : "Long enough that grogginess costs a few MP for up to two hours after."
+        var after = store.state
+        let end = Rules.millis(ended)
+        try? after.recordSleep(SleepSession(start: end - minutes * 60_000, end: end))
+        let gain = after.mentalReading().points - store.state.mentalReading().points
+        return (gain == 0 ? "" : "\(gain > 0 ? "+" : "")\(gain) MP now. ") + grogginess
     }
 
     private func save() {
@@ -274,11 +296,11 @@ struct DrinkSheet: View {
                     .onChange(of: choice) { _, name in
                         if let drink = CaffeineDose.drinks.first(where: { $0.name == name }) { milligrams = drink.milligrams }
                     }
-                    Stepper("Caffeine · \(milligrams) mg", value: $milligrams, in: 1...CaffeineDose.largest, step: 5)
+                    Stepper("Caffeine · \(milligrams) mg", value: $milligrams, in: 1...CaffeineDose.largest, step: 10)
                         .accessibilityIdentifier("caffeineAmount")
                     DatePicker("Drunk at", selection: $at, in: ...Date(), displayedComponents: [.hourAndMinute])
                 } footer: {
-                    Text("Caffeine hides the shortfall rather than filling it. The model lands it at once, which is a few minutes early.")
+                    Text(effect)
                 }.listRowBackground(RPGTheme.panel)
                 if let failure { Text(failure).foregroundStyle(RPGTheme.damage).listRowBackground(RPGTheme.panel) }
             }
@@ -288,6 +310,16 @@ struct DrinkSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).accessibilityIdentifier("saveDrink") }
             }
         }
+    }
+
+    /// What this drink would do to MP, worked out before you save it.
+    private var effect: String {
+        var after = store.state
+        after.checkInLog.caffeine.append(CaffeineDose(at: Rules.millis(at), milligrams: milligrams, drink: choice))
+        let now = store.state.mentalReading().points
+        let gain = after.mentalReading().points - now
+        return gain > 0 ? "That puts you at \(now + gain) MP, up \(gain). Caffeine hides the shortfall rather than filling it, and the model lands it at once."
+            : "That changes MP by nothing worth showing right now. Caffeine hides the shortfall rather than filling it."
     }
 
     private func save() {
@@ -386,9 +418,10 @@ struct MentalPointsSection: View {
             HStack(spacing: 12) {
                 CheckInButton(title: "Check in")
                 Button("Nap") { adding = .nap }.accessibilityIdentifier("logNapHere")
-                Button("Drink") { adding = .drink }.accessibilityIdentifier("logDrinkHere")
+                Button("Caffeine") { adding = .drink }.accessibilityIdentifier("logDrinkHere")
             }
             .buttonStyle(.bordered).font(.subheadline)
+            .frame(minHeight: 44)
             .sheet(item: $adding) { extra in
                 if extra == .nap { NapSheet().environmentObject(store) } else { DrinkSheet().environmentObject(store) }
             }
@@ -522,7 +555,7 @@ struct CheckInLinks: View {
 
     var body: some View {
         Section("Check-ins") {
-            CheckInButton(title: "Check in now")
+            if !store.state.tracksMental { CheckInButton(title: "Check in now") }
             NavigationLink("Sleep and MP") { SleepGraph() }.accessibilityIdentifier("sleepAndMP")
             if let sleep = store.state.averageSleep() {
                 LabeledContent("Average sleep", value: Rules.spell(minutes: sleep))
