@@ -144,9 +144,11 @@ private struct CheckInScreen: View {
                 wokeUp = $0; sleepAnswered = true; skippedSleep = false
             }), in: ...Date(), displayedComponents: [.hourAndMinute])
             HStack {
-                Text(noSleep ? "No sleep" : sleepUsable ? Rules.spell(minutes: sleepMinutes) : "Set the times")
+                Text(noSleep ? "No sleep" : skippedSleep ? "A typical night assumed"
+                     : sleepUsable ? Rules.spell(minutes: sleepMinutes) : "Set the times")
                     .font(.headline.monospacedDigit())
-                    .foregroundStyle(noSleep ? RPGTheme.damage : sleepUsable ? RPGTheme.ink : RPGTheme.damage)
+                    .foregroundStyle(noSleep ? RPGTheme.damage : skippedSleep ? RPGTheme.muted
+                                     : sleepUsable ? RPGTheme.ink : RPGTheme.damage)
                     .accessibilityIdentifier("sleepAmount")
                 Spacer()
                 Button(skippedSleep ? "Skipped" : "I don't know") {
