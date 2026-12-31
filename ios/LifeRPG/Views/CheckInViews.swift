@@ -135,7 +135,7 @@ private struct CheckInScreen: View {
             }
             .sheet(item: $adding) { extra in
                 switch extra {
-                case .nap: NapSheet().environmentObject(store)
+                case .nap: SleepSheet(start: .nap).environmentObject(store)
                 case .drink: DrinkSheet().environmentObject(store)
                 case .sleep: SleepSheet().environmentObject(store)
                 }
@@ -275,60 +275,7 @@ private struct CheckInScreen: View {
     }
 }
 
-// MARK: - Naps and drinks
-
-struct NapSheet: View {
-    @EnvironmentObject private var store: RPGStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var ended = Date()
-    @State private var minutes = 20.0
-    @State private var failure: String?
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    DatePicker("Woke from it", selection: $ended, in: ...Date(), displayedComponents: [.hourAndMinute])
-                    HStack {
-                        Text("Length")
-                        Spacer()
-                        Text(Rules.spell(minutes: Int(minutes))).font(.headline.monospacedDigit())
-                            .accessibilityIdentifier("napLength")
-                    }
-                    Slider(value: $minutes, in: 5...180, step: 5).accessibilityLabel("Nap length")
-                } footer: {
-                    Text(effect)
-                }.listRowBackground(RPGTheme.panel)
-                if let failure { Text(failure).foregroundStyle(RPGTheme.damage).listRowBackground(RPGTheme.panel) }
-            }
-            .rpgPage().navigationTitle("Nap").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).accessibilityIdentifier("saveNap") }
-            }
-        }
-    }
-
-    /// What this nap would do to MP, worked out before you save it.
-    private var effect: String {
-        let grogginess = Int(minutes) < Fatigue.shortestGroggyNap
-            ? "Short enough to avoid grogginess (Brooks and Lack, 2006)."
-            : "Long enough that grogginess costs a few MP for up to two hours after."
-        var after = store.state
-        let end = Rules.millis(ended)
-        try? after.recordSleep(SleepSession(start: end - minutes * 60_000, end: end))
-        let gain = after.mentalReading().points - store.state.mentalReading().points
-        return (gain == 0 ? "" : "\(gain > 0 ? "+" : "")\(gain) MP now. ") + grogginess
-    }
-
-    private func save() {
-        let end = Rules.millis(ended)
-        let nap = SleepSession(start: end - minutes * 60_000, end: end)
-        do {
-            if try store.change({ try $0.recordSleep(nap) }) { dismiss() } else { failure = store.error }
-        } catch { failure = error.localizedDescription }
-    }
-}
+// MARK: - Sleep, naps and drinks
 
 /// The caffeine shelf: pick a drink, see what it would do, then confirm.
 struct DrinkSheet: View {
@@ -473,10 +420,19 @@ struct DrinkSheet: View {
     }
 }
 
-/// Logging a night's sleep after the fact, for any night in the past fortnight.
+/// Logging sleep after the fact: a night from the past fortnight, or a nap.
 struct SleepSheet: View {
+    enum Kind: String, CaseIterable, Identifiable { case night, nap
+        var id: String { rawValue }
+        var label: String { self == .night ? "Night" : "Nap" }
+    }
+
     @EnvironmentObject private var store: RPGStore
     @Environment(\.dismiss) private var dismiss
+    var start: Kind = .night
+    @State private var kind = Kind.night
+    @State private var napEnded = Date()
+    @State private var napMinutes = 20.0
     @State private var morning = Calendar.current.startOfDay(for: Date())
     @State private var fellAsleep = Date()
     @State private var wokeUp = Date()
@@ -495,28 +451,43 @@ struct SleepSheet: View {
                     if let failure {
                         Text(failure).foregroundStyle(RPGTheme.damage).padding(12).metalPanel()
                     }
-                    nightPicker
-                    times
-                    Button("Save this night", action: save)
-                        .buttonStyle(.borderedProminent).tint(RPGTheme.gold).foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .disabled(!usable)
-                        .accessibilityIdentifier("saveSleep")
-                    HStack(spacing: 12) {
-                        Button("I don't know") { record { $0.forgetNight(morning); $0.recordUnknownSleep(on: morning) } }
-                            .frame(maxWidth: .infinity, minHeight: 48).accessibilityIdentifier("unknownNight")
-                        Button("I didn't sleep") { record { $0.forgetNight(morning); $0.recordNoSleep(on: morning) } }
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .tint(RPGTheme.damage).accessibilityIdentifier("awakeNight")
-                    }.buttonStyle(.bordered).controlSize(.large).font(.subheadline)
-                    Text("Saving a night you have already logged corrects it. Saving an earlier night redraws every day after it. A nap is logged on its own.")
-                        .font(.footnote).foregroundStyle(RPGTheme.muted)
+                    Picker("What are you logging?", selection: $kind) {
+                        ForEach(Kind.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("sleepKind")
+                    if kind == .night {
+                        nightPicker
+                        times
+                        Button("Save this night", action: save)
+                            .buttonStyle(.borderedProminent).tint(RPGTheme.gold).foregroundStyle(.black)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .disabled(!usable)
+                            .accessibilityIdentifier("saveSleep")
+                        HStack(spacing: 12) {
+                            Button("I don't know") { record { $0.forgetNight(morning); $0.recordUnknownSleep(on: morning) } }
+                                .frame(maxWidth: .infinity, minHeight: 48).accessibilityIdentifier("unknownNight")
+                            Button("I didn't sleep") { record { $0.forgetNight(morning); $0.recordNoSleep(on: morning) } }
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .tint(RPGTheme.damage).accessibilityIdentifier("awakeNight")
+                        }.buttonStyle(.bordered).controlSize(.large).font(.subheadline)
+                        Text("Saving a night you have already logged corrects it, and saving an earlier night redraws every day after it.")
+                            .font(.footnote).foregroundStyle(RPGTheme.muted)
+                    } else {
+                        nap
+                        Button("Save this nap", action: saveNap)
+                            .buttonStyle(.borderedProminent).tint(RPGTheme.gold).foregroundStyle(.black)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .accessibilityIdentifier("saveNap")
+                        Text(napEffect).font(.footnote).foregroundStyle(RPGTheme.muted)
+                    }
                 }.padding().frame(maxWidth: 460).frame(maxWidth: .infinity)
             }
-            .rpgPage().navigationTitle("Log sleep").navigationBarTitleDisplayMode(.inline)
+            .rpgPage().navigationTitle(kind == .night ? "Log sleep" : "Log a nap")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
-        .onAppear { if !loaded { loaded = true; suggest() } }
+        .onAppear { if !loaded { loaded = true; kind = start; suggest() } }
     }
 
     /// Which night: the morning you woke up on, one step at a time.
@@ -554,6 +525,39 @@ struct SleepSheet: View {
                 .foregroundStyle(usable ? RPGTheme.ink : RPGTheme.damage)
                 .accessibilityIdentifier("nightLength")
         }.padding(14).metalPanel()
+    }
+
+    private var nap: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DatePicker("Woke from it", selection: $napEnded, in: ...Date(), displayedComponents: [.hourAndMinute])
+            HStack {
+                Text("Length")
+                Spacer()
+                Text(Rules.spell(minutes: Int(napMinutes))).font(.headline.monospacedDigit())
+                    .accessibilityIdentifier("napLength")
+            }
+            Slider(value: $napMinutes, in: 5...180, step: 5).accessibilityLabel("Nap length")
+        }.padding(14).metalPanel()
+    }
+
+    /// What this nap would do to MP, worked out before you save it.
+    private var napEffect: String {
+        let grogginess = Int(napMinutes) < Fatigue.shortestGroggyNap
+            ? "Short enough to avoid grogginess (Brooks and Lack, 2006)."
+            : "Long enough that grogginess costs a few MP for up to two hours after."
+        var after = store.state
+        let end = Rules.millis(napEnded)
+        try? after.recordSleep(SleepSession(start: end - napMinutes * 60_000, end: end))
+        let gain = after.mentalReading().points - store.state.mentalReading().points
+        return (gain == 0 ? "" : "\(gain > 0 ? "+" : "")\(gain) MP now. ") + grogginess
+    }
+
+    private func saveNap() {
+        let end = Rules.millis(napEnded)
+        let session = SleepSession(start: end - napMinutes * 60_000, end: end)
+        do {
+            if try store.change({ try $0.recordSleep(session) }) { dismiss() } else { failure = store.error }
+        } catch { failure = error.localizedDescription }
     }
 
     /// What is already recorded for this night, where it isn't a stretch of
@@ -721,7 +725,7 @@ struct MentalPointsSection: View {
             // section holds more than one row.
             .sheet(item: $adding) { extra in
                 switch extra {
-                case .nap: NapSheet().environmentObject(store)
+                case .nap: SleepSheet(start: .nap).environmentObject(store)
                 case .drink: DrinkSheet().environmentObject(store)
                 case .sleep: SleepSheet().environmentObject(store)
                 }
