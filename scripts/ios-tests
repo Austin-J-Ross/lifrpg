@@ -20,6 +20,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MOST_SIMULATORS = 2
 SUITES = ('LifeRPGTests', 'LifeRPGUITests')
 ADVICE = ('This would run a whole test suite. While working on a change, run `scripts/ios-tests affected`, '
           'which picks the tests it affects. When the feature is done, run '
@@ -198,16 +199,39 @@ def results(output):
     return seen
 
 
+def open_simulators():
+    """Name and id of each simulator open on this Mac, test clones included."""
+    found = []
+    for where in ([], ['--set', 'testing']):
+        listing = subprocess.run(['xcrun', 'simctl'] + where + ['list', 'devices', 'booted', '--json'],
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        if listing.returncode == 0:
+            for devices in json.loads(listing.stdout)['devices'].values():
+                found += [(device['name'], device['udid']) for device in devices if device['state'] == 'Booted']
+    return found
+
+
+def check_simulators(destination, already_open):
+    """At most two simulators may be open on this Mac, whoever started them."""
+    target = dict(part.split('=', 1) for part in destination.split(',') if '=' in part)
+    reused = any(target.get('name') == name or target.get('id') == udid for name, udid in already_open)
+    if len(already_open) + (not reused) > MOST_SIMULATORS:
+        sys.exit('Not started: at most %d iPhone simulators may be open on this Mac, and these are: %s. '
+                 'Wait, or close the ones you started.' % (MOST_SIMULATORS, ', '.join(name for name, _ in already_open)))
+
+
 def xcodebuild(selected, extra):
     destination = os.environ.get('IOS_TEST_DESTINATION', 'platform=iOS Simulator,name=iPhone 17 Pro')
     command = ['xcodebuild', '-project', 'ios/LifeRPG.xcodeproj', '-scheme', 'LifeRPG', '-destination', destination,
-               '-derivedDataPath', os.environ.get('IOS_TEST_DERIVED_DATA', '/tmp/lifrpg-derived')]
+               '-derivedDataPath', os.environ.get('IOS_TEST_DERIVED_DATA', '/tmp/lifrpg-derived'),
+               '-parallel-testing-enabled', 'NO']
     command += ['-only-testing:' + test for test in selected or []] + extra + ['test']
     try:
+        check_simulators(destination, open_simulators())
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    text=True, errors='replace')
     except FileNotFoundError:
-        sys.exit('xcodebuild was not found. The iPhone tests run only on a Mac with Xcode.')
+        sys.exit('Xcode was not found. The iPhone tests run only on a Mac with Xcode.')
     output = []
     for line in process.stdout:
         output.append(line)

@@ -1,5 +1,13 @@
 # Lifrpg development
 
+## First rule: never open more than 2 iPhone simulators
+
+Never have more than 2 iPhone simulators open on the owner's MacBook. The limit is for the whole Mac: simulators that other sessions opened and the clones that parallel testing makes all count.
+
+- Before you open one or run tests, count what is open: `xcrun simctl list devices booted` and `xcrun simctl --set testing list devices booted`. If 2 are open, wait.
+- Always pass `-parallel-testing-enabled NO` to `xcodebuild`. `scripts/ios-tests` does this, and stops if a run would open a third.
+- Shut down each simulator that you opened as soon as you finish with it.
+
 ## Architecture
 
 The iPhone application lives in `ios/` and uses SwiftUI and Foundation. It has no package or runtime network dependencies.
