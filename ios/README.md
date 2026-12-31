@@ -2,11 +2,11 @@
 
 Open `LifeRPG.xcodeproj` in Xcode. The shared LifeRPG scheme includes unit and UI tests. See the repository's [development instructions](../AGENTS.md) for build, simulator and signing procedures.
 
-## Repository audit
+## Origins and save compatibility
 
-The web app stores version 2 JSON locally and migrates version 1 saves. Its reducer manages classes, skills, quests, habits, profile, physical and mental logs, life costs and shopping. Class XP starts at 500 per level and the requirement rises by 200. Skill XP starts at 100 and grows by 50% per level, rounding each requirement up. Quest sizes award 25, 50, 100, 200 or 400 XP and apply 1, 2, 4, 8 or 16 HP of daily damage per selected domain. Habits create a new task due the following day. Domain healing occurs at 7 a.m. local time.
+LifeRPG began as a browser app, now retired. It stored version 2 JSON locally and migrated version 1 saves. Its rules, listed here, still apply to imported saves where later sections do not replace them. Class XP starts at 500 per level and the requirement rises by 200. Skill XP starts at 100 and grows by 50% per level, rounding each requirement up. Quest sizes award 25, 50, 100, 200 or 400 XP and apply 1, 2, 4, 8 or 16 HP of daily damage per selected domain. Habits create a new task due the following day. Domain healing occurs at 7 a.m. local time.
 
-The native app uses the same JSON field names and supports importing web backups, including the version 1 fixture. Exported version 2 files can be imported by the web app. Portraits are embedded in the JSON. Completion recordings and error logs are stored separately and are not included in character backups, as in the web app.
+The native app uses the same JSON field names and supports importing web backups, including the version 1 fixture. Portraits are embedded in the JSON. Completion recordings and error logs are stored separately and are not included in character backups.
 
 Capacitor was considered for code reuse. SwiftUI was selected for native iPhone navigation, file handling and badge integration, with no JavaScript runtime or package installation required to build. Existing shopping items and prices are preserved in backups, even though the shopping list is no longer shown on iPhone. Online price lookup and external web links are unavailable in the native interface.
 
@@ -42,17 +42,17 @@ The app stores the settings, month, opening FP and aggregate spending locally. I
 
 Launch the Debug simulator build with both `--demo-screenshot` and `--critical-health` to try a disposable character at 5 mental HP. The home screen recommends the highest daily damage among overdue tasks for that domain, breaking ties by earliest deadline. Tap Later to collapse the card, or tap the critical bar to reopen it.
 
-Choose **+ → Healing quest** to create a one-time healing quest. The 10 min, 30 min, 1 hour, 2 hour, 5 hour and 1 day estimates restore up to 5, 10, 15, 25, 40 and 40 points respectively. They grant no XP and have no late damage. Physical and mental health stay between 5 and 100. On iPhone, version 2 backups store class-independent healing quests in a separate `healingQuests` array. The existing web app ignores that field and does not preserve it on export.
+Choose **+ → Healing quest** to create a one-time healing quest. The 10 min, 30 min, 1 hour, 2 hour, 5 hour and 1 day estimates restore up to 5, 10, 15, 25, 40 and 40 points respectively. They grant no XP and have no late damage. Physical and mental health stay between 5 and 100. On iPhone, version 2 backups store class-independent healing quests in a separate `healingQuests` array.
 
 ## Character quests
 
 On Home, use **+ → Character quest** to create a character quest without a class. The filter and **+** stay below the character panel as you scroll. Choose **All tasks**, **Quests**, **Habits**, **Healing** or **Maintenance** from the filter. The two specialty filters include their matching fetch quests. The full creation menu remains available with any filter selected.
 
-Opening a save or importing a backup converts open class quests into character quests and old daily habits into trait habits. Closed records remain in history without new rewards. Export a separate native backup before moving between platforms.
+Opening a save or importing a backup converts open class quests into character quests and old daily habits into trait habits. Closed records remain in history without new rewards.
 
 The time estimate suggests Common for 10 or 30 minutes, Uncommon for 1 or 2 hours, and Rare for 5 hours or 1 day. Tap a gift to override the suggestion. **Use suggested** restores automatic selection. Damage is off by default. Selecting HP or MP applies the chosen amount at each overdue midnight.
 
-Open **Menu → Quests → Quest log** to filter tasks or review completed quests. The Quests page also contains repeating schedules, quest defaults and the reward table. A schedule creates occurrences 14 days ahead by default. Changing or stopping a schedule preserves existing occurrences. Each completed character quest rolls a reward once and records it in Quest log without granting XP. Edit the example rewards in each tier before using them. The native backup stores these quests under `characterQuests`. The web app does not preserve them.
+Open **Menu → Quests → Quest log** to filter tasks or review completed quests. The Quests page also contains repeating schedules, quest defaults and the reward table. A schedule creates occurrences 14 days ahead by default. Changing or stopping a schedule preserves existing occurrences. Each completed character quest rolls a reward once and records it in Quest log without granting XP. Edit the example rewards in each tier before using them. The native backup stores these quests under `characterQuests`.
 
 ## Home cards and presents
 
@@ -70,7 +70,7 @@ Undated fetch quests appear under **Anytime**. They have no overdue damage, main
 
 Training quests remain under **Training**. They require both their session target and their items. If you finish the sessions first, collect the remaining items, open **Review and claim present** and tap **Claim quest present**. No extra practice is required. If you collect the items first, the last session awards both presents as usual.
 
-Fetch checklists and quantities are saved in iPhone backups. Keep a native copy when using the web app, which does not support these fields. Try the disposable sample with `--demo-screenshot --demo-fetch --demo-training`.
+Fetch checklists and quantities are saved in iPhone backups. Try the disposable sample with `--demo-screenshot --demo-fetch --demo-training`.
 
 ## Character sheet
 
@@ -125,7 +125,7 @@ Select **Add maintenance quest** on the asset. Enter the dollar impact on the se
 
 Schedules retain the first due date and an occurrence count so month-end dates recover after short months. Changing or deleting a generated quest affects only that occurrence. Tap a schedule to change future occurrences or stop repeating. Existing quests remain when the schedule stops.
 
-**Show financial details** uses device authentication. Exported JSON contains unmasked amounts and embedded photos. Keep the backup private. Version 2 stores these iPhone features under `assets`, `maintenanceQuests` and `maintenanceSchedules`. Preserve an iPhone backup before using web import and export.
+**Show financial details** uses device authentication. Exported JSON contains unmasked amounts and embedded photos. Keep the backup private. Version 2 stores these iPhone features under `assets`, `maintenanceQuests` and `maintenanceSchedules`.
 
 Launch Debug with `--demo-screenshot --demo-assets --screen-assets` to try the sample assets without affecting saved progress.
 
