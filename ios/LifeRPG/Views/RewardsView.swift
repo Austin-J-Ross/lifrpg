@@ -214,7 +214,7 @@ struct RewardsView: View {
             }
             Button("Add item", systemImage: "plus") { wishing = WishlistItem(name: "", cents: 0) }
         } header: { Text("Wishlist") }
-          footer: { Text("A present can win an item when a money bucket's roll covers the cost without being more than double. Swipe left to remove an item. Won items move to your treasure chest.") }
+          footer: { Text("A present can win an item when its money roll covers the cost without being more than double. Swipe left to remove an item. Won items move to your treasure chest.") }
             .listRowBackground(RPGTheme.panel)
     }
 
@@ -224,8 +224,7 @@ struct RewardsView: View {
             Label("Add a cost to make this winnable", systemImage: "exclamationmark.circle")
                 .font(.caption).foregroundStyle(RPGTheme.gold)
         } else if chest.chance(of: item, in: best) < 0.01 {
-            Label(chest.buckets(.money).isEmpty ? "Add a money bucket to make this winnable"
-                  : "Outside your money buckets' ranges", systemImage: "lock.fill")
+            Label("Outside your money rolls. Change the range in Reward table.", systemImage: "lock.fill")
                 .font(.caption).foregroundStyle(RPGTheme.gold)
         } else {
             Label("Best chance from \(best.rawValue)", systemImage: best.symbol)
@@ -237,6 +236,13 @@ struct RewardsView: View {
         let budget = store.rewardBudget
         GiftButtons(tier: tier) { tier = $0 }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+        Section {
+            LabeledContent("Money", value: "around \(dollars(Int(chest.moneyRange.average(tier).rounded())))")
+            LabeledContent("Time", value: "around \(duration(Int(chest.timeRange.average(tier).rounded())))")
+            NavigationLink("Change ranges") { RewardRangeView() }
+        } header: { Text("\(tier.rawValue) rolls") }
+          footer: { Text("Each reward rolls money first. If the roll matches a wishlist item, that item has the same odds as money and time. When money is paused, you win time or a treat.") }
+            .listRowBackground(RPGTheme.panel)
         ForEach([RewardKind.money, .time], id: \.self) { kind in
             Section {
                 ForEach(chest.buckets(kind)) { type in
@@ -251,8 +257,8 @@ struct RewardsView: View {
                     Label(pause, systemImage: "lock.fill").font(.footnote).foregroundStyle(RPGTheme.gold)
                 }
             } header: { Text(kind == .money ? "Money buckets" : "Time buckets") }
-              footer: { Text(kind == .money ? "A present picks one of these at random and rolls from its range. If the roll matches a wishlist item, you can win that instead. Swipe left to remove a bucket. You keep its balance."
-                                : "Each time reward picks one of these at random and rolls from its range. If nothing else can be won, you still get time.") }
+              footer: { Text(kind == .money ? "Each money reward adds to one of these at random. Swipe left to remove one. You keep its balance."
+                                : "Each time reward adds to one of these at random. If nothing else can be won, you still get time.") }
                 .listRowBackground(RPGTheme.panel)
         }
         treatSection
@@ -280,16 +286,8 @@ struct RewardsView: View {
                         Text(type.daily.map { "Up to \($0) a day" } ?? "No daily limit")
                             .font(.caption).foregroundStyle(RPGTheme.muted)
                     }
-                    if let range = type.range {
-                        Text("\(type.formatted(range.min)) to \(type.formatted(range.max))")
-                            .font(.caption).foregroundStyle(RPGTheme.muted)
-                    }
                 }
                 Spacer()
-                if let range = type.range {
-                    Text("around \(type.formatted(Int(range.average(tier).rounded())))")
-                        .font(.subheadline).monospacedDigit().foregroundStyle(tier.color)
-                }
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted)
             }.padding(.vertical, 3)
         }.swipeActions {
@@ -382,6 +380,81 @@ private struct RewardHistory: View {
     }
 }
 
+
+private struct RewardRangeView: View {
+    @EnvironmentObject private var store: RPGStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var moneyMin = ""
+    @State private var moneyMax = ""
+    @State private var timeMin = ""
+    @State private var timeMax = ""
+    @FocusState private var typing: Bool
+
+    private func range(_ low: String, _ high: String, money: Bool) -> RewardRange? {
+        guard let low = rewardAmount(low, money: money), let high = rewardAmount(high, money: money),
+              low >= 1, low <= high, high <= (money ? RewardChest.amountLimit : RewardChest.timeLimit) else { return nil }
+        return RewardRange(min: low, max: high)
+    }
+
+    var body: some View {
+        let money = range(moneyMin, moneyMax, money: true)
+        let time = range(timeMin, timeMax, money: false)
+        Form {
+            section("Money", unit: "$", low: $moneyMin, high: $moneyMax, range: money,
+                    problem: "Enter two dollar amounts, with the maximum at least as large as the minimum.", format: dollars)
+            section("Time", unit: "min", low: $timeMin, high: $timeMax, range: time,
+                    problem: "Enter whole minutes from 1 to \(RewardChest.timeLimit), with the maximum at least as large as the minimum.", format: duration)
+            Section {
+                if let error = store.error { Text(error).foregroundStyle(RPGTheme.damage) }
+            } footer: { Text("Rolls follow a bell curve that peaks at these amounts. At least 95% of time rolls land within 5 minutes. Results never go below the minimum or above the maximum.") }
+        }
+        .rpgPage().navigationTitle("Reward ranges").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    typing = false
+                    if let money, let time, store.changeChest({ $0.moneyRange = money; $0.timeRange = time }) { dismiss() }
+                }.disabled(money == nil || time == nil)
+            }
+        }
+        .keyboardDone($typing)
+        .onAppear {
+            let chest = store.state.chest
+            moneyMin = amountText(chest.moneyRange.min, money: true)
+            moneyMax = amountText(chest.moneyRange.max, money: true)
+            timeMin = amountText(chest.timeRange.min, money: false)
+            timeMax = amountText(chest.timeRange.max, money: false)
+        }
+    }
+
+    private func section(_ title: String, unit: String, low: Binding<String>, high: Binding<String>, range: RewardRange?,
+                         problem: String, format: @escaping (Int) -> String) -> some View {
+        Section(title) {
+            field("Minimum (\(unit))", id: "\(title) minimum", text: low, money: unit == "$")
+            field("Maximum (\(unit))", id: "\(title) maximum", text: high, money: unit == "$")
+            if let range {
+                ForEach(PresentTier.allCases, id: \.self) { tier in
+                    LabeledContent {
+                        Text(format(Int(range.average(tier).rounded()))).monospacedDigit()
+                    } label: {
+                        Label(tier.rawValue, systemImage: tier.symbol).foregroundStyle(tier.color)
+                    }
+                }
+            } else {
+                Text(problem).foregroundStyle(RPGTheme.damage)
+            }
+        }.listRowBackground(RPGTheme.panel)
+    }
+
+    private func field(_ label: String, id: String, text: Binding<String>, money: Bool) -> some View {
+        HStack {
+            Text(label)
+            TextField(id, text: text).keyboardType(money ? .decimalPad : .numberPad).multilineTextAlignment(.trailing)
+                .focused($typing)
+        }
+    }
+}
+
 private struct WishlistEditor: View {
     @EnvironmentObject private var store: RPGStore
     @Environment(\.dismiss) private var dismiss
@@ -450,9 +523,6 @@ private struct BucketEditor: View {
     let bucket: RewardCategory
     @State private var name: String
     @State private var symbol: String
-    @State private var low: String
-    @State private var high: String
-    @FocusState private var typing: Bool
     @State private var daily: Int // Zero means no limit.
     @State private var error: String?
 
@@ -461,19 +531,12 @@ private struct BucketEditor: View {
         _name = State(initialValue: bucket.name)
         _symbol = State(initialValue: bucket.symbol)
         _daily = State(initialValue: bucket.daily ?? 0)
-        _low = State(initialValue: bucket.range.map { amountText($0.min, money: bucket.money) } ?? "")
-        _high = State(initialValue: bucket.range.map { amountText($0.max, money: bucket.money) } ?? "")
     }
 
     private var chest: RewardChest { store.state.chest }
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var treat: Bool { bucket.kind == .treat }
     private var new: Bool { chest.category(bucket.id) == nil }
-    private var range: RewardRange? {
-        guard let low = rewardAmount(low, money: bucket.money), let high = rewardAmount(high, money: bucket.money) else { return nil }
-        let range = RewardRange(min: low, max: high)
-        return range.valid(money: bucket.money) ? range : nil
-    }
     private var duplicate: Bool {
         chest.buckets(bucket.kind).contains { $0.id != bucket.id && $0.name.lowercased() == clean.lowercased() }
     }
@@ -503,7 +566,7 @@ private struct BucketEditor: View {
                         Stepper(daily == 0 ? "No daily limit" : "Up to \(daily) a day", value: $daily, in: 0...RewardChest.dailyLimit)
                             .accessibilityIdentifier("dailyLimit")
                     } footer: { Text("Presents stop giving this treat for the day once you have won this many.") }
-                } else { rangeSection }
+                }
                 if !new {
                     Section {
                         Button("Remove from table", role: .destructive) {
@@ -516,47 +579,13 @@ private struct BucketEditor: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: save).disabled(duplicate || (!treat && range == nil) || !(1...90).contains(clean.count))
+                        Button("Save", action: save).disabled(duplicate || !(1...90).contains(clean.count))
                     }
                 }
-                .keyboardDone($typing)
         }.tint(RPGTheme.gold)
     }
 
-    private var rangeSection: some View {
-        Section {
-            field("Minimum", text: $low)
-            field("Maximum", text: $high)
-            if let range {
-                ForEach(PresentTier.allCases, id: \.self) { tier in
-                    LabeledContent {
-                        Text("around " + bucket.formatted(Int(range.average(tier).rounded()))).monospacedDigit()
-                    } label: {
-                        Label(tier.rawValue, systemImage: tier.symbol).foregroundStyle(tier.color)
-                    }
-                }
-            } else if !low.isEmpty && !high.isEmpty {
-                Text(bucket.money ? "Enter two dollar amounts, with the maximum at least as large as the minimum."
-                     : "Enter whole minutes from 1 to \(RewardChest.timeLimit), with the maximum at least as large as the minimum.")
-                    .foregroundStyle(RPGTheme.damage)
-            }
-        } header: { Text("Range for each reward") }
-          footer: {
-            Text(bucket.money ? "Common presents roll near the minimum and Legendary near the maximum. Rolls never go outside the range."
-                 : "Common presents roll near the minimum and Legendary near the maximum. At least 95% of rolls land within 5 minutes of the tier's amount, and none go outside the range.")
-        }
-    }
-
-    private func field(_ label: String, text: Binding<String>) -> some View {
-        HStack {
-            Text(label + (bucket.money ? " ($)" : " (min)"))
-            TextField(label, text: text).keyboardType(bucket.money ? .decimalPad : .numberPad)
-                .multilineTextAlignment(.trailing).focused($typing)
-        }
-    }
-
     private func save() {
-        guard treat || range != nil else { return }
         let limit = daily == 0 ? nil : daily
         let saved = store.changeChest { chest in
             // Adding a removed bucket again brings back its balance.
@@ -566,14 +595,12 @@ private struct BucketEditor: View {
             if let index {
                 chest.categories[index].name = clean
                 chest.categories[index].symbol = symbol
-                chest.categories[index].range = range
                 chest.categories[index].daily = limit
                 chest.categories[index].retired = nil
             } else {
                 var next = bucket
                 next.name = clean
                 next.symbol = symbol
-                next.range = range
                 next.daily = limit
                 chest.categories.append(next)
             }

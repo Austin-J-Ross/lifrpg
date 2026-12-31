@@ -16,8 +16,6 @@ struct RewardCategory: Codable, Identifiable, Equatable {
     // Small treats, like a piece of candy, are counted and can be won again and again.
     var treat: Bool?
     var daily: Int? // The most of this treat that presents give in one day.
-    // Money and time buckets each have their own range. Items have none.
-    var range: RewardRange?
 
     var kind: RewardKind { money ? .money : time == true ? .time : treat == true ? .treat : .item }
 
@@ -28,10 +26,6 @@ struct RewardCategory: Codable, Identifiable, Equatable {
         case .item, .treat: "×\(value)"
         }
     }
-
-    func roll<G: RandomNumberGenerator>(_ tier: PresentTier, using generator: inout G) -> Int? {
-        range?.roll(tier, deviation: kind == .time ? RewardRange.timeDeviation : nil, using: &generator)
-    }
 }
 
 struct WishlistItem: Codable, Identifiable, Equatable {
@@ -40,19 +34,14 @@ struct WishlistItem: Codable, Identifiable, Equatable {
     var cents: Int // Zero until a cost is entered. Unpriced items cannot be won.
 }
 
-/// A bucket's minimum and maximum. Each tier's bell curve peaks at an evenly spaced
+/// A minimum and maximum shared by all tiers. Each tier's bell curve peaks at an evenly spaced
 /// point between them: Common at the minimum, Legendary at the maximum.
 struct RewardRange: Codable, Equatable {
     var min: Int
     var max: Int
 
-    // Only for the two starter buckets, and for buckets saved before they had ranges.
-    static let starterMoney = RewardRange(min: 200, max: 5_000)
-    static let starterTime = RewardRange(min: 10, max: 180)
-
-    func valid(money: Bool) -> Bool {
-        min >= 1 && min <= max && max <= (money ? RewardChest.amountLimit : RewardChest.timeLimit)
-    }
+    static let defaultMoney = RewardRange(min: 200, max: 5_000)
+    static let defaultTime = RewardRange(min: 10, max: 180)
 
     func average(_ tier: PresentTier) -> Double {
         let step = Double(PresentTier.allCases.firstIndex(of: tier)!) / Double(PresentTier.allCases.count - 1)
@@ -118,14 +107,14 @@ struct RewardChest: Codable {
     static let dailyLimit = 20
 
     var monthlyCents = 0
+    var moneyRange = RewardRange.defaultMoney
+    var timeRange = RewardRange.defaultTime
     var categories: [RewardCategory] = [Self.gamingTime, Self.spendingMoney]
     var wishlist: [WishlistItem] = []
     var entries: [RewardEntry] = []
 
-    private static let gamingTime = RewardCategory(id: "time", name: "Gaming time", money: false, symbol: "gamecontroller.fill", time: true,
-                                                    range: .starterTime)
-    private static let spendingMoney = RewardCategory(id: "money", name: "Spending money", money: true, symbol: "banknote.fill",
-                                                       range: .starterMoney)
+    private static let gamingTime = RewardCategory(id: "time", name: "Gaming time", money: false, symbol: "gamecontroller.fill", time: true)
+    private static let spendingMoney = RewardCategory(id: "money", name: "Spending money", money: true, symbol: "banknote.fill")
 
     func category(_ id: String) -> RewardCategory? { categories.first { $0.id == id } }
 
@@ -174,11 +163,8 @@ struct RewardChest: Codable {
     }
 
     /// How often this tier's money roll matches an item, before the draw between reward types.
-    /// Each money bucket is equally likely to make the roll.
     func chance(of item: WishlistItem, in tier: PresentTier) -> Double {
-        let ranges = buckets(.money).compactMap(\.range)
-        guard item.cents > 0, !ranges.isEmpty else { return 0 }
-        return ranges.reduce(0) { $0 + $1.chance(tier, from: item.cents, to: item.cents * 2) } / Double(ranges.count)
+        item.cents > 0 ? moneyRange.chance(tier, from: item.cents, to: item.cents * 2) : 0
     }
 
     mutating func award(_ tier: PresentTier, fp: Int, now: Date, calendar: Calendar) -> QuestReward? {
@@ -186,20 +172,19 @@ struct RewardChest: Codable {
         return award(tier, fp: fp, now: now, calendar: calendar, using: &generator)
     }
 
-    // A random money bucket rolls first, from its own range. That amount decides which rewards are possible,
-    // then each possible type has equal odds. With no other option the reward is time, so an empty table or a paused budget
+    // The tier rolls money first. That amount decides which rewards are possible, then each possible type
+    // has equal odds. With no other option the reward is time, so an empty table or a paused budget
     // never blocks a completion.
     mutating func award<G: RandomNumberGenerator>(_ tier: PresentTier, fp: Int, now: Date, calendar: Calendar,
                                                   using generator: inout G) -> QuestReward? {
         let limit = budget(fp: fp, now: now, calendar: calendar)
-        let purse = buckets(.money).randomElement(using: &generator)
-        let roll = purse?.roll(tier, using: &generator) ?? 0
+        let roll = moneyRange.roll(tier, using: &generator)
         let items = matches(roll, budget: limit)
         let treats = treats(tier, now: now, calendar: calendar)
         let kinds = RewardKind.allCases.filter { kind in
             switch kind {
             case .time: !buckets(.time).isEmpty
-            case .money: roll > 0 && roll <= limit.available
+            case .money: !buckets(.money).isEmpty && roll <= limit.available
             case .item: !items.isEmpty
             case .treat: !treats.isEmpty
             }
@@ -209,15 +194,10 @@ struct RewardChest: Codable {
         var amount = 1
         var cost: Int?
         switch kind {
-        case .money:
-            guard let purse else { return nil }
-            type = purse
-            amount = roll
-        case .time:
-            guard let bucket = buckets(.time).randomElement(using: &generator) ?? fallback,
-                  let minutes = bucket.roll(tier, using: &generator) else { return nil }
+        case .time, .money:
+            guard let bucket = buckets(kind).randomElement(using: &generator) ?? fallback else { return nil }
             type = bucket
-            amount = minutes
+            amount = kind == .money ? roll : timeRange.roll(tier, deviation: RewardRange.timeDeviation, using: &generator)
         case .treat:
             guard let treat = treats.randomElement(using: &generator) else { return nil }
             type = treat
@@ -250,7 +230,8 @@ struct RewardChest: Codable {
                   ($0.daily.map { (1...Self.dailyLimit).contains($0) } ?? true) && ($0.daily == nil || $0.treat == true) }) else {
             throw SaveError.invalid("Invalid reward buckets or budget.")
         }
-        guard categories.allSatisfy({ $0.kind == .item || $0.kind == .treat ? $0.range == nil : $0.range?.valid(money: $0.money) == true }) else {
+        guard moneyRange.min >= 1, moneyRange.min <= moneyRange.max, moneyRange.max <= Self.amountLimit,
+              timeRange.min >= 1, timeRange.min <= timeRange.max, timeRange.max <= Self.timeLimit else {
             throw SaveError.invalid("Invalid reward range.")
         }
         guard Set(wishlist.map(\.id)).count == wishlist.count, ids.isDisjoint(with: wishlist.map(\.id)),
@@ -279,9 +260,9 @@ struct RewardChest: Codable {
 
 extension RewardChest {
     private enum CodingKeys: String, CodingKey {
-        case monthlyCents, categories, wishlist, entries
+        case monthlyCents, moneyRange, timeRange, categories, wishlist, entries
     }
-    private enum LegacyKeys: String, CodingKey { case drops, moneyRange, timeRange }
+    private enum LegacyKeys: String, CodingKey { case drops }
     private struct LegacyDrop: Decodable { let categoryID: String }
 
     init(from decoder: Decoder) throws {
@@ -290,20 +271,15 @@ extension RewardChest {
         monthlyCents = try values.decode(Int.self, forKey: .monthlyCents)
         categories = try values.decode([RewardCategory].self, forKey: .categories)
         entries = try values.decode([RewardEntry].self, forKey: .entries)
-        // Buckets used to share one money range and one time range. Each starts with a copy of its own.
-        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
-        let money = try legacy.decodeIfPresent(RewardRange.self, forKey: .moneyRange) ?? .starterMoney
-        let time = try legacy.decodeIfPresent(RewardRange.self, forKey: .timeRange) ?? .starterTime
-        for i in categories.indices where [.money, .time].contains(categories[i].kind) && categories[i].range == nil {
-            categories[i].range = categories[i].money ? money : time
-        }
+        moneyRange = try values.decodeIfPresent(RewardRange.self, forKey: .moneyRange) ?? .defaultMoney
+        timeRange = try values.decodeIfPresent(RewardRange.self, forKey: .timeRange) ?? .defaultTime
         if let saved = try values.decodeIfPresent([WishlistItem].self, forKey: .wishlist) {
             wishlist = saved
             return
         }
         // Older tables held fixed drops. Allowances become money buckets, and items the user
         // added move to the wishlist until they have a cost. Balances and history do not change.
-        let drops = try legacy.decodeIfPresent([LegacyDrop].self, forKey: .drops) ?? []
+        let drops = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent([LegacyDrop].self, forKey: .drops) ?? []
         let dropped = Set(drops.map(\.categoryID))
         addWishes(categories.filter { $0.kind == .item && dropped.contains($0.id) }.map(\.name))
         categories.append(Self.gamingTime)
@@ -317,8 +293,7 @@ extension RewardChest {
         guard let old = categories.first(where: { $0.kind == .item && $0.name.lowercased() == "15 minutes of gaming" }) else { return }
         categories.removeAll { $0.id == old.id || $0.id == Self.gamingTime.id }
         categories.insert(RewardCategory(id: old.id, name: Self.gamingTime.name, money: false,
-                                         symbol: Self.gamingTime.symbol, time: true,
-                                         range: Self.gamingTime.range), at: 0)
+                                         symbol: Self.gamingTime.symbol, time: true), at: 0)
         entries = entries.map { entry in
             guard entry.categoryID == old.id else { return entry }
             return RewardEntry(id: entry.id, categoryID: entry.categoryID, amount: entry.amount * 15, at: entry.at, tier: entry.tier)

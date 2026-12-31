@@ -639,8 +639,8 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["present.Rare"].tap()
         capture("RewardTable")
         XCTAssertTrue(shows("around $26.00"), labels())
-        app.staticTexts["Hobbies"].tap()
-        let maximum = app.textFields["Maximum"]
+        app.buttons["Change ranges"].tap()
+        let maximum = app.textFields["Money maximum"]
         XCTAssertTrue(maximum.waitForExistence(timeout: 5))
         // Put the cursor after the existing amount.
         maximum.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
@@ -650,9 +650,6 @@ final class LifeRPGUITests: XCTestCase {
         app.toolbars.buttons["Done"].tap()
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(shows("around $52.00"), labels())
-        // Other buckets keep their own ranges.
-        XCTAssertTrue(shows("$2.00 to $15.00"), labels())
-        XCTAssertTrue(shows("$20.00 to $100.00"), labels())
         // Even the only time bucket can be removed.
         let bucket = app.staticTexts["Gaming time"]
         for _ in 0..<4 where !bucket.isHittable { app.swipeUp() }
@@ -723,12 +720,6 @@ final class LifeRPGUITests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap()
             field.typeText(name + "\n")
-            XCTAssertFalse(app.navigationBars.buttons["Save"].isEnabled)
-            for (label, value) in [("Minimum", "5"), ("Maximum", "45")] {
-                app.textFields[label].tap()
-                app.textFields[label].typeText(value)
-            }
-            app.toolbars.buttons["Done"].tap()
             if kind == "time" {
                 app.buttons["Reward icon"].tap()
                 let search = app.searchFields.firstMatch
