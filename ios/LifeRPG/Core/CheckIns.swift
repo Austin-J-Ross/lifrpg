@@ -436,6 +436,10 @@ extension AppState {
             guard let moment = calendar.date(byAdding: .minute, value: half * 30, to: start), moment <= now else { break }
             points.append((at: moment, points: mentalReading(at: moment, calendar: calendar).points))
         }
+        // Today ends at the present, not at the last half hour gone by.
+        if let last = points.last, last.at < now, now < start.addingTimeInterval(86_400) {
+            points.append((at: now, points: mentalReading(at: now, calendar: calendar).points))
+        }
         return points
     }
 

@@ -441,9 +441,12 @@ private struct MPCurve: View {
                 let left = 28.0, bottom = 18.0
                 let width = size.width - left, height = size.height - bottom
                 func y(_ mp: Double) -> CGFloat { height * (1 - (min(high, max(low, mp)) - low) / (high - low)) }
-                // Half-hour samples run from midnight, so the line is placed by
-                // the time of day and a part-finished day fills part of the width.
-                func x(_ index: Int) -> CGFloat { left + width * CGFloat(index) / 48 }
+                // The line is placed by the time of day, so a part-finished day
+                // fills part of the width and the hour labels line up with it.
+                func x(_ hours: Double) -> CGFloat { left + width * CGFloat(min(24, max(0, hours)) / 24) }
+                func x(_ moment: Date) -> CGFloat {
+                    x(moment.timeIntervalSince(Calendar.current.startOfDay(for: moment)) / 3600)
+                }
                 for line in [(MentalState.healingThreshold, "80"), (MentalState.depletedThreshold, "70")] {
                     var path = Path()
                     path.move(to: CGPoint(x: left, y: y(Double(line.0))))
@@ -456,12 +459,14 @@ private struct MPCurve: View {
                 for (hour, label) in [(0, "12 am"), (6, "6 am"), (12, "12 pm"), (18, "6 pm"), (24, "12 am")] {
                     let anchor: UnitPoint = hour == 0 ? .leading : hour == 24 ? .trailing : .center
                     context.draw(Text(label).font(.caption2).foregroundStyle(RPGTheme.muted),
-                                 at: CGPoint(x: x(hour * 2), y: height + 9), anchor: anchor)
+                                 at: CGPoint(x: x(Double(hour)), y: height + 9), anchor: anchor)
                 }
                 guard points.count > 1 else { return }
                 var curve = Path()
                 for (index, point) in points.enumerated() {
-                    let spot = CGPoint(x: x(index), y: y(Double(point.points)))
+                    // Midnight at the end of the day, not the start.
+                    let spot = CGPoint(x: index > 0 && x(point.at) == x(0.0) ? x(24.0) : x(point.at),
+                                       y: y(Double(point.points)))
                     if index == 0 { curve.move(to: spot) } else { curve.addLine(to: spot) }
                 }
                 context.stroke(curve, with: .color(Domain.mental.meterColor), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
