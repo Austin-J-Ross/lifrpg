@@ -156,13 +156,13 @@ private struct CheckInScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Last night").font(.custom("Georgia", size: 21, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
             if !skippedSleep && !noSleep {
-                DatePicker("Fell asleep", selection: Binding(get: { fellAsleep }, set: {
+                TimeField(title: "Fell asleep", selection: Binding(get: { fellAsleep }, set: {
                     fellAsleep = CheckIn.before(wokeUp, $0); sleepAnswered = true; sleepEdited = true
-                }), displayedComponents: [.hourAndMinute])
-                DatePicker("Woke up", selection: Binding(get: { wokeUp }, set: {
+                }))
+                TimeField(title: "Woke up", selection: Binding(get: { wokeUp }, set: {
                     wokeUp = $0; fellAsleep = CheckIn.before($0, fellAsleep)
                     sleepAnswered = true; sleepEdited = true
-                }), in: ...Date(), displayedComponents: [.hourAndMinute])
+                }), range: ...Date())
             }
             Text(noSleep ? "No sleep" : skippedSleep ? "A typical night assumed"
                  : sleepUsable ? Rules.spell(minutes: sleepMinutes) + (sleepEdited ? "" : " · suggested, change if wrong")
@@ -313,7 +313,7 @@ struct DrinkSheet: View {
                                 .accessibilityIdentifier("caffeineAmount")
                                 .padding(14).metalPanel()
                         }
-                        DatePicker("Drunk at", selection: $at, in: ...Date(), displayedComponents: [.hourAndMinute])
+                        TimeField(title: "Drunk at", selection: $at, range: ...Date())
                             .padding(14).metalPanel()
                         if let today = todaySoFar {
                             Text(today).font(.footnote).foregroundStyle(RPGTheme.muted)
@@ -420,6 +420,35 @@ struct DrinkSheet: View {
     }
 }
 
+/// A date or time picker whose label moves above it at accessibility sizes,
+/// where a label beside the wheels is squeezed to one letter a line.
+struct TimeField: View {
+    let title: String
+    @Binding var selection: Date
+    var range: PartialRangeThrough<Date>?
+    var components: DatePickerComponents = [.hourAndMinute]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.subheadline).foregroundStyle(RPGTheme.muted)
+                picker.labelsHidden()
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            picker
+        }
+    }
+
+    @ViewBuilder private var picker: some View {
+        if let range {
+            DatePicker(title, selection: $selection, in: range, displayedComponents: components)
+        } else {
+            DatePicker(title, selection: $selection, displayedComponents: components)
+        }
+    }
+}
+
 /// Logging sleep after the fact: a night from the past fortnight, or a nap.
 struct SleepSheet: View {
     enum Kind: String, CaseIterable, Identifiable { case night, nap
@@ -514,12 +543,12 @@ struct SleepSheet: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(14).metalPanel()
         }
         VStack(alignment: .leading, spacing: 10) {
-            DatePicker("Fell asleep", selection: Binding(get: { fellAsleep }, set: {
+            TimeField(title: "Fell asleep", selection: Binding(get: { fellAsleep }, set: {
                 fellAsleep = CheckIn.before(wokeUp, $0)
-            }), displayedComponents: [.hourAndMinute])
-            DatePicker("Woke up", selection: Binding(get: { wokeUp }, set: {
+            }))
+            TimeField(title: "Woke up", selection: Binding(get: { wokeUp }, set: {
                 wokeUp = $0; fellAsleep = CheckIn.before($0, fellAsleep)
-            }), in: ...Date(), displayedComponents: [.hourAndMinute])
+            }), range: ...Date())
             Text(usable ? Rules.spell(minutes: minutes) : "Set the times")
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(usable ? RPGTheme.ink : RPGTheme.damage)
@@ -529,8 +558,8 @@ struct SleepSheet: View {
 
     private var nap: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DatePicker("Woke from it", selection: $napEnded, in: ...Date(),
-                       displayedComponents: [.date, .hourAndMinute])
+            TimeField(title: "Woke from it", selection: $napEnded, range: ...Date(),
+                      components: [.date, .hourAndMinute])
             HStack {
                 Text("Length")
                 Spacer()
@@ -1251,7 +1280,7 @@ struct CheckInReminderSettings: View {
                 }))
                 if store.state.checkInLog.reminders.enabled {
                     ForEach(CheckInSlot.allCases) { slot in
-                        DatePicker(slot.label, selection: time(slot), displayedComponents: .hourAndMinute)
+                        TimeField(title: slot.label, selection: time(slot))
                     }
                 }
             } footer: {
