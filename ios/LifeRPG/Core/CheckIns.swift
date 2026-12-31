@@ -518,6 +518,28 @@ extension AppState {
         return points
     }
 
+    /// What caffeine is adding to MP through a day, at the same half hours as
+    /// the MP curve, with the drinks that caused it.
+    func caffeineCurve(for day: Date, calendar: Calendar = .current) -> [(at: Date, gain: Int)] {
+        let start = calendar.startOfDay(for: day)
+        let now = Date()
+        var points: [(at: Date, gain: Int)] = []
+        for half in 0...48 {
+            guard let moment = calendar.date(byAdding: .minute, value: half * 30, to: start), moment <= now else { break }
+            points.append((at: moment, gain: mentalReading(at: moment, calendar: calendar).caffeineGain))
+        }
+        if let last = points.last, last.at < now, now < start.addingTimeInterval(86_400) {
+            points.append((at: now, gain: mentalReading(at: now, calendar: calendar).caffeineGain))
+        }
+        return points
+    }
+
+    /// The drinks logged on one day, earliest first.
+    func caffeine(on day: Date, calendar: Calendar = .current) -> [CaffeineDose] {
+        checkInLog.caffeine.filter { calendar.isDate(Rules.date($0.at), inSameDayAs: day) }
+            .sorted { $0.at < $1.at }
+    }
+
     /// Sleep for each of the last `days` nights, with the night counted as the
     /// sleep that ended on that day. `logged` is false where nothing was
     /// recorded and the model assumed a plain night.

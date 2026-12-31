@@ -884,6 +884,16 @@ struct SleepGraph: View {
                             .font(.footnote).foregroundStyle(RPGTheme.muted)
                     }
                 }
+                let drinks = store.state.caffeine(on: day)
+                CaffeineCurve(points: store.state.caffeineCurve(for: day), drinks: drinks)
+                    .frame(height: 96).padding(.vertical, 6).accessibilityIdentifier("caffeineCurve")
+                if drinks.isEmpty {
+                    Text("No caffeine logged that day.").font(.footnote).foregroundStyle(RPGTheme.muted)
+                } else {
+                    Text(drinks.map { "\($0.drink) \($0.milligrams) mg at \(clock(Rules.date($0.at)))" }
+                        .joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(RPGTheme.muted)
+                }
                 if let low = curve.min(by: { $0.points < $1.points }), let last = curve.last {
                     HStack { Text("Lowest"); Spacer(); Text("\(low.points) MP at \(clock(low.at))").monospacedDigit() }
                     HStack { Text(Calendar.current.isDateInToday(day) ? "Now" : "End of day"); Spacer()
@@ -953,6 +963,66 @@ private struct MPCurve: View {
         .accessibilityLabel("Modelled MP through the day")
         .accessibilityValue(points.isEmpty ? "No data" :
             "From \(points.first!.points) to \(points.last!.points) MP")
+    }
+}
+
+/// What caffeine is adding to MP through the day, on the MP curve's scale so
+/// a drink lines up with the lift it gave.
+private struct CaffeineCurve: View {
+    let points: [(at: Date, gain: Int)]
+    let drinks: [CaffeineDose]
+
+    var body: some View {
+        let ceiling = Double(max(5, points.map(\.gain).max() ?? 0))
+        return Canvas { context, size in
+            let left = 28.0, bottom = 18.0
+            let width = size.width - left, height = size.height - bottom
+            func y(_ gain: Double) -> CGFloat { height * (1 - min(1, max(0, gain / ceiling))) }
+            func x(_ hours: Double) -> CGFloat { left + width * CGFloat(min(24, max(0, hours)) / 24) }
+            func x(_ moment: Date) -> CGFloat {
+                x(moment.timeIntervalSince(Calendar.current.startOfDay(for: moment)) / 3600)
+            }
+            // The floor, and the most it reached.
+            var base = Path()
+            base.move(to: CGPoint(x: left, y: height))
+            base.addLine(to: CGPoint(x: size.width, y: height))
+            context.stroke(base, with: .color(RPGTheme.muted.opacity(0.35)), style: StrokeStyle(lineWidth: 1))
+            context.draw(Text("0").font(.caption2).foregroundStyle(RPGTheme.muted),
+                         at: CGPoint(x: left - 6, y: height), anchor: .trailing)
+            context.draw(Text("+\(Int(ceiling)) MP").font(.caption2).foregroundStyle(RPGTheme.muted),
+                         at: CGPoint(x: left - 6, y: y(ceiling)), anchor: .trailing)
+            guard points.count > 1 else { return }
+            // Filled, because it is an amount in you rather than a level.
+            var area = Path()
+            area.move(to: CGPoint(x: x(points[0].at), y: height))
+            for point in points {
+                let spot = CGPoint(x: x(point.at), y: y(Double(point.gain)))
+                area.addLine(to: spot)
+            }
+            area.addLine(to: CGPoint(x: x(points[points.count - 1].at), y: height))
+            area.closeSubpath()
+            context.fill(area, with: .color(RPGTheme.maintenance.opacity(0.35)))
+            var line = Path()
+            for (index, point) in points.enumerated() {
+                let spot = CGPoint(x: x(point.at), y: y(Double(point.gain)))
+                if index == 0 { line.move(to: spot) } else { line.addLine(to: spot) }
+            }
+            context.stroke(line, with: .color(RPGTheme.maintenance), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+            // One mark per drink, where it was logged.
+            for dose in drinks {
+                let spot = x(Rules.date(dose.at))
+                var tick = Path()
+                tick.move(to: CGPoint(x: spot, y: height))
+                tick.addLine(to: CGPoint(x: spot, y: height - 8))
+                context.stroke(tick, with: .color(RPGTheme.gold), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                context.draw(Text("\(dose.milligrams)").font(.caption2).foregroundStyle(RPGTheme.gold),
+                             at: CGPoint(x: min(size.width - 10, max(left + 10, spot)), y: height + 9), anchor: .center)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Caffeine through the day")
+        .accessibilityValue(drinks.isEmpty ? "None logged"
+            : "\(drinks.reduce(0) { $0 + $1.milligrams }) milligrams over \(drinks.count) drinks, at most \(points.map(\.gain).max() ?? 0) MP")
     }
 }
 
