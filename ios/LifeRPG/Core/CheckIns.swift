@@ -58,6 +58,20 @@ struct CheckIn: Codable, Equatable, Identifiable {
         min(9, max(1, Int(((Double(points) - 60) / 5).rounded()) + 1))
     }
 
+    /// A time-only picker keeps whatever day it started on, so a bedtime that
+    /// lands after waking belongs to the night before. Steps it back a day at
+    /// a time until it is before waking and the night is a plausible length.
+    static func before(_ waking: Date, _ bedtime: Date, calendar: Calendar = .current) -> Date {
+        var moved = bedtime
+        var steps = 0
+        while moved >= waking, steps < 2 {
+            guard let back = calendar.date(byAdding: .day, value: -1, to: moved) else { break }
+            moved = back
+            steps += 1
+        }
+        return moved
+    }
+
     static func describeMood(_ feeling: Int) -> String {
         ["Very upset", "Upset", "Upset", "A little upset", "Neutral",
          "Fairly happy", "Happy", "Happy", "Very happy"][feeling - 1]

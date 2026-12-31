@@ -1309,6 +1309,18 @@ extension RulesTests {
         XCTAssertEqual([1, 5, 9].map(CheckIn.alertnessAsPoints), [60, 80, 100])
         XCTAssertEqual([60, 80, 100].map(CheckIn.pointsAsAlertness), [1, 5, 9])
         XCTAssertEqual([80, 79, 70, 69].map { MentalState(points: $0) }, [.clear, .strained, .strained, .depleted])
+
+        // A time-only picker keeps its day, so a bedtime after waking is the
+        // night before, not a night of no sleep.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let waking = utc.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 7, minute: 55))!
+        let sameDayBedtime = utc.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 23, minute: 34))!
+        let moved = CheckIn.before(waking, sameDayBedtime, calendar: utc)
+        XCTAssertEqual(Int(waking.timeIntervalSince(moved) / 60), 8 * 60 + 21)
+        // A bedtime already before waking is left where it is.
+        let night = utc.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 0, minute: 40))!
+        XCTAssertEqual(CheckIn.before(waking, night, calendar: utc), night)
     }
 
     /// Sleep sets MP, a long day wears it down, and the thresholds sit where

@@ -149,10 +149,11 @@ private struct CheckInScreen: View {
             Text("Last night").font(.custom("Georgia", size: 21, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
             if !skippedSleep && !noSleep {
                 DatePicker("Fell asleep", selection: Binding(get: { fellAsleep }, set: {
-                    fellAsleep = $0; sleepAnswered = true; sleepEdited = true
+                    fellAsleep = CheckIn.before(wokeUp, $0); sleepAnswered = true; sleepEdited = true
                 }), displayedComponents: [.hourAndMinute])
                 DatePicker("Woke up", selection: Binding(get: { wokeUp }, set: {
-                    wokeUp = $0; sleepAnswered = true; sleepEdited = true
+                    wokeUp = $0; fellAsleep = CheckIn.before($0, fellAsleep)
+                    sleepAnswered = true; sleepEdited = true
                 }), in: ...Date(), displayedComponents: [.hourAndMinute])
             }
             Text(noSleep ? "No sleep" : skippedSleep ? "A typical night assumed"
@@ -528,8 +529,12 @@ struct SleepSheet: View {
 
     private var times: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DatePicker("Fell asleep", selection: $fellAsleep, displayedComponents: [.hourAndMinute])
-            DatePicker("Woke up", selection: $wokeUp, in: ...Date(), displayedComponents: [.hourAndMinute])
+            DatePicker("Fell asleep", selection: Binding(get: { fellAsleep }, set: {
+                fellAsleep = CheckIn.before(wokeUp, $0)
+            }), displayedComponents: [.hourAndMinute])
+            DatePicker("Woke up", selection: Binding(get: { wokeUp }, set: {
+                wokeUp = $0; fellAsleep = CheckIn.before($0, fellAsleep)
+            }), in: ...Date(), displayedComponents: [.hourAndMinute])
             Text(usable ? Rules.spell(minutes: minutes) : "Set the times")
                 .font(.headline.monospacedDigit())
                 .foregroundStyle(usable ? RPGTheme.ink : RPGTheme.damage)
@@ -682,17 +687,19 @@ struct MentalPointsSection: View {
             }
             .padding(.vertical, 4)
             .foregroundStyle(RPGTheme.ink)
+            // On a Section this closes itself the moment it opens, because the
+            // section holds more than one row.
+            .sheet(item: $adding) { extra in
+                switch extra {
+                case .nap: NapSheet().environmentObject(store)
+                case .drink: DrinkSheet().environmentObject(store)
+                case .sleep: SleepSheet().environmentObject(store)
+                }
+            }
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
         .listRowSeparator(.hidden)
-        .sheet(item: $adding) { extra in
-            switch extra {
-            case .nap: NapSheet().environmentObject(store)
-            case .drink: DrinkSheet().environmentObject(store)
-            case .sleep: SleepSheet().environmentObject(store)
-            }
-        }
     }
 
     /// The bar, the state and the question mark that opens the working.
@@ -989,11 +996,11 @@ struct CheckInLinks: View {
             }
             .padding(.vertical, 4)
             .foregroundStyle(RPGTheme.ink)
+            .sheet(isPresented: $loggingSleep) { SleepSheet().environmentObject(store) }
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
         .listRowSeparator(.hidden)
-        .sheet(isPresented: $loggingSleep) { SleepSheet().environmentObject(store) }
     }
 
     private var averageSleep: String {
