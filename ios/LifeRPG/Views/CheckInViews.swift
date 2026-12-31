@@ -809,7 +809,9 @@ struct MentalPointsSection: View {
                             icon: "bell", tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("checkInSettings")
             }
-        }.accessibilityIdentifier("mentalBreakdown")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("mentalBreakdown")
     }
 
     private func breakdown(_ name: String, _ value: String) -> some View {
@@ -975,7 +977,7 @@ private struct CaffeineCurve: View {
     var body: some View {
         let ceiling = Double(max(5, points.map(\.gain).max() ?? 0))
         return Canvas { context, size in
-            let left = 28.0, bottom = 18.0
+            let left = 34.0, bottom = 18.0
             let width = size.width - left, height = size.height - bottom
             func y(_ gain: Double) -> CGFloat { height * (1 - min(1, max(0, gain / ceiling))) }
             func x(_ hours: Double) -> CGFloat { left + width * CGFloat(min(24, max(0, hours)) / 24) }
@@ -989,22 +991,27 @@ private struct CaffeineCurve: View {
             context.stroke(base, with: .color(RPGTheme.muted.opacity(0.35)), style: StrokeStyle(lineWidth: 1))
             context.draw(Text("0").font(.caption2).foregroundStyle(RPGTheme.muted),
                          at: CGPoint(x: left - 6, y: height), anchor: .trailing)
-            context.draw(Text("+\(Int(ceiling)) MP").font(.caption2).foregroundStyle(RPGTheme.muted),
+            context.draw(Text("+\(Int(ceiling))").font(.caption2).foregroundStyle(RPGTheme.muted),
                          at: CGPoint(x: left - 6, y: y(ceiling)), anchor: .trailing)
+            context.draw(Text("MP from caffeine").font(.caption2).foregroundStyle(RPGTheme.muted),
+                         at: CGPoint(x: left + 4, y: 6), anchor: .topLeading)
             guard points.count > 1 else { return }
             // Filled, because it is an amount in you rather than a level.
-            var area = Path()
-            area.move(to: CGPoint(x: x(points[0].at), y: height))
-            for point in points {
-                let spot = CGPoint(x: x(point.at), y: y(Double(point.gain)))
-                area.addLine(to: spot)
+            // Midnight at the end of the day, not back at the start of it.
+            func place(_ index: Int) -> CGPoint {
+                let point = points[index]
+                return CGPoint(x: index > 0 && x(point.at) == x(0.0) ? x(24.0) : x(point.at),
+                               y: y(Double(point.gain)))
             }
-            area.addLine(to: CGPoint(x: x(points[points.count - 1].at), y: height))
+            var area = Path()
+            area.move(to: CGPoint(x: place(0).x, y: height))
+            for index in points.indices { area.addLine(to: place(index)) }
+            area.addLine(to: CGPoint(x: place(points.count - 1).x, y: height))
             area.closeSubpath()
             context.fill(area, with: .color(RPGTheme.maintenance.opacity(0.35)))
             var line = Path()
-            for (index, point) in points.enumerated() {
-                let spot = CGPoint(x: x(point.at), y: y(Double(point.gain)))
+            for index in points.indices {
+                let spot = place(index)
                 if index == 0 { line.move(to: spot) } else { line.addLine(to: spot) }
             }
             context.stroke(line, with: .color(RPGTheme.maintenance), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
