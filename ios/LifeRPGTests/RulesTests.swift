@@ -1474,6 +1474,29 @@ extension RulesTests {
         XCTAssertEqual(nights.last?.day, calendar.startOfDay(for: at(30, 12)))
         XCTAssertFalse(state.mentalCurve(for: at(29, 12), calendar: calendar).isEmpty)
 
+        // Logging a night again corrects it rather than clashing with it, and
+        // the nap of that day is left alone.
+        try state.replaceNight(SleepSession(start: Rules.millis(at(28, 23)), end: Rules.millis(at(29, 8))),
+                               calendar: calendar)
+        let corrected = state.sleepByNight(days: 4, to: at(30, 12), calendar: calendar)
+        // The assumed night for today follows the new average, 400 minutes.
+        XCTAssertEqual(corrected.map(\.minutes), [300, 360, 540, 400])
+        XCTAssertEqual(state.napsToday(at: at(29, 20), calendar: calendar).count, 1)
+        // A day said to be sleepless can be corrected too.
+        state.recordNoSleep(on: at(30, 9), calendar: calendar)
+        XCTAssertTrue(state.sleepRecorded(on: at(30, 9), calendar: calendar))
+        state.forgetNight(at(30, 9), calendar: calendar)
+        XCTAssertFalse(state.sleepRecorded(on: at(30, 9), calendar: calendar))
+
+        // What caffeine adds through a day, and the drinks behind it.
+        try state.recordCaffeine(CaffeineDose(at: Rules.millis(at(29, 9)), milligrams: 200, drink: "Large coffee"))
+        XCTAssertEqual(state.caffeine(on: at(29, 12), calendar: calendar).count, 1)
+        XCTAssertTrue(state.caffeine(on: at(28, 12), calendar: calendar).isEmpty)
+        let lift = state.caffeineCurve(for: at(29, 12), calendar: calendar)
+        XCTAssertEqual(lift.count, state.mentalCurve(for: at(29, 12), calendar: calendar).count)
+        XCTAssertEqual(lift.prefix(16).map(\.gain).max(), 0)
+        XCTAssertGreaterThan(lift.map(\.gain).max() ?? 0, 0)
+
         state.checkInLog.reminders[.midday] = 12 * 60 + 15
         state.checkInLog.mood.happy = 4
         try state.recordCheckIn(CheckIn(at: Rules.millis(at(29, 8)), slot: .morning, feeling: 5, alertness: 5, sleepMinutes: 420))

@@ -446,6 +446,21 @@ extension AppState {
         domainHealth?.domains[Domain.mental.rawValue]?.recoveryDismissed = nil
     }
 
+    /// Clears whatever is recorded for the night that ended on `morning`, so
+    /// an answer given before can be corrected.
+    mutating func forgetNight(_ morning: Date, calendar: Calendar = .current) {
+        checkInLog.sleep.removeAll { !$0.isNap && calendar.isDate(Rules.date($0.end), inSameDayAs: morning) }
+        checkInLog.awake.removeAll { calendar.isDate(Rules.date($0), inSameDayAs: morning) }
+        checkInLog.unknown.removeAll { calendar.isDate(Rules.date($0), inSameDayAs: morning) }
+    }
+
+    /// Logging a night again corrects it.
+    mutating func replaceNight(_ session: SleepSession, calendar: Calendar = .current) throws {
+        guard session.valid, !session.isNap else { throw SaveError.invalid("Invalid sleep.") }
+        forgetNight(Rules.date(session.end), calendar: calendar)
+        try recordSleep(session)
+    }
+
     /// Records that you were asked about last night and didn't know, so the
     /// morning check-in stops asking and the model keeps its assumption.
     mutating func recordUnknownSleep(on date: Date = Date(), calendar: Calendar = .current) {

@@ -313,7 +313,17 @@ struct StatsView: View {
                 }.listRowBackground(RPGTheme.panel)
             } else {
                 ForEach(kind.groups, id: \.0) { group in
-                    Section(group.0) { statRows(group) }
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            PanelHeading(group.0)
+                            VStack(spacing: 0) { statRows(group) }.padding(.horizontal, 14).metalPanel()
+                        }
+                        .padding(.vertical, 4)
+                        .foregroundStyle(RPGTheme.ink)
+                    }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                    .listRowSeparator(.hidden)
                 }
             }
             if kind != .life {
@@ -394,10 +404,24 @@ struct StatsView: View {
         }
     }
     @ViewBuilder private func statRows(_ group: (String, [(String, String)])) -> some View {
-        ForEach(group.1, id: \.0) { field in
-            LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
+        if kind == .life {
+            ForEach(group.1, id: \.0) { field in
+                LabeledContent(field.1, value: display(field.0, currency: group.0 == "Monthly cost targets"))
+            }
+            Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
+        } else {
+            ForEach(group.1, id: \.0) { field in
+                StatRow(name: field.1, value: display(field.0, currency: false),
+                        icon: "circle.dotted", tint: kind.domain.meterColor, showsChevron: false)
+                    .accessibilityIdentifier("stat." + field.0)
+                Divider()
+            }
+            Button { beginEdit(group.1); editing = true } label: {
+                Label("Edit \(group.0)", systemImage: "pencil").font(.subheadline.bold())
+                    .foregroundStyle(RPGTheme.gold)
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
         }
-        Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
     }
 
     private func label(_ key: String) -> String { kind.groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }

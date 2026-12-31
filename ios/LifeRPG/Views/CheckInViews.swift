@@ -502,13 +502,13 @@ struct SleepSheet: View {
                         .disabled(!usable)
                         .accessibilityIdentifier("saveSleep")
                     HStack(spacing: 12) {
-                        Button("I don't know") { record { $0.recordUnknownSleep(on: morning) } }
+                        Button("I don't know") { record { $0.forgetNight(morning); $0.recordUnknownSleep(on: morning) } }
                             .frame(maxWidth: .infinity, minHeight: 48).accessibilityIdentifier("unknownNight")
-                        Button("I didn't sleep") { record { $0.recordNoSleep(on: morning) } }
+                        Button("I didn't sleep") { record { $0.forgetNight(morning); $0.recordNoSleep(on: morning) } }
                             .frame(maxWidth: .infinity, minHeight: 48)
                             .tint(RPGTheme.damage).accessibilityIdentifier("awakeNight")
                     }.buttonStyle(.bordered).controlSize(.large).font(.subheadline)
-                    Text("Saving an earlier night redraws every day after it. A nap is logged on its own, from the Mental page.")
+                    Text("Saving a night you have already logged corrects it. Saving an earlier night redraws every day after it. A nap is logged on its own.")
                         .font(.footnote).foregroundStyle(RPGTheme.muted)
                 }.padding().frame(maxWidth: 460).frame(maxWidth: .infinity)
             }
@@ -580,7 +580,7 @@ struct SleepSheet: View {
     private func save() {
         let night = SleepSession(start: Rules.millis(fellAsleep), end: Rules.millis(wokeUp))
         do {
-            if try store.change({ try $0.recordSleep(night) }) { dismiss() } else { failure = store.error }
+            if try store.change({ try $0.replaceNight(night) }) { dismiss() } else { failure = store.error }
         } catch { failure = error.localizedDescription }
     }
 
@@ -791,7 +791,7 @@ struct MentalPointsSection: View {
                 breakdown(reading.asleep ? "Asleep" : "Awake for",
                           reading.asleep ? "now" : Rules.spell(minutes: reading.minutesAwake))
             }
-            Text("The model drains half a point a minute awake and fills it back with sleep. Below 80 you are about as sharp as after a drink. Quests and daily healing don't change MP.")
+            Text("Being awake empties a sleep reservoir, worth about a point of MP an hour, and sleep fills it back. Below 80 you are about as sharp as after a drink. Quests and daily healing don't change MP.")
                 .font(.footnote).foregroundStyle(RPGTheme.muted)
             Divider()
             VStack(spacing: 0) {
@@ -805,7 +805,7 @@ struct MentalPointsSection: View {
                 }.buttonStyle(.plain).accessibilityIdentifier("checkInHistory")
                 Divider()
                 Button { opening = .reminders } label: {
-                    StatRow(name: "Reminders and what feelings are worth", value: reminders,
+                    StatRow(name: "Reminders and weights", value: reminders,
                             icon: "bell", tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("checkInSettings")
             }
@@ -887,6 +887,7 @@ struct SleepGraph: View {
                     }
                 }
                 let drinks = store.state.caffeine(on: day)
+                Text("MP from caffeine").font(.caption).foregroundStyle(RPGTheme.muted)
                 CaffeineCurve(points: store.state.caffeineCurve(for: day), drinks: drinks)
                     .frame(height: 96).padding(.vertical, 6).accessibilityIdentifier("caffeineCurve")
                 if drinks.isEmpty {
@@ -977,9 +978,10 @@ private struct CaffeineCurve: View {
     var body: some View {
         let ceiling = Double(max(5, points.map(\.gain).max() ?? 0))
         return Canvas { context, size in
-            let left = 34.0, bottom = 18.0
+            // The same margins as the MP curve above it, so the hours line up.
+            let left = 28.0, bottom = 18.0, top = 10.0
             let width = size.width - left, height = size.height - bottom
-            func y(_ gain: Double) -> CGFloat { height * (1 - min(1, max(0, gain / ceiling))) }
+            func y(_ gain: Double) -> CGFloat { top + (height - top) * (1 - min(1, max(0, gain / ceiling))) }
             func x(_ hours: Double) -> CGFloat { left + width * CGFloat(min(24, max(0, hours)) / 24) }
             func x(_ moment: Date) -> CGFloat {
                 x(moment.timeIntervalSince(Calendar.current.startOfDay(for: moment)) / 3600)
@@ -993,8 +995,6 @@ private struct CaffeineCurve: View {
                          at: CGPoint(x: left - 6, y: height), anchor: .trailing)
             context.draw(Text("+\(Int(ceiling))").font(.caption2).foregroundStyle(RPGTheme.muted),
                          at: CGPoint(x: left - 6, y: y(ceiling)), anchor: .trailing)
-            context.draw(Text("MP from caffeine").font(.caption2).foregroundStyle(RPGTheme.muted),
-                         at: CGPoint(x: left + 4, y: 6), anchor: .topLeading)
             guard points.count > 1 else { return }
             // Filled, because it is an amount in you rather than a level.
             // Midnight at the end of the day, not back at the start of it.
@@ -1015,15 +1015,19 @@ private struct CaffeineCurve: View {
                 if index == 0 { line.move(to: spot) } else { line.addLine(to: spot) }
             }
             context.stroke(line, with: .color(RPGTheme.maintenance), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-            // One mark per drink, where it was logged.
+            // One mark per drink, labelled only where there is room for it.
+            var lastLabel = -Double.infinity
             for dose in drinks {
                 let spot = x(Rules.date(dose.at))
                 var tick = Path()
                 tick.move(to: CGPoint(x: spot, y: height))
                 tick.addLine(to: CGPoint(x: spot, y: height - 8))
                 context.stroke(tick, with: .color(RPGTheme.gold), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                let place = min(size.width - 12, max(left + 12, spot))
+                guard place - lastLabel > 26 else { continue }
+                lastLabel = place
                 context.draw(Text("\(dose.milligrams)").font(.caption2).foregroundStyle(RPGTheme.gold),
-                             at: CGPoint(x: min(size.width - 10, max(left + 10, spot)), y: height + 9), anchor: .center)
+                             at: CGPoint(x: place, y: height + 9), anchor: .center)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -1099,7 +1103,7 @@ struct CheckInLinks: View {
                     }.buttonStyle(.plain).accessibilityIdentifier("sleepAndMP")
                     Divider()
                     Button { openingReminders = true } label: {
-                        StatRow(name: "Reminders and what feelings are worth", value: "",
+                        StatRow(name: "Reminders and weights", value: "",
                                 icon: "bell", tint: Domain.mental.meterColor)
                     }.buttonStyle(.plain).accessibilityIdentifier("checkInSettings")
                 }.padding(.horizontal, 14).metalPanel()
