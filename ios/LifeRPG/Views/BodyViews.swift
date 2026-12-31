@@ -581,7 +581,7 @@ struct AilmentSheet: View {
     @EnvironmentObject private var store: RPGStore
     @Environment(\.dismiss) private var dismiss
     @State private var sick = false
-    @State private var part = BodyPart.rightLeg
+    @State private var part = BodyPart.rightKnee
     @State private var name = ""
     @State private var level = Ailment.Level.limits
     @State private var since = Date()
@@ -615,16 +615,12 @@ struct AilmentSheet: View {
                             Text("Hurt").tag(false); Text("Sick").tag(true)
                         }.pickerStyle(.segmented).accessibilityIdentifier("ailmentKind")
                         if sick { naming } else {
-                            HStack(alignment: .center, spacing: 18) {
-                                BodyMap(part: $part)
-                                VStack(alignment: .leading, spacing: 16) {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text("Tap where it hurts").font(.footnote).foregroundStyle(RPGTheme.muted)
-                                        Text(part.rawValue).font(.title3.bold()).accessibilityIdentifier("hurtPart")
-                                    }
-                                    naming
-                                }
-                            }
+                            VStack(spacing: 0) {
+                                Body3D(part: $part, aches: Set(store.state.ailments().compactMap(\.part).flatMap(\.pieces)))
+                                    .frame(height: 300)
+                                partMenu
+                            }.padding(.bottom, 8).metalPanel()
+                            naming
                         }
                         VStack(spacing: 8) { ForEach(Ailment.Level.allCases) { option($0) } }
                         DatePicker("Since", selection: $since, in: ...Date(), displayedComponents: .date)
@@ -668,6 +664,25 @@ struct AilmentSheet: View {
         }
     }
 
+    /// The chosen part, and every part by name for small targets and VoiceOver.
+    private var partMenu: some View {
+        Menu {
+            Button("Head") { part = .head }
+            Button("Neck") { part = .neck }
+            ForEach(BodyPart.regions) { region in
+                Menu(region.rawValue) {
+                    ForEach(region.pieces) { choice in Button(choice.rawValue) { part = choice } }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(part.rawValue).font(.title3.bold())
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(RPGTheme.muted)
+            }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Where it hurts").accessibilityValue(part.rawValue).accessibilityIdentifier("hurtPart")
+    }
+
     private var naming: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Name it").font(.footnote).foregroundStyle(RPGTheme.muted)
@@ -702,60 +717,6 @@ struct AilmentSheet: View {
         do {
             if try store.change({ try $0.recordAilment(entry(level)) }) { dismiss() } else { failure = store.error }
         } catch { failure = error.localizedDescription }
-    }
-}
-
-private struct BodyMap: View {
-    @Binding var part: BodyPart
-
-    var body: some View {
-        ZStack {
-            // The torso goes first, so that the arms keep their wider tap areas.
-            ForEach([BodyPart.torso, .head, .rightArm, .leftArm, .rightLeg, .leftLeg]) { choice in
-                let picked = part == choice
-                Button { part = choice } label: {
-                    BodyShape(part: choice).fill(picked ? RPGTheme.damage : RPGTheme.slate)
-                        .overlay(BodyShape(part: choice).stroke(picked ? RPGTheme.ink : RPGTheme.muted.opacity(0.6), lineWidth: 1.5))
-                        .contentShape(BodyShape(part: choice, reach: 16))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(choice.rawValue).accessibilityIdentifier("body." + choice.rawValue)
-                .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
-            }
-        }.frame(width: 150, height: 262)
-    }
-}
-
-/// The body faces you, so its right side is on your left.
-private struct BodyShape: Shape {
-    let part: BodyPart
-    var reach: CGFloat = 0
-
-    func path(in rect: CGRect) -> Path {
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-        var path = Path()
-        switch part {
-        case .head:
-            path.addEllipse(in: CGRect(x: 56, y: 5, width: 38, height: 38))
-        case .torso:
-            path.move(to: at(51, 50)); path.addQuadCurve(to: at(99, 50), control: at(75, 42))
-            path.addLine(to: at(95, 132)); path.addQuadCurve(to: at(55, 132), control: at(75, 140))
-        case .rightArm, .leftArm:
-            path.move(to: at(46, 52)); path.addQuadCurve(to: at(32, 74), control: at(35, 56))
-            path.addLine(to: at(22, 128)); path.addQuadCurve(to: at(35, 130), control: at(28, 135))
-            path.addLine(to: at(48, 84))
-        case .rightLeg, .leftLeg:
-            path.move(to: at(55, 138)); path.addQuadCurve(to: at(73, 141), control: at(64, 142))
-            path.addLine(to: at(70, 196)); path.addLine(to: at(67, 252))
-            path.addQuadCurve(to: at(52, 252), control: at(58, 257)); path.addLine(to: at(51, 196))
-        default: break
-        }
-        path.closeSubpath()
-        if part == .leftArm || part == .leftLeg {
-            path = path.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 150, ty: 0))
-        }
-        if reach > 0 { path.addPath(path.strokedPath(StrokeStyle(lineWidth: reach, lineJoin: .round))) }
-        return path
     }
 }
 

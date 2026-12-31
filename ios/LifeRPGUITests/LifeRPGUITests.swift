@@ -1362,8 +1362,37 @@ extension LifeRPGUITests {
 
         open("logAilment")
         XCTAssertTrue(app.buttons["saveAilment"].waitForExistence(timeout: 5))
-        app.buttons["body.Left arm"].tap()
-        XCTAssertEqual(app.staticTexts["hurtPart"].label, "Left arm")
+        let figure = app.descendants(matching: .any)["body3D"].firstMatch, hurt = app.buttons["hurtPart"]
+        XCTAssertTrue(figure.waitForExistence(timeout: 5))
+        func touch(_ x: Double, _ y: Double) -> XCUICoordinate { figure.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func expect(_ element: XCUIElement, _ value: String) {
+            let matches = expectation(for: NSPredicate(format: "value CONTAINS %@", value), evaluatedWith: element)
+            wait(for: [matches], timeout: 5)
+        }
+        // The body faces you, so its left is on your right.
+        touch(0.5, 0.3).tap()
+        expect(hurt, "Chest")
+        captureScreen("HurtFront")
+        // A sideways drag turns the body and leaves the page where it was.
+        let top = figure.frame.minY
+        for _ in 0..<6 where !(figure.value as? String ?? "").contains("back") {
+            touch(0.4, 0.5).press(forDuration: 0.05, thenDragTo: touch(0.7, 0.5), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        expect(figure, "seen from the back")
+        XCTAssertEqual(figure.frame.minY, top, accuracy: 1)
+        touch(0.5, 0.3).tap()
+        expect(hurt, "Upper back")
+        captureScreen("HurtBack")
+        // An upward drag that starts on the body scrolls the page.
+        touch(0.5, 0.7).press(forDuration: 0.05, thenDragTo: touch(0.5, 0.2))
+        XCTAssertLessThan(figure.frame.minY, top - 40)
+        app.swipeDown()
+        // Every part is in the menu too, and choosing one turns the body to it.
+        hurt.tap()
+        app.buttons["Left arm"].tap()
+        app.buttons["Left wrist"].tap()
+        expect(hurt, "Left wrist")
+        expect(figure, "seen from the front")
         captureScreen("HurtOrSick")
         app.buttons["ailmentBetter"].firstMatch.tap()
         XCTAssertTrue(app.buttons["ailmentBetter"].waitForNonExistence(timeout: 5))
