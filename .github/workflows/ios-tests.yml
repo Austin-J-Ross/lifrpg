@@ -1,0 +1,34 @@
+name: iPhone tests
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - ios/**
+      - scripts/**
+      - .github/workflows/ios-tests.yml
+permissions:
+  contents: read
+concurrency:
+  # A push replaces an earlier push's run, but never a full run.
+  group: ios-tests-${{ github.event.number }}-${{ github.event.action }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - name: Test the test runner
+        run: python3 -m unittest scripts/test_ios_tests.py
+      - name: Pick a simulator
+        run: |
+          id=$(xcrun simctl list devices available | grep -E "iPhone 1[67] Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          echo "IOS_TEST_DESTINATION=id=$id" >> "$GITHUB_ENV"
+      - name: Run the affected tests
+        if: github.event.action != 'ready_for_review'
+        run: scripts/ios-tests affected --base HEAD^1 -- CODE_SIGNING_ALLOWED=NO
+      - name: Run the full suite
+        if: github.event.action == 'ready_for_review'
+        run: scripts/ios-tests full --feature-done -- CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Run the iPhone tests that a change affects, and the full suite once a feature is done.
+
+  scripts/ios-tests affected             run the tests affected since the last run, and any that failed
+  scripts/ios-tests affected --list      show them without running anything
+  scripts/ios-tests full --feature-done  run everything, once the affected tests pass
+  scripts/ios-tests check                show tests and files missing from the map
+  scripts/ios-tests guard                Claude Code hook: refuses other ways to run the whole suite
+
+ios/test-map.json says which tests cover which files.
+"""
+import argparse
+import fnmatch
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SUITES = ('LifeRPGTests', 'LifeRPGUITests')
+ADVICE = ('This would run a whole test suite. While working on a change, run `scripts/ios-tests affected`, '
+          'which picks the tests it affects. When the feature is done, run '
+          '`scripts/ios-tests full --feature-done`. To run one test directly, use '
+          '-only-testing:Target/Class/testName.')
+
+
+def git(*args, env=None, check=True):
+    result = subprocess.run(['git', '-C', ROOT] + list(args), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, env=env)
+    if check and result.returncode:
+        sys.exit('git %s failed: %s' % (args[0], result.stderr.strip()))
+    return result.stdout.strip() if result.returncode == 0 else ''
+
+
+# What changed
+
+def snapshot():
+    """Tree of ios/ as it is on disk, including uncommitted and new files."""
+    with tempfile.TemporaryDirectory() as folder:
+        env = dict(os.environ, GIT_INDEX_FILE=os.path.join(folder, 'index'))
+        git('read-tree', 'HEAD', env=env)
+        git('add', '-A', '--', 'ios', env=env)
+        return git('write-tree', '--prefix=ios/', env=env)
+
+
+def state_path():
+    return os.path.join(ROOT, git('rev-parse', '--git-path', 'lifrpg-ios-tests.json'))
+
+
+def load_state():
+    try:
+        with open(state_path()) as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state):
+    with open(state_path(), 'w') as file:
+        json.dump(state, file)
+
+
+def base_tree(ref, state):
+    if not ref:
+        tested = state.get('tested')
+        if tested and git('cat-file', '-t', tested, check=False) == 'tree':
+            return tested
+        ref = 'origin/main'
+    base = git('merge-base', ref, 'HEAD', check=False)
+    if not base:
+        sys.exit('Cannot find where this work starts from %s. Fetch it, or pass --base.' % ref)
+    return git('rev-parse', base + ':ios')
+
+
+def changes(old, new):
+    """Changed paths under ios/, each with its changed line numbers in the new version."""
+    files = {}
+    for path in git('-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', old, new).splitlines():
+        lines = set()
+        if is_test_file(path):
+            for start, count in re.findall(r'^@@ \S+ \+(\d+)(?:,(\d+))? @@', git('diff', '-U0', old, new, '--', path), re.M):
+                size = int(count) if count else 1
+                lines.update(range(int(start), int(start) + max(size, 1)))
+        files[path] = lines
+    return files
+
+
+# Which tests cover it
+
+def is_test_file(path):
+    return path.split('/')[0] in SUITES and path.endswith('.swift')
+
+
+def parse_tests(text, suite):
+    """Functions of a test file as (id or None for a helper, name, first line, body)."""
+    lines = text.splitlines()
+    found, owner = [], None
+    for number, line in enumerate(lines, 1):
+        kind = re.match(r'(?:final )?class (\w+)|extension (\w+)', line)
+        if kind:
+            owner = kind[1] or kind[2]
+        function = re.match(r'    (?:@\w+ |private |override |static )*func (\w+)', line)
+        if function:
+            name = function[1]
+            test = '%s/%s/%s' % (suite, owner, name) if name.startswith('test') else None
+            found.append([test, name, number])
+    ends = [item[2] for item in found[1:]] + [len(lines) + 1]
+    return [(test, name, first, lines[first - 1:end - 1]) for (test, name, first), end in zip(found, ends)]
+
+
+def all_tests():
+    """Every test function, by file under ios/."""
+    files = {}
+    for suite in SUITES:
+        for folder, _, names in os.walk(os.path.join(ROOT, 'ios', suite)):
+            for name in sorted(names):
+                if name.endswith('.swift'):
+                    full = os.path.join(folder, name)
+                    with open(full) as file:
+                        files[os.path.relpath(full, os.path.join(ROOT, 'ios'))] = file.read()
+    return {path: (text, parse_tests(text, path.split('/')[0])) for path, text in files.items()}
+
+
+def touched_tests(text, functions, lines):
+    """Tests whose own code changed, or that use a helper that changed."""
+    source, chosen = text.splitlines(), set()
+    everything = {test for test, _, _, _ in functions if test}
+    for number in lines:
+        line = source[number - 1].strip() if 0 < number <= len(source) else ''
+        if line in ('', '}') or line.startswith('import '):
+            continue
+        inside = [item for item in functions if item[2] <= number < item[2] + len(item[3])]
+        if not inside:
+            return everything
+        test, name, _, _ = inside[0]
+        if test:
+            chosen.add(test)
+        else:
+            chosen |= {t for t, _, _, body in functions if t and re.search(r'\b%s\b' % name, '\n'.join(body))}
+    return chosen
+
+
+def expand(names, groups, known):
+    """Turn map entries (@group, suite/* or a test name) into test ids that exist."""
+    chosen = set()
+    for name in names:
+        if name.startswith('@'):
+            chosen |= expand(groups[name[1:]], groups, known)
+        elif name.endswith('/*'):
+            chosen |= {test for test in known if test.startswith(name[:-1])}
+        else:
+            chosen |= {test for test in known if test.endswith('/' + name)}
+    return chosen
+
+
+def mentioned(mapping):
+    return {name for names in list(mapping['files'].values()) + list(mapping['groups'].values())
+            for name in names if not name.startswith('@') and not name.endswith('/*')}
+
+
+def select(changed, mapping, tests):
+    known = {test for _, functions in tests.values() for test, _, _, _ in functions if test}
+    chosen, notes = set(), []
+    for path, lines in changed.items():
+        if is_test_file(path):
+            if path in tests:
+                chosen |= touched_tests(tests[path][0], tests[path][1], lines)
+            continue
+        matches = [names for pattern, names in mapping['files'].items() if fnmatch.fnmatchcase(path, pattern)]
+        if not matches and path.startswith(('LifeRPG/', 'LifeRPGTests/', 'LifeRPGUITests/')):
+            notes.append('%s is not in ios/test-map.json, so the default tests run for it.' % path)
+            matches = [mapping['default']]
+        for names in matches:
+            chosen |= expand(names, mapping['groups'], known)
+    if any(not is_test_file(p) and p.startswith('LifeRPG/') for p in changed):
+        listed = mentioned(mapping)
+        unmapped = {test for test in known if test.split('/')[-1] not in listed}
+        if unmapped:
+            notes.append('Not in ios/test-map.json, so they run for every app change: '
+                         + ', '.join(sorted(t.split('/')[-1] for t in unmapped)))
+            chosen |= unmapped
+    return chosen, known, notes
+
+
+# Running
+
+def results(output):
+    """Outcome of each test by name, from either format that xcodebuild prints."""
+    seen = {}
+    for name, outcome in re.findall(r"Test [Cc]ase '[^'\n]*?\b(test\w+)(?:\(\))?\]?' (passed|failed|skipped)", output):
+        seen[name] = 'failed' if seen.get(name) == 'failed' else outcome
+    for block in re.findall(r'^Failing tests:\n((?:[ \t]+.*\n?)+)', output, re.M):
+        for name in re.findall(r'\b(test\w+)', block):
+            seen[name] = 'failed'
+    return seen
+
+
+def xcodebuild(selected, extra):
+    destination = os.environ.get('IOS_TEST_DESTINATION', 'platform=iOS Simulator,name=iPhone 17 Pro')
+    command = ['xcodebuild', '-project', 'ios/LifeRPG.xcodeproj', '-scheme', 'LifeRPG', '-destination', destination,
+               '-derivedDataPath', os.environ.get('IOS_TEST_DERIVED_DATA', '/tmp/lifrpg-derived')]
+    command += ['-only-testing:' + test for test in selected or []] + extra + ['test']
+    try:
+        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, errors='replace')
+    except FileNotFoundError:
+        sys.exit('xcodebuild was not found. Run this on a Mac with Xcode, or push to a draft pull request, '
+                 'where GitHub runs the affected tests.')
+    output = []
+    for line in process.stdout:
+        output.append(line)
+        sys.stdout.write(line)
+    return process.wait(), results(''.join(output))
+
+
+def run(tests, extra, state, tree, whole=False):
+    """Run tests and remember the outcome. Without a tree, the code does not count as tested."""
+    code, seen = xcodebuild(None if whole else sorted(tests), extra)
+    failed = {t for t in tests if seen.get(t.split('/')[-1]) == 'failed'}
+    silent = {t for t in tests if t.split('/')[-1] not in seen}
+    state['failed'] = sorted(failed | (set(state.get('failed', [])) - (tests - silent)))
+    if tree and not silent and (code == 0 or failed):
+        # Everything affected has a result here, so the next run needs only new changes and the failures.
+        state['tested'] = tree
+        if whole and code == 0 and not failed:
+            state['full'] = tree
+    save_state(state)
+    if silent:
+        print('\nDid not run: ' + ', '.join(sorted(silent)))
+    if failed:
+        print('\nFailed: ' + ', '.join(sorted(failed)))
+        print('After a fix, `scripts/ios-tests affected` runs these again with whatever the fix affects.')
+    if code or failed or silent:
+        return code or 1
+    print('\n%d tests passed.' % len(tests))
+    return 0
+
+
+def affected(args, extra):
+    state, tree = load_state(), snapshot()
+    with open(os.path.join(ROOT, 'ios', 'test-map.json')) as file:
+        mapping = json.load(file)
+    changed = changes(base_tree(args.base, state), tree)
+    chosen, known, notes = select(changed, mapping, all_tests())
+    chosen |= set(state.get('failed', [])) & known
+    for note in notes:
+        print(note)
+    print('%d of %d tests are affected by %d changed files.' % (len(chosen), len(known), len(changed)))
+    for test in sorted(chosen):
+        print('  ' + test)
+    if args.list:
+        return 0
+    if not chosen:
+        if not args.base:
+            state.update(tested=tree, failed=[])
+            save_state(state)
+        return 0
+    sys.stdout.flush()
+    return run(chosen, extra, state, None if args.base else tree)
+
+
+def full(args, extra):
+    state, tree = load_state(), snapshot()
+    if not args.feature_done:
+        sys.exit('The full suite is for a finished feature. Use `scripts/ios-tests affected` while working, '
+                 'or add --feature-done when it is finished.')
+    if not os.environ.get('GITHUB_ACTIONS'):
+        if state.get('full') == tree:
+            print('The full suite already passed on this exact code. Nothing to run.')
+            return 0
+        if state.get('tested') != tree or state.get('failed'):
+            sys.exit('The affected tests have not passed on the current code yet. '
+                     'Run `scripts/ios-tests affected` first.')
+    tests = {test for _, functions in all_tests().values() for test, _, _, _ in functions if test}
+    return run(tests, extra, state, tree, whole=True)
+
+
+def check(args, extra):
+    with open(os.path.join(ROOT, 'ios', 'test-map.json')) as file:
+        mapping = json.load(file)
+    names = {t.split('/')[-1] for _, functions in all_tests().values() for t, _, _, _ in functions if t}
+    listed = mentioned(mapping)
+    problems = ['Test not in the map: ' + n for n in sorted(names - listed)]
+    problems += ['The map names a test that does not exist: ' + n for n in sorted(listed - names)]
+    for path in git('ls-files', '-co', '--exclude-standard', '--', 'ios/LifeRPG').splitlines():
+        if path.endswith('.swift') and not any(fnmatch.fnmatchcase(path[4:], p) for p in mapping['files']):
+            problems.append('File not in the map: ' + path)
+    print('\n'.join(problems) or 'Every test and Swift file is in ios/test-map.json.')
+    return 1 if problems else 0
+
+
+# Claude Code hook
+
+VALUE_OPTIONS = {'-project', '-workspace', '-scheme', '-target', '-destination', '-configuration', '-sdk',
+                 '-derivedDataPath', '-resultBundlePath', '-testPlan', '-xctestrun', '-arch', '-jobs', '-xcconfig'}
+ONE_TEST = re.compile(r'-only-testing[:=]?\s*[^/\s"]+/[^/\s"]+/[^/\s"]+')
+
+
+def runs_whole_suite(command):
+    command = re.sub(r"<<-?\s*(['\"]?)(\w+)\1(.*)\n(?:.*\n)*?\s*\2(?=\n|$)", r'\3', command.replace('\\\n', ' '))
+    lexer = shlex.shlex(command.replace('\n', ' ; '), posix=True, punctuation_chars=';&|()')
+    lexer.whitespace_split = True
+    lexer.commenters = ''
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return False
+    segments = [[]]
+    for token in tokens:
+        if token and set(token) <= set(';&|()'):
+            segments.append([])
+        else:
+            segments[-1].append(token)
+    return any(segment_runs_whole_suite(segment) for segment in segments)
+
+
+def segment_runs_whole_suite(words):
+    wrappers = {'env', 'time', 'nice', 'nohup', 'exec', 'command', 'xcrun', 'arch', 'caffeinate', 'sudo',
+                'then', 'do', 'else', 'if', 'while', '!', '{'}
+    start = 0
+    while start < len(words) and (words[start] in wrappers or words[start].startswith('-')
+                                  or re.match(r'\w+=', words[start])):
+        start += 1
+    if start == len(words):
+        return False
+    program, rest = os.path.basename(words[start]), words[start + 1:]
+    if program in ('bash', 'sh', 'zsh', 'eval'):
+        return any(' ' in word and runs_whole_suite(word) for word in rest)
+    if program != 'xcodebuild':
+        return False
+    actions = [word for before, word in zip([''] + rest, rest) if before not in VALUE_OPTIONS]
+    if not {'test', 'test-without-building'} & set(actions):
+        return False
+    filters = [word for word in rest if word.startswith('-only-testing')]
+    return not filters or not all(ONE_TEST.match(word) for word in filters)
+
+
+def guard(args, extra):
+    event = json.load(sys.stdin)
+    details = event.get('tool_input') or {}
+    if event.get('tool_name') == 'Bash':
+        blocked = runs_whole_suite(details.get('command', ''))
+    else:
+        blocked = not ONE_TEST.search(json.dumps(details))
+    if blocked:
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                                                 'permissionDecisionReason': ADVICE}}))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest='command', required=True)
+    option = commands.add_parser('affected')
+    option.add_argument('--base', help='compare with this commit instead of the last run')
+    option.add_argument('--list', action='store_true', help='only show the tests')
+    commands.add_parser('full').add_argument('--feature-done', action='store_true')
+    commands.add_parser('check')
+    commands.add_parser('guard')
+    words = sys.argv[1:]
+    split = words.index('--') if '--' in words else len(words)
+    args = parser.parse_args(words[:split])
+    actions = {'affected': affected, 'full': full, 'check': check, 'guard': guard}
+    return actions[args.command](args, words[split + 1:])
+
+
+if __name__ == '__main__':
+    sys.exit(main())

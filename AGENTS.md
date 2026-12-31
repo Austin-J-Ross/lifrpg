@@ -23,11 +23,22 @@ Open `ios/LifeRPG.xcodeproj` in Xcode and select the shared LifeRPG scheme. Use 
 xcodebuild -project ios/LifeRPG.xcodeproj -scheme LifeRPG \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -derivedDataPath /tmp/lifrpg-derived build
-
-xcodebuild -project ios/LifeRPG.xcodeproj -scheme LifeRPG \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -derivedDataPath /tmp/lifrpg-derived test
 ```
+
+### Tests
+
+Do not run the whole suite while working on a change. Run the tests that the change affects, and run everything once when the feature is finished.
+
+```sh
+scripts/ios-tests affected             # after each change
+scripts/ios-tests full --feature-done  # once, when the feature is finished
+```
+
+`affected` compares the code with the last run and adds any test that failed then. `full` refuses to start until the affected tests pass on the current code. Set `IOS_TEST_DESTINATION` to use another simulator. A Claude Code hook refuses `xcodebuild test` and `test_sim` unless they name single tests with `-only-testing:Target/Class/testName`.
+
+`ios/test-map.json` lists the tests that cover each file. When you add a test or a Swift file, add it there. Until then, a new test runs for every app change and a new file runs the default tests. `scripts/ios-tests check` lists what is missing.
+
+Without a Mac, open the pull request as a draft. GitHub runs the affected tests on each push to a pull request, and the full suite when it is marked ready for review. Mark it ready only when the feature is finished.
 
 With MobileBuildMCP, set the project path to `ios/LifeRPG.xcodeproj` as an absolute path, scheme to LifeRPG and simulator to iPhone 17 Pro. Use build_run_sim, test_sim and screenshot to verify changes. Debug launch argument `--demo-screenshot` loads a disposable example. Add `--screen-classes` or `--screen-quests` to show those tabs. `--ui-testing` uses a separate temporary store. These modes are absent from Release builds.
 
