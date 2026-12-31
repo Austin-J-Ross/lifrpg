@@ -629,21 +629,27 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["Remove from wishlist"].tap()
         XCTAssertTrue(app.staticTexts["Board game"].waitForNonExistence(timeout: 5))
 
+        // A row's title and value can be read as one label.
+        func shows(_ text: String) -> Bool {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text))
+                .firstMatch.waitForExistence(timeout: 5)
+        }
+        func labels() -> String { app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | ") }
         app.buttons["Reward table"].tap()
         app.buttons["present.Rare"].tap()
-        XCTAssertTrue(app.staticTexts["around $26.00"].waitForExistence(timeout: 5))
         capture("RewardTable")
+        XCTAssertTrue(shows("around $26.00"), labels())
         app.buttons["Change ranges"].tap()
         let maximum = app.textFields["Money maximum"]
         XCTAssertTrue(maximum.waitForExistence(timeout: 5))
         // Put the cursor after the existing amount.
         maximum.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         maximum.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "102")
-        XCTAssertTrue(app.staticTexts["$52.00"].waitForExistence(timeout: 5))
+        XCTAssertTrue(shows("$52.00"), labels())
         capture("Ranges")
         app.toolbars.buttons["Done"].tap()
         app.navigationBars.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["around $52.00"].waitForExistence(timeout: 5))
+        XCTAssertTrue(shows("around $52.00"), labels())
         // Even the only time bucket can be removed.
         let bucket = app.staticTexts["Gaming time"]
         for _ in 0..<4 where !bucket.isHittable { app.swipeUp() }
