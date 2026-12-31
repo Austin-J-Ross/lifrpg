@@ -593,11 +593,10 @@ final class LifeRPGUITests: XCTestCase {
         // Put the cursor after the existing amount.
         monthly.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         monthly.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "25")
-        // The keyboard covers the button, so drag the visible part of the form.
-        for _ in 0..<3 where !(app.buttons["Save target"].exists && app.buttons["Save target"].isHittable) {
-            monthly.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 4))
-                .press(forDuration: 0.05, thenDragTo: monthly.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -3)))
-        }
+        XCTAssertTrue(app.buttons["Save target"].isHittable)
+        capture("BudgetKeyboard")
+        app.toolbars.buttons["Done"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["Save target"].tap()
         XCTAssertTrue(app.buttons["Use Hobbies"].waitForExistence(timeout: 5))
         app.buttons["Reward budget"].tap()
@@ -618,7 +617,8 @@ final class LifeRPGUITests: XCTestCase {
         app.textFields["Item name"].typeText("Board game")
         app.textFields["Item cost"].tap()
         app.textFields["Item cost"].typeText("26")
-        app.buttons["Save"].tap()
+        app.toolbars.buttons["Done"].tap()
+        app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Board game"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["$26.00"].exists)
         capture("Wishlist")
@@ -641,8 +641,8 @@ final class LifeRPGUITests: XCTestCase {
         maximum.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "102")
         XCTAssertTrue(app.staticTexts["$52.00"].waitForExistence(timeout: 5))
         capture("Ranges")
-        for _ in 0..<4 where !app.buttons["Save ranges"].isHittable { app.swipeUp() }
-        app.buttons["Save ranges"].tap()
+        app.toolbars.buttons["Done"].tap()
+        app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["around $52.00"].waitForExistence(timeout: 5))
         // Even the only time bucket can be removed.
         let bucket = app.staticTexts["Gaming time"]

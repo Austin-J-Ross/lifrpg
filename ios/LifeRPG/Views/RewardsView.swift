@@ -24,9 +24,22 @@ private func rewardAmount(_ text: String, money: Bool) -> Int? {
     money ? cents(text) : Int(text)
 }
 
+private extension View {
+    // Number keyboards have no return key, so this adds a button above them.
+    func keyboardDone(_ typing: FocusState<Bool>.Binding) -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { typing.wrappedValue = false }.bold()
+            }
+        }
+    }
+}
+
 struct RewardBudgetView: View {
     @EnvironmentObject private var store: RPGStore
     @State private var draft = ""
+    @FocusState private var typing: Bool
     @Environment(\.dismiss) private var dismiss
     private var value: Int? {
         if ["0", "0.0", "0.00", "0,0", "0,00"].contains(draft) { return 0 }
@@ -41,7 +54,7 @@ struct RewardBudgetView: View {
                     Text("Monthly target")
                     Spacer()
                     Text("$").foregroundStyle(RPGTheme.muted)
-                    TextField("Monthly target", text: $draft).keyboardType(.decimalPad)
+                    TextField("Monthly target", text: $draft).keyboardType(.decimalPad).focused($typing)
                         .multilineTextAlignment(.trailing).frame(maxWidth: 130)
                 }
                 if value == nil { Text("Enter a dollar amount with up to two decimal places.").foregroundStyle(RPGTheme.damage) }
@@ -57,13 +70,20 @@ struct RewardBudgetView: View {
                     .foregroundStyle(budget.fp >= RewardBudget.threshold ? RPGTheme.ink : RPGTheme.gold)
             } header: { Text("Year to date") }
               footer: { Text("Only money and wishlist items that fit within the remaining budget can drop. Spending never refills the budget. Each January starts a new budget and you keep your rewards.") }
-            Button("Save target") {
-                if let value, store.changeChest({ $0.monthlyCents = value }) { dismiss() }
-            }.disabled(value == nil)
             if let error = store.error { Text(error).foregroundStyle(RPGTheme.damage) }
         }
         .rpgPage().navigationTitle("Reward budget").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Save target", action: save).disabled(value == nil) }
+        }
+        .keyboardDone($typing)
         .onAppear { draft = amountText(store.state.chest.monthlyCents, money: true) }
+    }
+
+    private func save() {
+        guard let value else { return }
+        typing = false
+        if store.changeChest({ $0.monthlyCents = value }) { dismiss() }
     }
 }
 
@@ -346,6 +366,7 @@ private struct RewardRangeView: View {
     @State private var moneyMax = ""
     @State private var timeMin = ""
     @State private var timeMax = ""
+    @FocusState private var typing: Bool
 
     private func range(_ low: String, _ high: String, money: Bool) -> RewardRange? {
         guard let low = rewardAmount(low, money: money), let high = rewardAmount(high, money: money),
@@ -362,13 +383,19 @@ private struct RewardRangeView: View {
             section("Time", unit: "min", low: $timeMin, high: $timeMax, range: time,
                     problem: "Enter whole minutes from 1 to \(RewardChest.timeLimit), with the maximum at least as large as the minimum.", format: duration)
             Section {
-                Button("Save ranges") {
-                    if let money, let time, store.changeChest({ $0.moneyRange = money; $0.timeRange = time }) { dismiss() }
-                }.disabled(money == nil || time == nil)
                 if let error = store.error { Text(error).foregroundStyle(RPGTheme.damage) }
             } footer: { Text("Rolls follow a bell curve that peaks at these amounts. At least 95% of time rolls land within 5 minutes. Results never go below the minimum or above the maximum.") }
         }
         .rpgPage().navigationTitle("Reward ranges").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") {
+                    typing = false
+                    if let money, let time, store.changeChest({ $0.moneyRange = money; $0.timeRange = time }) { dismiss() }
+                }.disabled(money == nil || time == nil)
+            }
+        }
+        .keyboardDone($typing)
         .onAppear {
             let chest = store.state.chest
             moneyMin = amountText(chest.moneyRange.min, money: true)
@@ -401,6 +428,7 @@ private struct RewardRangeView: View {
         HStack {
             Text(label)
             TextField(id, text: text).keyboardType(money ? .decimalPad : .numberPad).multilineTextAlignment(.trailing)
+                .focused($typing)
         }
     }
 }
@@ -411,6 +439,7 @@ private struct WishlistEditor: View {
     let item: WishlistItem
     @State private var name: String
     @State private var cost: String
+    @FocusState private var typing: Bool
     @State private var error: String?
 
     init(item: WishlistItem) {
@@ -432,6 +461,7 @@ private struct WishlistEditor: View {
                     HStack {
                         Text("Cost ($)")
                         TextField("Item cost", text: $cost).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                            .focused($typing)
                     }
                     if !cost.isEmpty && value == nil {
                         Text("Enter a positive amount with up to two decimals.").foregroundStyle(RPGTheme.damage)
@@ -450,6 +480,7 @@ private struct WishlistEditor: View {
                         Button("Save", action: save).disabled(value == nil || !(1...90).contains(clean.count))
                     }
                 }
+                .keyboardDone($typing)
         }.tint(RPGTheme.gold).presentationDetents([.medium, .large])
     }
 
