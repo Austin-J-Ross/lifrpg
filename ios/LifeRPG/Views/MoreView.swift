@@ -292,7 +292,7 @@ struct StatsView: View {
             } else {
                 if kind == .mental && store.state.tracksMental { MentalPointsSection() }
                 else { DomainHealthSection(domain: kind.domain) }
-                if kind == .mental { CheckInLinks() }
+                if kind == .mental && !store.state.tracksMental { CheckInLinks() }
             }
             if kind == .physical {
                 Section {

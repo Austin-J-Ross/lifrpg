@@ -731,6 +731,8 @@ struct MentalPointsSection: View {
         }.padding(16).metalPanel()
     }
 
+    /// The three things you can log, as the character sheet draws a panel of
+    /// rows. Everything that only reports sits behind the question mark.
     private var logging: some View {
         VStack(alignment: .leading, spacing: 8) {
             PanelHeading("Today")
@@ -739,17 +741,13 @@ struct MentalPointsSection: View {
                     StatRow(name: "Check in", value: lastCheckIn, icon: "brain", tint: RPGTheme.gold)
                 }.buttonStyle(.plain).accessibilityIdentifier("checkIn")
                 Divider()
-                Button { adding = .sleep } label: {
-                    StatRow(name: "Sleep", value: lastNight, icon: "bed.double", tint: Domain.mental.meterColor)
-                }.buttonStyle(.plain).accessibilityIdentifier("logSleepHere")
-                Divider()
                 Button { adding = .drink } label: {
                     StatRow(name: "Caffeine", value: caffeine, icon: "cup.and.saucer", tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("logDrinkHere")
                 Divider()
-                Button { adding = .nap } label: {
-                    StatRow(name: "Nap", value: naps, icon: "powersleep", tint: Domain.mental.meterColor)
-                }.buttonStyle(.plain).accessibilityIdentifier("logNapHere")
+                Button { adding = .sleep } label: {
+                    StatRow(name: "Log sleep", value: lastNight, icon: "bed.double", tint: Domain.mental.meterColor)
+                }.buttonStyle(.plain).accessibilityIdentifier("logSleepHere")
             }.padding(.horizontal, 14).metalPanel()
         }
     }
@@ -775,6 +773,27 @@ struct MentalPointsSection: View {
             }
             Text("The model drains half a point a minute awake and fills it back with sleep. Below 80 you are about as sharp as after a drink. Quests and daily healing don't change MP.")
                 .font(.footnote).foregroundStyle(RPGTheme.muted)
+            Divider()
+            VStack(spacing: 0) {
+                NavigationLink { SleepGraph() } label: {
+                    StatRow(name: "Sleep and MP", value: averageSleep, icon: "chart.xyaxis.line",
+                            tint: Domain.mental.meterColor)
+                }.buttonStyle(.plain).accessibilityIdentifier("sleepAndMP")
+                Divider()
+                Button { adding = .nap } label: {
+                    StatRow(name: "Log a nap", value: naps, icon: "powersleep", tint: Domain.mental.meterColor)
+                }.buttonStyle(.plain).accessibilityIdentifier("logNapHere")
+                Divider()
+                NavigationLink { CheckInHistory() } label: {
+                    StatRow(name: "Check-in history", value: history, icon: "list.bullet",
+                            tint: Domain.mental.meterColor)
+                }.buttonStyle(.plain).accessibilityIdentifier("checkInHistory")
+                Divider()
+                NavigationLink { CheckInReminderSettings() } label: {
+                    StatRow(name: "Reminders and what feelings are worth", value: reminders,
+                            icon: "bell", tint: Domain.mental.meterColor)
+                }.buttonStyle(.plain).accessibilityIdentifier("checkInSettings")
+            }
         }.accessibilityIdentifier("mentalBreakdown")
     }
 
@@ -808,6 +827,18 @@ struct MentalPointsSection: View {
         let today = store.state.napsToday()
         guard !today.isEmpty else { return "None today" }
         return today.count == 1 ? Rules.spell(minutes: today[0].minutes) : "\(today.count) today"
+    }
+
+    private var averageSleep: String {
+        guard let sleep = store.state.averageSleep() else { return "Needs three nights" }
+        return Rules.spell(minutes: sleep) + " average"
+    }
+
+    private var reminders: String { store.state.checkInLog.reminders.enabled ? "On" : "Off" }
+
+    private var history: String {
+        let count = store.state.checkInLog.entries.count
+        return count == 1 ? "1 check-in" : "\(count) check-ins"
     }
 }
 
@@ -949,72 +980,43 @@ private struct SleepBars: View {
 struct CheckInLinks: View {
     @EnvironmentObject private var store: RPGStore
     @State private var loggingSleep = false
+    @State private var loggingDrink = false
 
     var body: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                PanelHeading("Sleep and check-ins")
+                PanelHeading("Mental points")
                 VStack(spacing: 0) {
-                    if !store.state.tracksMental {
-                        Button { CheckInPrompt.shared.requested = store.state.checkInSlot(at: Date()) } label: {
-                            StatRow(name: "Check in now", value: "", icon: "brain", tint: RPGTheme.gold)
-                        }.buttonStyle(.plain).accessibilityIdentifier("checkIn")
-                        Divider()
-                        Button { loggingSleep = true } label: {
-                            StatRow(name: "Log a night's sleep", value: "", icon: "bed.double",
-                                    tint: Domain.mental.meterColor)
-                        }.buttonStyle(.plain).accessibilityIdentifier("logSleep")
-                        Divider()
-                    }
-                    NavigationLink {
-                        SleepGraph()
-                    } label: {
-                        StatRow(name: "Sleep and MP", value: averageSleep, icon: "chart.xyaxis.line",
-                                tint: Domain.mental.meterColor)
-                    }.buttonStyle(.plain).accessibilityIdentifier("sleepAndMP")
+                    Button { CheckInPrompt.shared.requested = store.state.checkInSlot(at: Date()) } label: {
+                        StatRow(name: "Check in now", value: "", icon: "brain", tint: RPGTheme.gold)
+                    }.buttonStyle(.plain).accessibilityIdentifier("checkIn")
+                    Divider()
+                    Button { loggingDrink = true } label: {
+                        StatRow(name: "Caffeine", value: "", icon: "cup.and.saucer", tint: Domain.mental.meterColor)
+                    }.buttonStyle(.plain).accessibilityIdentifier("logDrink")
+                    Divider()
+                    Button { loggingSleep = true } label: {
+                        StatRow(name: "Log sleep", value: "", icon: "bed.double", tint: Domain.mental.meterColor)
+                    }.buttonStyle(.plain).accessibilityIdentifier("logSleep")
                     Divider()
                     NavigationLink {
                         CheckInReminderSettings()
                     } label: {
-                        StatRow(name: "Reminders and what feelings are worth", value: reminders,
+                        StatRow(name: "Reminders and what feelings are worth", value: "",
                                 icon: "bell", tint: Domain.mental.meterColor)
                     }.buttonStyle(.plain).accessibilityIdentifier("checkInSettings")
-                    if store.state.tracksMental {
-                        Divider()
-                        NavigationLink {
-                            CheckInHistory()
-                        } label: {
-                            StatRow(name: "Check-in history", value: history, icon: "list.bullet",
-                                    tint: Domain.mental.meterColor)
-                        }.buttonStyle(.plain).accessibilityIdentifier("checkInHistory")
-                    }
                 }.padding(.horizontal, 14).metalPanel()
-                if let sleep = store.state.averageSleep(), sleep < AppState.shortSleepMinutes {
-                    Text("You've been sleeping under 6 hours. Thinking can keep getting worse even when you don't feel more tired.")
-                        .font(.footnote).foregroundStyle(RPGTheme.damage)
-                }
+                Text("Check in three times a day and log the night you slept. After the first of each, MP is modelled from your sleep.")
+                    .font(.footnote).foregroundStyle(RPGTheme.muted)
             }
             .padding(.vertical, 4)
             .foregroundStyle(RPGTheme.ink)
             .sheet(isPresented: $loggingSleep) { SleepSheet().environmentObject(store) }
+            .sheet(isPresented: $loggingDrink) { DrinkSheet().environmentObject(store) }
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
         .listRowSeparator(.hidden)
-    }
-
-    private var averageSleep: String {
-        guard let sleep = store.state.averageSleep() else { return "Needs three nights" }
-        return Rules.spell(minutes: sleep) + " average"
-    }
-
-    private var reminders: String {
-        store.state.checkInLog.reminders.enabled ? "On" : "Off"
-    }
-
-    private var history: String {
-        let count = store.state.checkInLog.entries.count
-        return count == 1 ? "1 check-in" : "\(count) check-ins"
     }
 }
 
