@@ -586,7 +586,7 @@ final class RulesTests: XCTestCase {
         Rules.complete(q.id, in: &state, now: tomorrow.addingTimeInterval(30))
         XCTAssertEqual(state.quests.count, 1)
         XCTAssertEqual(state.quests.first?.completedAt, Rules.millis(tomorrow))
-        XCTAssertEqual(state.quests.first?.character?.reward?.name, "Break")
+        XCTAssertEqual(state.quests.first?.character?.reward?.name, "Free time")
     }
 
     func fixture() -> AppState {
