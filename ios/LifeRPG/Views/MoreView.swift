@@ -26,6 +26,19 @@ struct SettingsView: View {
     }
 }
 
+// The "Stamp build" phase in the Xcode project writes this file on every build.
+struct BuildStamp {
+    let number: String // Year, month and day, then the time.
+    let date: Date
+
+    static let current: BuildStamp? = {
+        guard let url = Bundle.main.url(forResource: "BuildStamp", withExtension: "txt"),
+              let lines = try? String(contentsOf: url, encoding: .utf8).split(separator: "\n"), lines.count == 2,
+              let seconds = Double(lines[1]) else { return nil }
+        return BuildStamp(number: String(lines[0]), date: Date(timeIntervalSince1970: seconds))
+    }()
+}
+
 struct AboutView: View {
     var body: some View {
         List {
@@ -33,6 +46,10 @@ struct AboutView: View {
                 Text("LifeRPG").font(.custom("Georgia", size: 24, relativeTo: .title2)).foregroundStyle(RPGTheme.gold)
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                     LabeledContent("Version", value: version)
+                }
+                if let build = BuildStamp.current {
+                    LabeledContent("Build", value: build.number).textSelection(.enabled)
+                    LabeledContent("Built", value: build.date.formatted(date: .abbreviated, time: .shortened))
                 }
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {

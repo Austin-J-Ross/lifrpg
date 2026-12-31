@@ -12,7 +12,7 @@ Capacitor was considered for code reuse. SwiftUI was selected for native iPhone 
 
 ## Navigation and saves
 
-The bottom bar has **Home**, **Physical**, **Mental**, **Financial** and **Rewards**. The three domain buttons open their respective stats, even when health is critical. The Home menu contains **Assets**, **Quests**, **Siri & Shortcuts**, **Settings** and **About**. Open **Settings** to change the HUD, profile, completion sound or badge, or to view the error log. **Settings → Backups** lets you export or restore progress. LifeRPG saves locally and excludes its data directory from iPhone backups.
+The bottom bar has **Home**, **Physical**, **Mental**, **Financial** and **Rewards**. The three domain buttons open their respective stats, even when health is critical. The Home menu contains **Assets**, **Quests**, **Siri & Shortcuts**, **Settings** and **About**. Open **Settings** to change the HUD, profile, completion sound or badge, or to view the error log. **About** shows the build number and build time. Every build gets a new number, so you can check that an update reached the phone. **Settings → Backups** lets you export or restore progress. LifeRPG saves locally and excludes its data directory from iPhone backups.
 
 Tap a health bar or open the corresponding domain on the character sheet. For HP and MP, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
 

@@ -838,6 +838,11 @@ final class LifeRPGUITests: XCTestCase {
             menu.tap()
             app.buttons[item].tap()
             XCTAssertTrue(app.navigationBars[item].waitForExistence(timeout: 4))
+            if item == "About" {
+                let stamp = NSPredicate(format: "label MATCHES %@ OR value MATCHES %@", ".*\\d{6}\\.\\d{6}.*", ".*\\d{6}\\.\\d{6}.*")
+                XCTAssertTrue(app.staticTexts.matching(stamp).firstMatch.waitForExistence(timeout: 4))
+                captureScreen("About")
+            }
         }
         openQuests(app)
         XCTAssertTrue(app.buttons["Quest log"].waitForExistence(timeout: 4))
