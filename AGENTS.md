@@ -2,9 +2,9 @@
 
 ## Architecture
 
-The existing React and TypeScript GitHub Pages application remains in `src/`. The standalone iPhone application lives in `ios/` and uses SwiftUI and Foundation. It has no package or runtime network dependencies.
+The iPhone application lives in `ios/` and uses SwiftUI and Foundation. It has no package or runtime network dependencies.
 
-SwiftUI provides native navigation, forms, file import and export, photo selection and app icon badges. Capacitor would reuse more of the web interface and its rules, but would require a JavaScript build and native bridge for the badge and file handling. The Swift implementation keeps the app independent of web tooling. Keep the two rule implementations aligned when changing mechanics.
+SwiftUI provides native navigation, forms, file import and export, photo selection and app icon badges. The original browser app has been removed. Keep support for importing its version 1 and version 2 backups.
 
 - `ios/LifeRPG/Core/Models.swift` defines the JSON-compatible data model.
 - `ios/LifeRPG/Core/Rules.swift` implements XP, habits and local-time health changes.
@@ -13,7 +13,7 @@ SwiftUI provides native navigation, forms, file import and export, photo selecti
 - `ios/LifeRPG/Resources/` contains the app icon and the bundled shopping catalog.
 - `ios/LifeRPGTests/` and `ios/LifeRPGUITests/` contain XCTest and UI automation tests.
 
-User data stays in the app's Application Support directory, excluded from device backup. Exports are user-initiated through the Files picker. Imported recordings are stored separately on the device. Do not add cloud services, telemetry, web requests or remote price lookup. The web app's optional online price search is unavailable in the offline app. The bundled catalog and manual pricing remain available.
+User data stays in the app's Application Support directory, excluded from device backup. Exports are user-initiated through the Files picker. Imported recordings are stored separately on the device. Do not add cloud services, telemetry, web requests or remote price lookup. The bundled catalog and manual pricing remain available.
 
 ## Development
 
@@ -36,7 +36,3 @@ The icon badge requires iOS badge permission. The app requests it on first launc
 ## Physical iPhone
 
 Connect and trust the iPhone, enable Developer Mode if prompted, and open the project in Xcode. Select the LifeRPG target, choose your development team under Signing & Capabilities, and use a unique bundle identifier if needed. Select the connected iPhone and Run. No signing credentials are stored in this repository.
-
-## Web application
-
-The GitHub Pages workflow and existing web sources remain unchanged. Use the commands in README.md for web development.

@@ -33,7 +33,7 @@ struct BackupView: View {
                     do { document = JSONBackup(data: try store.originalData()); exporting = true }
                     catch { store.error = error.localizedDescription }
                 }
-            } footer: { Text("Backups contain dollar amounts in plain text. Turn on the allowance option to restore this month’s finances. Export original save always includes everything. Assets, practices, training quests, character quests, rewards, maintenance and healing quests are iPhone-only. The web app may drop these on re-export. Import replaces current progress after keeping a local copy.") }
+            } footer: { Text("Backups contain dollar amounts in plain text. Turn on the allowance option to restore this month’s finances. Export original save always includes everything. Import replaces current progress after keeping a local copy.") }
         }
         .rpgPage()
         .navigationTitle("Backups")
