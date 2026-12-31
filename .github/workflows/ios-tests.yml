@@ -26,9 +26,22 @@ jobs:
         run: |
           id=$(xcrun simctl list devices available | grep -E "iPhone 1[67] Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
           echo "IOS_TEST_DESTINATION=id=$id" >> "$GITHUB_ENV"
+      - name: Recall which tests failed last time
+        uses: actions/cache/restore@v4
+        with:
+          path: .git/lifrpg-ios-tests.json
+          key: ios-tests-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ios-tests-${{ github.event.number }}-
+      # Re-running a failed full run repeats only its failures and the affected tests.
       - name: Run the affected tests
-        if: github.event.action != 'ready_for_review'
+        if: github.event.action != 'ready_for_review' || github.run_attempt != 1
         run: scripts/ios-tests affected --base HEAD^1 -- CODE_SIGNING_ALLOWED=NO
       - name: Run the full suite
-        if: github.event.action == 'ready_for_review'
+        if: github.event.action == 'ready_for_review' && github.run_attempt == 1
         run: scripts/ios-tests full --feature-done -- CODE_SIGNING_ALLOWED=NO
+      - name: Remember which tests failed
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .git/lifrpg-ios-tests.json
+          key: ios-tests-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}
