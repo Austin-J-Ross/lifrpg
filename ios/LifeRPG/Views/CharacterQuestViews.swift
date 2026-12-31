@@ -149,28 +149,35 @@ struct CharacterQuestEditor: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 19) {
-                    identity
-                    PresentOptions(estimate: $options.estimate, overrideTier: $options.overrideTier)
-                    if !fetch.enabled { financialDamage }
-                    if occurrence || defaults {
-                        Text(defaults ? "Applies to new character quests only."
-                             : "Editing this occurrence only. Manage repeats in Character quests.")
-                            .font(.footnote).foregroundStyle(RPGTheme.muted)
-                    }
-                    if let error { Text(error).foregroundStyle(RPGTheme.damage) }
-                    if let schedule {
-                        Button("Stop repeating", role: .destructive) { stop = true }
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .confirmationDialog("Keep existing quests and stop future repeats?", isPresented: $stop, titleVisibility: .visible) {
-                                Button("Stop future quests", role: .destructive) {
-                                    if store.change({ $0.characterSchedules?.removeAll { $0.id == schedule.id } }) { dismiss() }
-                                    else { error = store.error }
+            ScrollViewReader { page in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 19) {
+                        identity
+                        PresentOptions(estimate: $options.estimate, overrideTier: $options.overrideTier)
+                        if !fetch.enabled { financialDamage.id("damage") }
+                        if occurrence || defaults {
+                            Text(defaults ? "Applies to new character quests only."
+                                 : "Editing this occurrence only. Manage repeats in Character quests.")
+                                .font(.footnote).foregroundStyle(RPGTheme.muted)
+                        }
+                        if let error { Text(error).foregroundStyle(RPGTheme.damage) }
+                        if let schedule {
+                            Button("Stop repeating", role: .destructive) { stop = true }
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .confirmationDialog("Keep existing quests and stop future repeats?", isPresented: $stop, titleVisibility: .visible) {
+                                    Button("Stop future quests", role: .destructive) {
+                                        if store.change({ $0.characterSchedules?.removeAll { $0.id == schedule.id } }) { dismiss() }
+                                        else { error = store.error }
+                                    }
                                 }
-                            }
-                    }
-                }.padding(16)
+                        }
+                    }.padding(16)
+                }
+                // The amount opens below the fold when Recurring is on too.
+                .onChange(of: damaging) { _, on in
+                    guard on else { return }
+                    Task { @MainActor in withAnimation { page.scrollTo("damage", anchor: .bottom) } }
+                }
             }
             .scrollDismissesKeyboard(.interactively).keyboardDone($typing)
             .safeAreaInset(edge: .bottom) {
@@ -259,7 +266,7 @@ struct CharacterQuestEditor: View {
                         ForEach(CharacterOptions.leads, id: \.self) { day in
                             Text(day == 0 ? "On due date" : "\(day) \(day == 1 ? "day" : "days") ahead").tag(day)
                         }
-                    }.labelsHidden()
+                    }.labelsHidden().padding(.trailing, -12)
                 }.frame(minHeight: 46)
             }
         }

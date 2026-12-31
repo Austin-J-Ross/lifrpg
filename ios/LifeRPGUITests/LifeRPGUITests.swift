@@ -708,9 +708,11 @@ final class LifeRPGUITests: XCTestCase {
         damage.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         let amount = app.textFields["damageAmount"]
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
-        let more = app.buttons["5 dollars more"]
-        for _ in 0..<3 where !more.isHittable { app.swipeUp() }
-        more.tap()
+        // Switching damage on brings the whole panel above the Create button.
+        let late = app.buttons["Every day late"]
+        let shown = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: late)
+        wait(for: [shown], timeout: 5)
+        app.buttons["5 dollars more"].tap()
         XCTAssertEqual(amount.value as? String, "30")
         capture("RecurringWithDamage")
         app.buttons["saveCharacterQuest"].tap()
