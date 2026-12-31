@@ -44,6 +44,41 @@ struct BodyMesh {
     }
 }
 
+/// Lets the organs show while the body faces the viewer, by fading the skin of
+/// the chest and belly. It runs before every frame, so it follows each turn.
+final class OrganWindow: NSObject, SCNSceneRendererDelegate {
+    static let skin: Set<BodyPart> = [.chest, .belly]
+    let figure = SCNNode()
+    var skins: [SCNNode] = [], organs: [SCNNode] = []
+    var reduceMotion = false
+    /// How much the organs show, from 0 to 1.
+    private(set) var shown: CGFloat = -1
+
+    /// All of it up to 30 degrees either way, and nothing from 55.
+    static func share(facing: Float, reduceMotion: Bool) -> CGFloat {
+        let degrees = CGFloat(acos(max(-1, min(1, facing)))) * 180 / .pi
+        if reduceMotion { return degrees < 42 ? 1 : 0 }
+        return max(0, min(1, (55 - degrees) / 25))
+    }
+
+    func update() {
+        let share = Self.share(facing: figure.presentation.simdWorldTransform.columns.2.z, reduceMotion: reduceMotion)
+        guard share != shown else { return }
+        shown = share
+        SCNTransaction.begin()
+        SCNTransaction.disableActions = true
+        for skin in skins {
+            // Physically based materials ignore their own transparency.
+            skin.opacity = 1 - 0.72 * share
+            skin.geometry?.firstMaterial?.writesToDepthBuffer = share == 0
+        }
+        for organ in organs { organ.isHidden = share == 0 }
+        SCNTransaction.commit()
+    }
+
+    func renderer(_ renderer: any SCNSceneRenderer, didApplyAnimationsAtTime time: TimeInterval) { update() }
+}
+
 /// A body to turn with a sideways drag, zoom with a pinch, and tap where it hurts.
 struct Body3D: UIViewRepresentable {
     /// The chosen part, if any. A tap sets it every time, also to the same part.
@@ -63,9 +98,10 @@ struct Body3D: UIViewRepresentable {
 
 final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
     var choose: (BodyPart) -> Void = { _ in }
-    var reduceMotion = false
+    var reduceMotion = false { didSet { window3D.reduceMotion = reduceMotion } }
 
-    private let figure = SCNNode(), eye = SCNNode()
+    private let window3D = OrganWindow(), eye = SCNNode()
+    private var figure: SCNNode { window3D.figure }
     private var materials: [BodyPart: SCNMaterial] = [:]
     private var part: BodyPart?, aches: Set<BodyPart> = []
     private var shown = false
@@ -112,14 +148,18 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
             material.isDoubleSided = true // Hides hairline cracks between facets.
             material.roughness.contents = 0.9
             material.metalness.contents = 0
-            material.diffuse.contents = Self.slate
+            material.diffuse.contents = Self.plain(part)
             geometry.materials = [material]
             materials[part] = material
             let node = SCNNode(geometry: geometry)
             node.name = part.rawValue
             figure.addChildNode(node)
+            if BodyPart.organs.contains(part) { window3D.organs.append(node) }
+            if OrganWindow.skin.contains(part) { window3D.skins.append(node) }
         }
         root.addChildNode(figure)
+        window3D.update()
+        delegate = window3D
 
         func light(_ type: SCNLight.LightType, _ intensity: CGFloat, pitch: Float = 0, yaw: Float = 0) {
             let node = SCNNode()
@@ -147,6 +187,8 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
     // MARK: Colours
 
     private static let slate = UIColor(red: 0.42, green: 0.50, blue: 0.61, alpha: 1)
+    private static let pale = UIColor(red: 0.84, green: 0.81, blue: 0.73, alpha: 1)
+    private static func plain(_ part: BodyPart) -> UIColor { BodyPart.organs.contains(part) ? pale : slate }
     private static let chosen = UIColor(RPGTheme.gold)
     private static let aching = UIColor(RPGTheme.damage)
 
@@ -157,12 +199,14 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
         SCNTransaction.begin()
         SCNTransaction.animationDuration = !shown || reduceMotion ? 0 : 0.2
         for (piece, material) in materials {
-            material.diffuse.contents = piece == part ? Self.chosen : aches.contains(piece) ? Self.aching : Self.slate
+            material.diffuse.contents = piece == part ? Self.chosen : aches.contains(piece) ? Self.aching : Self.plain(piece)
         }
         SCNTransaction.commit()
         shown = true
         // A part chosen by name may be out of sight.
-        if let part, part != old, cos(turn - (part.atBack ? .pi : 0)) < 0.2 { head(to: part.atBack ? .pi : 0, over: 0.5) }
+        guard let part, part != old else { return }
+        let side: Float = part.atBack ? .pi : 0
+        if cos(turn - side) < (BodyPart.organs.contains(part) ? 0.9 : 0.2) { head(to: side, over: 0.5) }
     }
 
     // MARK: Turning
@@ -232,13 +276,23 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
             for step in 0..<(reach == 0 ? 1 : 8) {
                 let angle = CGFloat(step) * .pi / 4
                 let near = CGPoint(x: point.x + reach * cos(angle), y: point.y + reach * sin(angle))
-                if let name = hitTest(near, options: nil).first?.node.name, let part = BodyPart(rawValue: name) {
+                if let part = hit(near, organs: reach == 0) {
                     UISelectionFeedbackGenerator().selectionChanged()
                     choose(part)
                     return
                 }
             }
         }
+    }
+
+    /// The part at a point. Organs that show win over the skin in front of them.
+    private func hit(_ point: CGPoint, organs: Bool) -> BodyPart? {
+        let found = hitTest(point, options: [.searchMode: SCNHitTestSearchMode.all.rawValue, .backFaceCulling: false])
+            .sorted { $0.worldCoordinates.z > $1.worldCoordinates.z }
+            .compactMap { $0.node.name.flatMap(BodyPart.init(rawValue:)) }
+        guard let first = found.first, OrganWindow.skin.contains(first), organs, window3D.shown > 0.3 else { return found.first }
+        let next = found.first { !OrganWindow.skin.contains($0) }
+        return next.flatMap { BodyPart.organs.contains($0) ? $0 : nil } ?? first
     }
 
     // MARK: VoiceOver

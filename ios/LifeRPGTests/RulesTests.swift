@@ -1703,7 +1703,7 @@ extension RulesTests {
 
     func testBodyPartsAndMesh() throws {
         let mesh = try XCTUnwrap(BodyMesh.bundled)
-        XCTAssertEqual(BodyPart.precise.count, 36)
+        XCTAssertEqual(BodyPart.precise.count, 42)
         XCTAssertEqual(Set(mesh.parts.keys), Set(BodyPart.precise))
         for (part, indices) in mesh.parts {
             XCTAssertGreaterThanOrEqual(indices.count, 3, part.rawValue)
@@ -1714,10 +1714,14 @@ extension RulesTests {
         func side(_ part: BodyPart) -> Float { mesh.parts[part, default: []].reduce(0) { $0 + mesh.points[Int($1)].x } }
         XCTAssertLessThan(side(.rightHand), 0)
         XCTAssertGreaterThan(side(.leftHand), 0)
+        // The heart leans to the body's own left, the liver to its right and the stomach to its left.
+        XCTAssertGreaterThan(side(.heart), 0)
+        XCTAssertLessThan(side(.liver), 0)
+        XCTAssertGreaterThan(side(.stomach), 0)
         // Other names a save can hold still open, and cover parts of the body.
         let covers: [String: [String]] = [
             "Head": ["Head"], "Eyes": ["Head"], "Nose": ["Head"], "Mouth": ["Head"],
-            "Heart": ["Chest"], "Lungs": ["Chest"], "Stomach": ["Belly"],
+            "Heart": ["Heart"], "Lungs": ["Lungs"], "Stomach": ["Stomach"],
             "Groin": ["Right hip", "Left hip"], "Buttocks": ["Right glute", "Left glute"],
             "Torso": ["Chest", "Belly", "Upper back", "Lower back"]
         ]
@@ -1726,10 +1730,10 @@ extension RulesTests {
             XCTAssertFalse(part.pieces.isEmpty, name)
             XCTAssertTrue(part.pieces.allSatisfy(BodyPart.precise.contains), name)
             if let expected = covers[name] { XCTAssertEqual(part.pieces.map(\.rawValue), expected) }
-            if name != "Head" { XCTAssertFalse(BodyPart.precise.contains(part), name) }
+            XCTAssertEqual(BodyPart.precise.contains(part), covers[name] == [name], name)
         }
         XCTAssertEqual(BodyPart.rightLeg.pieces.count, 9)
-        XCTAssertEqual(Set(BodyPart.regions.flatMap(\.pieces) + [.head, .neck]), Set(BodyPart.precise))
+        XCTAssertEqual(Set(BodyPart.regions.flatMap(\.pieces) + BodyPart.organs + [.head, .neck]), Set(BodyPart.precise))
     }
 
     func testBodyBackup() throws {

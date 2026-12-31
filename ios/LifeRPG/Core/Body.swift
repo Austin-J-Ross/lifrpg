@@ -120,15 +120,18 @@ enum BodyPart: String, Codable, CaseIterable, Identifiable {
     case leftHip = "Left hip", leftGlute = "Left glute", leftThigh = "Left thigh"
     case leftHamstring = "Left hamstring", leftKnee = "Left knee", leftShin = "Left shin"
     case leftCalf = "Left calf", leftAnkle = "Left ankle", leftFoot = "Left foot"
+    // Organs, inside the chest and belly.
+    case heart = "Heart", lungs = "Lungs", liver = "Liver"
+    case stomach = "Stomach", intestines = "Intestines", bladder = "Bladder"
     // Saves can hold these too. They open and tint what they cover, but can't be picked.
     case torso = "Torso", rightArm = "Right arm", leftArm = "Left arm", rightLeg = "Right leg", leftLeg = "Left leg"
-    case eyes = "Eyes", nose = "Nose", mouth = "Mouth", heart = "Heart", lungs = "Lungs"
-    case stomach = "Stomach", groin = "Groin", buttocks = "Buttocks"
+    case eyes = "Eyes", nose = "Nose", mouth = "Mouth", groin = "Groin", buttocks = "Buttocks"
 
     var id: String { rawValue }
 
     /// Groups for the menu of parts.
     static let regions: [BodyPart] = [.torso, .rightArm, .leftArm, .rightLeg, .leftLeg]
+    static let organs: [BodyPart] = [.heart, .lungs, .liver, .stomach, .intestines, .bladder]
     /// The parts of the 3D body, which are the ones to pick from.
     static let precise = allCases.filter { $0.pieces == [$0] }
 
@@ -141,8 +144,6 @@ enum BodyPart: String, Codable, CaseIterable, Identifiable {
         case .rightLeg: [.rightHip, .rightGlute, .rightThigh, .rightHamstring, .rightKnee, .rightShin, .rightCalf, .rightAnkle, .rightFoot]
         case .leftLeg: [.leftHip, .leftGlute, .leftThigh, .leftHamstring, .leftKnee, .leftShin, .leftCalf, .leftAnkle, .leftFoot]
         case .eyes, .nose, .mouth: [.head]
-        case .heart, .lungs: [.chest]
-        case .stomach: [.belly]
         case .groin: [.rightHip, .leftHip]
         case .buttocks: [.rightGlute, .leftGlute]
         default: [self]

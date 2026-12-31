@@ -483,6 +483,7 @@ struct AilmentPage: View {
             ForEach(BodyPart.regions) { region in
                 Menu(region.rawValue) { ForEach(region.pieces) { pick($0) } }
             }
+            Menu("Organs") { ForEach(BodyPart.organs) { pick($0) } }
         } label: {
             HStack(spacing: 6) {
                 Text("Tap where it hurts").font(.subheadline)

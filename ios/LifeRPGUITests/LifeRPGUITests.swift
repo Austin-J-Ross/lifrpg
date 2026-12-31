@@ -1349,8 +1349,12 @@ extension LifeRPGUITests {
             app.navigationBars.buttons["Cancel"].tap()
             XCTAssertTrue(app.buttons["saveAilment"].waitForNonExistence(timeout: 5))
         }
-        touch(0.5, 0.3).tap()
+        touch(0.5, 0.21).tap()
         expectSheet("chest")
+        cancel()
+        // The organs show from the front, and a tap goes through the skin to them.
+        touch(0.508, 0.276).tap()
+        expectSheet("heart")
         cancel()
         // A sideways drag turns the body and leaves the page where it was.
         let top = figure.frame.minY
@@ -1362,11 +1366,17 @@ extension LifeRPGUITests {
         captureScreen("HurtBack")
         // The same place twice opens the sheet twice.
         for _ in 0..<2 {
-            touch(0.5, 0.3).tap()
+            touch(0.508, 0.276).tap()
             expectSheet("upper back")
             cancel()
         }
-        // Every part is in the menu too.
+        // Every part is in the menu too, and choosing an organ turns the body to the front.
+        app.buttons["hurtPart"].tap()
+        app.buttons["Organs"].tap()
+        app.buttons["Liver"].tap()
+        expectSheet("liver")
+        cancel()
+        XCTAssertTrue((figure.value as? String ?? "").contains("front"))
         app.buttons["hurtPart"].tap()
         app.buttons["Left arm"].tap()
         app.buttons["Left wrist"].tap()

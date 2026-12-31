@@ -9,6 +9,7 @@ between parts follow facet edges, and a thin darker strip marks them. Only the
 left half is made; the right half is its mirror image. The arms grow out of
 openings in the chest and the legs out of the edge of the hips, point by
 point, so the skin has no gaps. The feet and thumbs start inside the limbs.
+Six organs sit inside the chest and belly, clear of the skin and each other.
 
 File, little endian: "BODY", then counts of vertices and parts (UInt32 each).
 Vertices are x, y, z (Int16, tenths of a millimetre), a normal (3 Int8) and a
@@ -220,6 +221,73 @@ def left_leg(hips):
     return out, [("Left foot", t) for _, _, t in tube(rings)]
 
 
+def pipe(path, sides, flat=1.0):
+    """A closed tube along points (x, y, z, radius), flattened from front to back."""
+    path = np.array(path, float)
+    rings = [point(path[0][:3], sides)]
+    for n, (x, y, z, radius) in enumerate(path):
+        ahead = path[min(n + 1, len(path) - 1)][:3] - path[max(n - 1, 0)][:3]
+        across = np.array([ahead[1], -ahead[0], 0]) / np.linalg.norm(ahead[:2])
+        rings.append([np.array([x, y, z]) + radius * (across * np.cos(a) + np.array([0, 0, flat]) * np.sin(a)) for a in around(sides)])
+    return [t for _, _, t in tube(rings + [point(path[-1][:3], sides)])]
+
+
+def lung(side, rows):
+    """Level rings: height, inner and outer edge, and depth."""
+    rings = [[np.array([side * ((a + b) / 2 + (b - a) / 2 * np.cos(t)), y, deep * np.sin(t) - 0.004]) for t in around(8)]
+             for y, a, b, deep in rows]
+    caps = [point(np.mean(rings[0], axis=0) - (0, 0.004, 0), 8)], [point(np.mean(rings[-1], axis=0) + (0, 0.008, 0), 8)]
+    return [t for _, _, t in tube(caps[0] + rings + caps[1])]
+
+
+def organs():
+    """Triangles by organ, each with a shade."""
+    right = [(1.254, 0.056, 0.104, 0.036), (1.266, 0.046, 0.124, 0.056), (1.305, 0.041, 0.130, 0.064),
+             (1.350, 0.038, 0.124, 0.060), (1.390, 0.036, 0.100, 0.046), (1.412, 0.042, 0.076, 0.026)]
+    # The left lung leaves room for the heart.
+    left = [(y, max(a, room), b, deep) for (y, a, b, deep), room in zip(right, (0.070, 0.068, 0.064, 0.054, 0.036, 0.042))]
+    heart = pipe([(0.002, 1.398, 0.040, 0.010), (0.002, 1.374, 0.042, 0.010), (0.005, 1.356, 0.045, 0.029), (0.013, 1.326, 0.046, 0.033),
+                  (0.028, 1.294, 0.046, 0.024), (0.041, 1.268, 0.046, 0.007)], 7, 0.85)
+    heart += pipe([(0.018, 1.350, 0.046, 0.008), (0.030, 1.390, 0.040, 0.007)], 5)
+    liver = pipe([(-0.106, 1.196, 0.010, 0.014), (-0.094, 1.200, 0.012, 0.029), (-0.055, 1.205, 0.016, 0.032),
+                  (-0.015, 1.213, 0.022, 0.021), (0.018, 1.219, 0.026, 0.009)], 7, 1.25)
+    stomach = pipe([(0.046, 1.241, 0.020, 0.006), (0.060, 1.226, 0.022, 0.016), (0.074, 1.203, 0.022, 0.025), (0.072, 1.177, 0.024, 0.024),
+                    (0.053, 1.156, 0.026, 0.018), (0.030, 1.148, 0.028, 0.012), (0.016, 1.152, 0.028, 0.006)], 7)
+    colon = pipe([(-0.066, 1.002, 0.036, 0.011), (-0.070, 1.030, 0.036, 0.012), (-0.070, 1.085, 0.036, 0.012), (-0.056, 1.109, 0.036, 0.012),
+                  (0.000, 1.109, 0.038, 0.012), (0.056, 1.109, 0.036, 0.012), (0.070, 1.085, 0.036, 0.012), (0.070, 1.030, 0.036, 0.012),
+                  (0.064, 1.002, 0.036, 0.011)], 6)
+    coil = pipe([(-0.036, 1.084, 0.040, 0.0095), (0.036, 1.084, 0.040, 0.0095), (0.046, 1.073, 0.040, 0.0095), (0.036, 1.062, 0.040, 0.0095),
+                 (-0.036, 1.062, 0.040, 0.0095), (-0.046, 1.051, 0.040, 0.0095), (-0.036, 1.040, 0.040, 0.0095), (0.036, 1.040, 0.040, 0.0095)], 5)
+    bladder = pipe([(0, 0.988, 0.036, 0.011), (0, 0.997, 0.036, 0.023), (0, 1.011, 0.036, 0.026), (0, 1.021, 0.036, 0.014)], 7, 0.9)
+    made = {"Lungs": [(t, LIGHT) for t in lung(1, left) + lung(-1, right)]}
+    for name, facets in (("Heart", heart), ("Liver", liver), ("Stomach", stomach), ("Intestines", colon), ("Bladder", bladder)):
+        made[name] = [(t, LIGHT) for t in facets]
+    made["Intestines"] += [(t, DARK) for t in coil]
+    return made
+
+
+def inside(points, facets):
+    """Which points a closed surface holds, by how far it winds around them."""
+    turns = np.zeros(len(points))
+    for t in facets:
+        a, b, c = (corner - points for corner in t)
+        la, lb, lc = (np.linalg.norm(v, axis=1) for v in (a, b, c))
+        above = np.einsum("ij,ij->i", a, np.cross(b, c))
+        below = la * lb * lc + np.einsum("ij,ij->i", a, b) * lc + np.einsum("ij,ij->i", b, c) * la + np.einsum("ij,ij->i", c, a) * lb
+        turns += 2 * np.arctan2(above, below)
+    return np.abs(turns) > 2 * np.pi
+
+
+def samples(facets, spare=0.0):
+    """Points all over a surface, pushed out by a little."""
+    spots = np.array([(i, j, 4 - i - j) for i in range(5) for j in range(5 - i)]) / 4
+    out = []
+    for t in facets:
+        normal = np.cross(t[1] - t[0], t[2] - t[0])
+        out.append(spots @ t + spare * normal / np.linalg.norm(normal))
+    return np.concatenate(out)
+
+
 # Neighbouring parts differ a little in tone.
 DARKER = ("Neck", "Belly", "Upper back", "glute", "upper arm", "forearm", "hand", "thigh", "calf", "ankle")
 LIGHT, DARK, LINE = 255, 220, 95
@@ -274,7 +342,15 @@ def sculpt():
     parts = {}
     for name, corners, shade in mirror(mark(skin + thumb + foot)):
         parts.setdefault(name, []).append((corners, shade))
-    return parts
+    skin = [t for _, t in mirror(skin)]
+    inner = organs()
+    for name, facets in inner.items():
+        spots = samples([t for t, _ in facets], 0.003)
+        assert inside(spots, skin).all(), f"{name} comes too close to the skin"
+        for other in inner:
+            if other != name:
+                assert not inside(spots, [t for t, _ in inner[other]]).any(), f"{name} cuts into {other}"
+    return {**parts, **inner}
 
 
 def write(path):
