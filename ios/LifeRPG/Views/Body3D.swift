@@ -134,7 +134,7 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
 
     private func build() {
         guard let root = scene?.rootNode, let mesh = BodyMesh.bundled else { return }
-        let shades = mesh.shades.flatMap { [$0, $0, $0, 1] }
+        let shades: [Float] = mesh.shades.flatMap { [$0, $0, $0, 1] }
         let sources = [
             SCNGeometrySource(vertices: mesh.points.map { SCNVector3($0) }),
             SCNGeometrySource(normals: mesh.normals.map { SCNVector3($0) }),
