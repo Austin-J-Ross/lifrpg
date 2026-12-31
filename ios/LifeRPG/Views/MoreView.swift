@@ -60,6 +60,12 @@ struct ReleaseNote: Identifiable {
             "History shows one chart at a time over 28 days. Tap a day to see or delete what you logged, and MP through that day.",
             "Injuries and illnesses are now status effects that no longer change HP. Hurt or sick keeps the dates and your notes for a doctor, and shows what cleared up. Aches from the old body map moved there. The journal, Daily HP and Daily MP are gone, and what you wrote there stays in your backups."
         ]),
+        ReleaseNote(version: "1.5", date: "Dec 31, 2026", changes: [
+            "Late quests no longer cost HP or MP.",
+            "Give a quest financial damage instead: an amount that comes out of your monthly allowance if it’s late, once or every day. The Financial page shows what late quests took this month.",
+            "Estimated time is now a slider from 10 minutes to 1 day, for quests, habits, training, healing and maintenance.",
+            "Recurring sits above the due date when you create a quest."
+        ]),
         ReleaseNote(version: "1.4", date: "Dec 31, 2026", changes: [
             "HP now comes from what you eat and how much you move over the last 28 days, once you log something. Quests and daily healing stop changing it.",
             "Build each meal on a 6 inch plate drawn to scale, with a slider and plus and minus buttons for each food. The i shows estimates.",

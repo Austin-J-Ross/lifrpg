@@ -26,7 +26,10 @@ extension RPGStore {
                     let due = Calendar.current.date(byAdding: .day, value: -2, to: Date())!
                     state.quests[0].title = "Review the materials model and send the revised calculations to the team"
                     state.quests[0].deadline = Rules.deadline(due)
-                    state.quests[0].damageDealt = 8
+                    state.finances = MonthlyFinances(settings: .init(allowance: 60_000, buffer: 10_000, luxury: 0), fp: 100)
+                    state.quests[0].character?.options.damage = FinancialDamage(cents: 400, daily: true)
+                    state.quests[0].character?.charged = 800
+                    state.quests[1].character?.options.damage = FinancialDamage()
                     state.quests.append(.healing(.mental, title: "Take a walk", size: .small, due: Date()))
                     state.traits[0].habits.append(TraitHabit(name: "Read a chapter"))
                 }
@@ -131,9 +134,6 @@ extension RPGStore {
                     health.domains["Mental"] = DomainReading(hp: 5)
                     health.domains["Financial"] = DomainReading(hp: 72)
                     state.domainHealth = health
-                    state.quests.append(.characterQuest("Plan tomorrow’s priorities",
-                        deadline: Rules.deadline(Date().addingTimeInterval(-86400)),
-                        options: CharacterOptions(estimate: .hour, domain: .mental, dailyDamage: 4)))
                 }
             }
             return store
@@ -213,8 +213,8 @@ extension AppState {
         return AppState(personalTraits: [PersonalTrait(name: "Daily habits", habits: [writing])],
                         profile: Profile(firstName: "Alex", lastName: "Morgan"), classes: [engineer, writer, keeper], quests: [
             .characterQuest("Review materials model", deadline: today,
-                            options: CharacterOptions(estimate: .hour, domain: .mental, dailyDamage: 4)),
-            .characterQuest("Clean the desk", deadline: tomorrow, options: CharacterOptions(estimate: .ten, domain: .physical))
+                            options: CharacterOptions(estimate: .hour)),
+            .characterQuest("Clean the desk", deadline: tomorrow, options: CharacterOptions(estimate: .ten))
         ])
     }
 }

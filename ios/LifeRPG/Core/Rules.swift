@@ -45,15 +45,6 @@ enum Rules {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: date)!
         return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: tomorrow)!
     }
-    static func recommendedQuest(for domain: Domain, in state: AppState, now: Date = Date()) -> Quest? {
-        guard state.questDomains.contains(domain) else { return nil }
-        return state.quests.filter { quest in
-            guard quest.active, !quest.noDamage, quest.rate > 0, let due = quest.due, due < now else { return false }
-            return quest.damageTargets?.contains(domain) == true
-        }.min { a, b in
-            a.rate == b.rate ? (a.due ?? .distantFuture) < (b.due ?? .distantFuture) : a.rate > b.rate
-        }
-    }
     static func complete(_ id: String, in state: inout AppState, now: Date = Date(), calendar: Calendar = .current) {
         guard let qi = state.quests.firstIndex(where: { $0.id == id && $0.active && $0.ready }) else { return }
         let quest = state.quests[qi]
@@ -80,7 +71,8 @@ enum Rules {
         state.quests[qi].completedAt = millis(now)
     }
     static func advanceHealth(_ state: inout AppState, now: Date = Date(), calendar: Calendar = .current) {
-        state.finances?.advance(to: now, calendar: calendar)
+        // Last, so that damage from earlier midnights lands in its own month.
+        defer { state.finances?.advance(to: now, calendar: calendar) }
         for i in state.traits.indices { state.personalTraits?[i].advance(to: now, calendar: calendar) }
         state.generateCharacterQuests(now: now, calendar: calendar)
         generateMaintenance(&state, now: now, calendar: calendar)
@@ -97,24 +89,7 @@ enum Rules {
         var health = previous
         while min(midnight, morning) <= now {
             if midnight < morning {
-                var damage: [Domain: Int] = [:]
-                for i in state.quests.indices {
-                    let quest = state.quests[i]
-                    guard quest.active, !quest.noDamage, quest.rate > 0, let due = quest.due, due < midnight else { continue }
-                    let targets = (quest.damageTargets ?? []).filter(state.questDomains.contains)
-                    guard !targets.isEmpty else { continue }
-                    for target in targets {
-                        damage[target] = min(100, (damage[target] ?? 0) + quest.rate)
-                        state.quests[i].damageByDomain = state.quests[i].damageByDomain ?? [:]
-                        state.quests[i].damageByDomain![target.rawValue] = min(9_007_199_254_740_991, (state.quests[i].damageByDomain![target.rawValue] ?? 0) + quest.rate)
-                    }
-                    state.quests[i].damageDealt = min(9_007_199_254_740_991, (quest.damageDealt ?? 0) + quest.rate * targets.count)
-                }
-                for domain in state.questDomains {
-                    var reading = health.domains[domain.rawValue] ?? DomainReading()
-                    reading.hp = max(DomainReading.floor, reading.hp - (damage[domain] ?? 0))
-                    health.domains[domain.rawValue] = reading
-                }
+                state.chargeLateQuests(at: midnight, calendar: calendar)
                 health.at = millis(midnight)
                 midnight = nextBoundary(midnight, hour: 0, calendar: calendar)
             } else {

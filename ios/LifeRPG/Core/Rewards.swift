@@ -375,6 +375,11 @@ func dollars(_ cents: Int) -> String {
     (Decimal(cents) / 100).formatted(.currency(code: "USD"))
 }
 
+/// Without the cents when there are none, for tight places.
+func shortDollars(_ cents: Int) -> String {
+    (Decimal(cents) / 100).formatted(.currency(code: "USD").precision(.fractionLength(cents % 100 == 0 ? 0 : 2)))
+}
+
 func cents(_ input: String) -> Int? {
     let normalized = input.replacingOccurrences(of: Locale.current.decimalSeparator ?? ".", with: ".")
     guard normalized.range(of: #"^[0-9]{1,10}(\.[0-9]{1,2})?$"#, options: .regularExpression) != nil,

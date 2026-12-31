@@ -85,6 +85,7 @@
     "finances": [
       "testMonthlySpendingSettlement",
       "testRecordExpenseShortcutAndPersistence",
+      "testLateQuestsTakeFinancialDamage",
       "testLegacyTasksCannotChangeFP"
     ],
     "shortcuts": [
@@ -103,8 +104,7 @@
       "testHealthAtBoundaries",
       "testHealingWithoutClassAndNoDuplicateCredit",
       "testHealingCapAndValidation",
-      "testDailyDamageDoesNotStackAndFloorHasNoDebt",
-      "testRecoveryPrioritizesOverdueDamageToSelectedDomain",
+      "testLateQuestsLeaveHealthAlone",
       "testCharacterSheetEffectsExpireAndSurviveBackup"
     ],
     "checkIns": [
@@ -146,7 +146,10 @@
     "LifeRPG/Core/Assets.swift": ["@assets", "@assetScreens"],
     "LifeRPG/Core/CharacterQuests.swift": [
       "testCharacterQuests",
-      "testClassQuestMigrationPreservesHistoryAndDamage",
+      "testClassQuestMigrationPreservesHistory",
+      "testCharacterQuestSavedWithHealthDamage",
+      "testLateQuestsTakeFinancialDamage",
+      "testEstimatedTimeSteps",
       "@fetch",
       "@rewards",
       "testCharacterQuest"
@@ -169,7 +172,10 @@
       "testCharacterQuest",
       "testCreateFetchQuest",
       "testCompactCards",
-      "testCreateAndCompleteQuest"
+      "testCreateAndCompleteQuest",
+      "testCreateTrainingQuest",
+      "testFirstHabitFromHome",
+      "testHealingFromFilteredHome"
     ],
     "LifeRPG/Views/CheckInViews.swift": ["testMentalCheckIn", "testDomainShortcuts"],
     "LifeRPG/Views/BodyViews.swift": ["testPhysicalLogging", "testDomainShortcuts"],
