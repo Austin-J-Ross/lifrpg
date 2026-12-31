@@ -1640,9 +1640,10 @@ extension RulesTests {
         XCTAssertEqual(BodyPart.precise.count, 36)
         XCTAssertEqual(Set(mesh.parts.keys), Set(BodyPart.precise))
         for (part, indices) in mesh.parts {
-            XCTAssertGreaterThan(indices.count, 300, part.rawValue)
+            XCTAssertGreaterThanOrEqual(indices.count, 3, part.rawValue)
             XCTAssertLessThan(Int(indices.max() ?? 0), mesh.points.count, part.rawValue)
         }
+        XCTAssertLessThan(mesh.parts.values.reduce(0) { $0 + $1.count } / 3, 4_000)
         // Right is the body's own right side: it faces +z, so that is -x.
         func side(_ part: BodyPart) -> Float { mesh.parts[part, default: []].reduce(0) { $0 + mesh.points[Int($1)].x } }
         XCTAssertLessThan(side(.rightHand), 0)

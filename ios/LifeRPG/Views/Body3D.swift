@@ -107,8 +107,8 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
             let geometry = SCNGeometry(sources: sources, elements: [SCNGeometryElement(indices: corners, primitiveType: .triangles)])
             let material = SCNMaterial()
             material.lightingModel = .physicallyBased
-            material.roughness.contents = 0.55
-            material.metalness.contents = 0.1
+            material.roughness.contents = 0.9
+            material.metalness.contents = 0
             material.diffuse.contents = Self.slate
             geometry.materials = [material]
             materials[part] = material
@@ -126,10 +126,10 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
             node.eulerAngles = SCNVector3(pitch, yaw, 0)
             root.addChildNode(node)
         }
-        light(.ambient, 260)
-        light(.directional, 1100, pitch: -0.6, yaw: -0.6)
-        light(.directional, 450, pitch: -0.1, yaw: 1.3)
-        light(.directional, 500, pitch: -0.5, yaw: 2.9)
+        // Mostly from one side, so that every facet has its own tone.
+        light(.ambient, 130)
+        light(.directional, 1250, pitch: -0.75, yaw: -0.7)
+        light(.directional, 420, pitch: -0.1, yaw: 1.2)
 
         let camera = SCNCamera()
         camera.usesOrthographicProjection = true
