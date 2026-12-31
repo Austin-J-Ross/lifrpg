@@ -1555,16 +1555,18 @@ extension RulesTests {
         XCTAssertEqual(reading.weeklyMinutes, 110, accuracy: 0.01)
         XCTAssertEqual(reading.base, (78.33 + 86.67) / 2, accuracy: 0.1)
 
-        // A sore knee locks 8 percent, and a second problem locks part of the rest.
-        try state.recordAilment(Ailment(name: "Sore knee", part: .rightLeg, level: .limits, from: Rules.millis(at(30, 8))))
-        reading = state.physicalReading(at: at(30), calendar: calendar)
-        XCTAssertEqual(reading.lock, 0.079, accuracy: 0.0001)
-        XCTAssertEqual(reading.points, 77) // Today is left out of the average: 114 minutes a week.
-        XCTAssertEqual(Int(reading.base.rounded()) - reading.lockedPoints, reading.points)
+        // Injuries and illnesses are a record. They never move HP.
+        let before = reading.points
+        try state.recordAilment(Ailment(name: "Sore knee", part: .rightLeg, level: .limits, from: Rules.millis(at(20, 8)), note: "Worse on stairs"))
         try state.recordAilment(Ailment(name: "Flu", level: .stops, from: Rules.millis(at(30, 9))))
-        XCTAssertEqual(state.physicalReading(at: at(30), calendar: calendar).lock, 1 - 0.921 * 0.867, accuracy: 0.0001)
-        for problem in state.body.ailments { state.endAilment(problem.id, at: at(30, 11)) }
-        XCTAssertEqual(state.physicalReading(at: at(30), calendar: calendar).lock, 0, accuracy: 0.0001)
+        XCTAssertEqual(state.physicalReading(at: at(30), calendar: calendar).points, before)
+        state.endAilment(state.body.ailments[0].id, at: at(30, 11))
+        XCTAssertEqual(state.physicalReading(at: at(30), calendar: calendar).points, before)
+        XCTAssertEqual(state.ailments(at: at(30)).map(\.name), ["Flu"])
+        XCTAssertEqual(state.pastAilments(at: at(30)).map(\.note), ["Worse on stairs"])
+        var hurt = body()
+        try hurt.recordAilment(state.body.ailments[0])
+        XCTAssertFalse(hurt.tracksPhysical)
 
         // Every target met with 150 minutes a week is a full bar.
         var full = body()
@@ -1588,10 +1590,10 @@ extension RulesTests {
         XCTAssertEqual(state.physicalReading(at: at(1, 20), calendar: calendar).weeklyMinutes, 45, accuracy: 0.01)
         XCTAssertEqual(state.physicalReading(at: at(7, 20), calendar: calendar).weeklyMinutes, 45, accuracy: 0.01)
         XCTAssertEqual(state.physicalReading(at: at(14, 20), calendar: calendar).weeklyMinutes, 22.5, accuracy: 0.01)
-        // A week in bed is left out of the average instead of counting as idle.
+        // A week in bed is only recorded. It counts like any other week.
         var ill = state
         try ill.recordAilment(Ailment(name: "Flu", level: .stops, from: Rules.millis(at(8, 0)), until: Rules.millis(at(14, 23))))
-        XCTAssertEqual(ill.physicalReading(at: at(14, 20), calendar: calendar).weeklyMinutes, 45, accuracy: 0.01)
+        XCTAssertEqual(ill.physicalReading(at: at(14, 20), calendar: calendar).weeklyMinutes, 22.5, accuracy: 0.01)
 
         // Today is judged on what has been eaten so far, a finished day on the whole need.
         try state.recordMeal(Meal(at: Rules.millis(at(14, 8)), green: 60, fruit: 60, bread: 25))

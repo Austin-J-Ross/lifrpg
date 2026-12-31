@@ -294,7 +294,7 @@ private struct PhysicalDayPage: View {
                     }
                 }
                 LoggedPanel(title: "Hurt or sick", entries: ailments) { problem in
-                    LoggedRow(title: problem.name, value: problem.level.name(sick: problem.sick), note: span(problem),
+                    LoggedRow(title: problem.name, value: problem.level.name(sick: problem.sick), note: ([problem.span] + [problem.note].compactMap { $0 }).joined(separator: ". "),
                               tint: RPGTheme.damage) {
                         store.change { $0.body.ailments.removeAll { $0.id == problem.id } }
                     }
@@ -306,11 +306,6 @@ private struct PhysicalDayPage: View {
     private func contents(_ meal: Meal) -> String {
         let foods = Food.allCases.filter { meal[$0] > 0 }.map { "\($0.name) \(meal[$0]) g" }
         return (foods + (meal.halfCups > 0 ? ["Water \(Meal.cups(meal.halfCups))"] : [])).joined(separator: ", ")
-    }
-    private func span(_ problem: Ailment) -> String {
-        func date(_ at: Double) -> String { Rules.date(at).formatted(.dateTime.month(.abbreviated).day()) }
-        let from = date(problem.from), until = problem.until.map(date) ?? "now"
-        return (from == until ? from : "\(from) to \(until)") + (problem.note.map { ". " + $0 } ?? "")
     }
 }
 

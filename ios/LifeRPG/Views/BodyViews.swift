@@ -383,7 +383,7 @@ struct WorkoutSheet: View {
             try? state.recordWorkout(entry)
             return state.physicalReading()
         }()
-        PointsBar(domain: .physical, points: after.points, locked: after.lock)
+        PointsBar(domain: .physical, points: after.points)
         HStack {
             Text("Average: \(Int(after.weeklyMinutes.rounded())) min a week").foregroundStyle(RPGTheme.muted)
                 .accessibilityIdentifier("weeklyMinutes")
@@ -430,7 +430,41 @@ struct WorkoutSheet: View {
 
 // MARK: - Hurt or sick
 
-/// The body, what hurts now, and a button for being ill.
+/// One injury or illness: how bad it is, where, and when.
+struct AilmentRow: View {
+    let problem: Ailment
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(problem.name).font(.body.weight(.medium)).foregroundStyle(RPGTheme.ink)
+                Text("\(problem.part?.rawValue ?? "Illness") · \(problem.span)").font(.footnote).foregroundStyle(RPGTheme.muted)
+            }
+            Spacer(minLength: 4)
+            Text(problem.level.name(sick: problem.sick)).font(.subheadline.weight(.semibold))
+                .foregroundStyle(problem.until == nil ? RPGTheme.damage : RPGTheme.muted)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted).accessibilityHidden(true)
+        }
+        .multilineTextAlignment(.leading).padding(.vertical, 8).frame(minHeight: 58).contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension Ailment {
+    /// "Since Dec 3", or "Dec 3 to Dec 9". The year shows when it isn't this one.
+    var span: String {
+        func day(_ at: Double) -> String {
+            let date = Rules.date(at)
+            let short = Date.FormatStyle().month(.abbreviated).day()
+            return date.formatted(Calendar.current.isDate(date, equalTo: Date(), toGranularity: .year) ? short : short.year())
+        }
+        guard let until else { return "Since " + day(from) }
+        return day(from) == day(until) ? day(from) : "\(day(from)) to \(day(until))"
+    }
+}
+
+/// The body, what hurts now and before, and a button for being ill. A record
+/// to look back on, which leaves HP alone.
 struct AilmentPage: View {
     @EnvironmentObject private var store: RPGStore
     @State private var opened: Problem?
@@ -443,7 +477,7 @@ struct AilmentPage: View {
     }
 
     var body: some View {
-        let active = store.state.ailments()
+        let active = store.state.ailments(), past = store.state.pastAilments()
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(spacing: 0) {
@@ -452,21 +486,12 @@ struct AilmentPage: View {
                         .frame(height: 300)
                     partMenu
                 }.padding(.vertical, 8).metalPanel()
-                if !active.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        PanelHeading("Right now")
-                        VStack(spacing: 0) {
-                            ForEach(active) { problem in
-                                if problem.id != active.first?.id { Divider() }
-                                Button { opened = Problem(logged: problem) } label: {
-                                    StatRow(name: problem.name, value: problem.level.name(sick: problem.sick), tint: RPGTheme.damage)
-                                }.buttonStyle(.plain).accessibilityIdentifier("ailment")
-                            }
-                        }.padding(.horizontal, 14).metalPanel()
-                    }
-                }
+                record("Right now", active, id: "ailment")
                 Button { opened = Problem() } label: { GhostLabel("I’m sick") }
                     .buttonStyle(.plain).accessibilityIdentifier("logSick")
+                record("Before", past, id: "pastAilment")
+                Text("A record to look back on, for you or a doctor. It doesn’t change HP.")
+                    .font(.footnote).foregroundStyle(RPGTheme.muted)
             }.padding(18).foregroundStyle(RPGTheme.ink)
         }
         .rpgPage().pageTitle("Hurt or sick")
@@ -493,6 +518,21 @@ struct AilmentPage: View {
         }
         .accessibilityLabel("Choose where it hurts").accessibilityIdentifier("hurtPart")
     }
+
+    @ViewBuilder private func record(_ title: String, _ problems: [Ailment], id: String) -> some View {
+        if !problems.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                PanelHeading(title)
+                VStack(spacing: 0) {
+                    ForEach(problems) { problem in
+                        if problem.id != problems.first?.id { Divider() }
+                        Button { opened = Problem(logged: problem) } label: { AilmentRow(problem: problem) }
+                            .buttonStyle(.plain).accessibilityIdentifier(id)
+                    }
+                }.padding(.horizontal, 14).metalPanel()
+            }
+        }
+    }
 }
 
 /// How bad one injury or illness is. The same sheet adds and changes it.
@@ -504,6 +544,8 @@ private struct AilmentSheet: View {
     @State private var name: String
     @State private var level: Ailment.Level
     @State private var since: Date
+    @State private var until: Date
+    @State private var note: String
     @State private var failure: String?
 
     init(part: BodyPart?, logged: Ailment?) {
@@ -512,8 +554,12 @@ private struct AilmentSheet: View {
         _name = State(initialValue: logged?.name ?? "")
         _level = State(initialValue: logged?.level ?? .limits)
         _since = State(initialValue: logged.map { Rules.date($0.from) } ?? Date())
+        _until = State(initialValue: logged?.until.map { Rules.date($0) } ?? Date())
+        _note = State(initialValue: logged?.note ?? "")
     }
 
+    private var over: Bool { logged?.until != nil }
+    private var words: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var sick: Bool { part == nil }
     private var suggestion: String { part.map { "Sore \($0.rawValue.lowercased())" } ?? "Cold" }
     private var title: String {
@@ -523,16 +569,10 @@ private struct AilmentSheet: View {
     private func entry(_ level: Ailment.Level) -> Ailment {
         var entry = logged ?? Ailment(name: title, part: part, level: level, from: Rules.millis(since))
         entry.name = title; entry.level = level; entry.from = Rules.millis(since)
+        entry.note = words.isEmpty ? nil : words
+        if over { entry.until = max(entry.from, Rules.millis(until)) }
         return entry
     }
-    /// The reading with this problem at that level, or without it.
-    private func reading(_ level: Ailment.Level?) -> PhysicalReading {
-        var state = store.state
-        state.body.ailments.removeAll { $0.id == logged?.id }
-        if let level { state.body.ailments.append(entry(level)) }
-        return state.physicalReading()
-    }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -542,22 +582,26 @@ private struct AilmentSheet: View {
                             Text(failure).foregroundStyle(RPGTheme.damage).padding(12).metalPanel()
                         }
                         if logged != nil {
-                            Button(action: heal) { GhostLabel("It’s better") }.buttonStyle(.plain)
-                                .accessibilityIdentifier("ailmentBetter")
+                            Button(action: over ? reopen : heal) { GhostLabel(over ? "I still have it" : "It’s better") }.buttonStyle(.plain)
+                                .accessibilityIdentifier(over ? "ailmentStill" : "ailmentBetter")
                         }
-                        if let note = logged?.note { Text(note).font(.subheadline).foregroundStyle(RPGTheme.muted) }
                         TextField(suggestion, text: $name).padding(12).metalPanel()
                             .accessibilityLabel("Name").accessibilityIdentifier("ailmentName")
                         VStack(spacing: 8) { ForEach(Ailment.Level.allCases) { option($0) } }
-                        DatePicker("Since", selection: $since, in: ...Date(), displayedComponents: .date)
-                            .padding(.horizontal, 14).padding(.vertical, 6).metalPanel()
+                        VStack(spacing: 0) {
+                            DatePicker("Since", selection: $since, in: ...Date(), displayedComponents: .date).padding(.vertical, 6)
+                            if over {
+                                Divider()
+                                DatePicker("Until", selection: $until, in: min(since, Date())...Date(), displayedComponents: .date).padding(.vertical, 6)
+                            }
+                        }.padding(.horizontal, 14).metalPanel()
+                        TextField("Notes for your doctor", text: $note, axis: .vertical).lineLimit(3...8).padding(12).metalPanel()
+                            .accessibilityLabel("Notes").accessibilityIdentifier("ailmentNote")
+                        if words.count > 500 { Text("Use 500 characters or fewer.").font(.footnote).foregroundStyle(RPGTheme.damage) }
                     }.padding(18).frame(maxWidth: 460).frame(maxWidth: .infinity)
                 }
-                ConfirmBar(title: logged == nil ? "Add \(title == suggestion ? title.lowercased() : title)" : "Save", ready: title.count <= 40,
-                           identifier: "saveAilment", action: save) {
-                    let next = reading(level)
-                    PointsBar(domain: .physical, points: next.points, locked: next.lock)
-                }
+                ConfirmBar(title: logged == nil ? "Add \(title == suggestion ? title.lowercased() : title)" : "Save", ready: title.count <= 40 && words.count <= 500,
+                           identifier: "saveAilment", action: save) { EmptyView() }
             }
             .rpgPage().navigationTitle(part?.rawValue ?? "Sick").navigationBarTitleDisplayMode(.inline)
             .foregroundStyle(RPGTheme.ink)
@@ -567,7 +611,6 @@ private struct AilmentSheet: View {
 
     private func option(_ choice: Ailment.Level) -> some View {
         let picked = level == choice
-        let cost = reading(choice).points - reading(nil).points
         return Button { level = choice } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -576,7 +619,6 @@ private struct AilmentSheet: View {
                     Text(choice.meaning(sick: sick)).font(.footnote).foregroundStyle(RPGTheme.muted)
                 }
                 Spacer()
-                Text(change(cost)).font(.headline.monospacedDigit()).foregroundStyle(RPGTheme.damage)
             }
             .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 58)
             .background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 10))
@@ -592,6 +634,12 @@ private struct AilmentSheet: View {
         guard let logged else { return }
         if store.change({ $0.endAilment(logged.id) }) { dismiss() } else { failure = store.error }
     }
+    private func reopen() {
+        guard var open = logged else { return }
+        open.until = nil
+        do { if try store.change({ try $0.updateAilment(open) }) { dismiss() } else { failure = store.error } }
+        catch { failure = error.localizedDescription }
+    }
     private func save() {
         do {
             let saved = try store.change {
@@ -604,7 +652,7 @@ private struct AilmentSheet: View {
 
 // MARK: - What it takes
 
-/// The three questions behind a full bar.
+/// The two questions behind a full bar.
 struct FullHealthView: View {
     @EnvironmentObject private var store: RPGStore
 
@@ -612,16 +660,11 @@ struct FullHealthView: View {
         let reading = store.state.physicalReading(), targets = store.state.foodTargets
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Three things, over \(Fitness.days) days.")
+                Text("Two things, over \(Fitness.days) days.")
                 panel("Move \(Fitness.weeklyMinutes) minutes a week", icon: "dumbbell",
                       value: "\(Int(reading.weeklyMinutes.rounded())) min") {
                     ShareBar(share: reading.weeklyMinutes / Double(Fitness.weeklyMinutes), tint: Domain.physical.meterColor)
                     note("At a pace that feels moderately hard. Hard minutes count double.")
-                }
-                panel("Nothing hurt or sick", icon: "bandage",
-                      value: store.state.ailments().first?.name ?? "All good",
-                      tint: store.state.ailments().isEmpty ? Domain.physical.meterColor : RPGTheme.damage) {
-                    note("It unlocks as soon as you mark it better.")
                 }
                 panel("Eat to your targets", icon: "fork.knife",
                       value: reading.food.map { "\(Int($0.rounded()))/100" } ?? "Not logged") {
