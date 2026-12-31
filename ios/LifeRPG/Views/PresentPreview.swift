@@ -509,7 +509,7 @@ struct PresentPreview: View {
                 }
             }
             if sample == .surprise {
-                Text("Common present · Surprise Legendary").font(.subheadline).foregroundStyle(RPGTheme.gold)
+                Text("Common loot box · Surprise Legendary").font(.subheadline).foregroundStyle(RPGTheme.gold)
             }
             Spacer(minLength: 0)
             let icon = icon

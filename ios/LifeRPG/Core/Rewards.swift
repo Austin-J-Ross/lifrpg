@@ -15,7 +15,7 @@ struct RewardCategory: Codable, Identifiable, Equatable {
     var retired: Bool?
     // Small treats, like a piece of candy, are counted and can be won again and again.
     var treat: Bool?
-    var daily: Int? // The most of this treat that presents give in one day.
+    var daily: Int? // The most of this treat that loot boxes give in one day.
 
     var kind: RewardKind { money ? .money : time == true ? .time : treat == true ? .treat : .item }
 
@@ -82,6 +82,7 @@ struct RewardEntry: Codable, Identifiable {
     let at: Double
     let tier: PresentTier? // Only earnings have a tier. Spending never reduces annual earnings.
     var cents: Int? // What a wishlist item costs. This counts toward the reward budget.
+    var bonus: Bool? // An extra reward from a loot box that already gave one.
 }
 
 struct RewardBudget {
@@ -167,16 +168,31 @@ struct RewardChest: Codable {
         item.cents > 0 ? moneyRange.chance(tier, from: item.cents, to: item.cents * 2) : 0
     }
 
-    mutating func award(_ tier: PresentTier, fp: Int, now: Date, calendar: Calendar) -> QuestReward? {
+    mutating func open(_ box: PresentTier, fp: Int, now: Date, calendar: Calendar) -> QuestReward? {
         var generator = SystemRandomNumberGenerator()
-        return award(tier, fp: fp, now: now, calendar: calendar, using: &generator)
+        return open(box, fp: fp, now: now, calendar: calendar, using: &generator)
+    }
+
+    /// Every loot box gives one reward and may add bonuses. Each reward sees the budget, wishlist
+    /// and daily limits that the ones before it left.
+    mutating func open<G: RandomNumberGenerator>(_ box: PresentTier, fp: Int, now: Date, calendar: Calendar,
+                                                 using generator: inout G) -> QuestReward? {
+        let tier = box.rarity(roll: Int.random(in: 0..<10_000, using: &generator))
+        guard var reward = award(tier, fp: fp, now: now, calendar: calendar, using: &generator) else { return nil }
+        var extras: [QuestReward] = []
+        for _ in 0..<PresentTier.bonusRolls where Double.random(in: 0..<1, using: &generator) < box.bonusChance {
+            let tier = box.lower.rarity(roll: Int.random(in: 0..<10_000, using: &generator))
+            if let extra = award(tier, fp: fp, now: now, calendar: calendar, bonus: true, using: &generator) { extras.append(extra) }
+        }
+        if !extras.isEmpty { reward.extras = extras }
+        return reward
     }
 
     // The tier rolls money first. That amount decides which rewards are possible, then each possible type
     // has equal odds. With no other option the reward is time, so an empty table or a paused budget
     // never blocks a completion.
     mutating func award<G: RandomNumberGenerator>(_ tier: PresentTier, fp: Int, now: Date, calendar: Calendar,
-                                                  using generator: inout G) -> QuestReward? {
+                                                  bonus: Bool = false, using generator: inout G) -> QuestReward? {
         let limit = budget(fp: fp, now: now, calendar: calendar)
         let roll = moneyRange.roll(tier, using: &generator)
         let items = matches(roll, budget: limit)
@@ -209,7 +225,8 @@ struct RewardChest: Codable {
             wishlist.removeAll { $0.id == item.id }
             cost = item.cents
         }
-        entries.append(RewardEntry(categoryID: type.id, amount: amount, at: Rules.millis(now), tier: tier, cents: cost))
+        entries.append(RewardEntry(categoryID: type.id, amount: amount, at: Rules.millis(now), tier: tier, cents: cost,
+                                   bonus: bonus ? true : nil))
         return QuestReward(tier: tier, name: type.name, categoryID: type.id, amount: amount, money: type.money, time: type.time)
     }
 
@@ -247,6 +264,7 @@ struct RewardChest: Codable {
             guard !entry.id.isEmpty, ids.contains(entry.categoryID), (0..<253_402_300_800_000).contains(entry.at),
                   (-Self.amountLimit...Self.amountLimit).contains(entry.amount), entry.amount != 0,
                   (entry.tier != nil) == (entry.amount > 0),
+                  (entry.bonus != true || entry.amount > 0),
                   entry.cents.map({ (1...Self.amountLimit).contains($0) && entry.amount > 0 && !money.contains(entry.categoryID) }) ?? true
             else { throw SaveError.invalid("Invalid reward history.") }
             totals[entry.categoryID, default: 0] += entry.amount

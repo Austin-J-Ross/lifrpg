@@ -38,7 +38,7 @@ final class RulesTests: XCTestCase {
             Rules.complete(task.id, in: &state)
         }
         let saved = try Backup.decode(Backup.encode(state))
-        XCTAssertEqual(saved.chest.entries.count, 2)
+        XCTAssertEqual(boxes(saved), 2)
         XCTAssertTrue(saved.quests.allSatisfy { $0.reward != nil && !$0.active })
         XCTAssertEqual(saved.schedules.first?.presentPlan, plan)
     }
@@ -112,7 +112,7 @@ final class RulesTests: XCTestCase {
         state = try Backup.decode(Backup.encode(state))
         XCTAssertTrue(state.quests.allSatisfy { !$0.active })
         XCTAssertEqual(state.classes[0].xp, 0)
-        XCTAssertEqual(state.chest.entries.count, 4)
+        XCTAssertEqual(boxes(state), 4)
         XCTAssertTrue(state.quests.allSatisfy { $0.reward != nil })
         XCTAssertEqual(state.reading(.mental).hp, 80)
         XCTAssertGreaterThan(state.inventory[0].function, 10)
@@ -157,7 +157,7 @@ final class RulesTests: XCTestCase {
             XCTAssertTrue(state.logPractice("p", hundredths: 50, expectedCount: 0))
             state = try Backup.decode(Backup.encode(state))
             if !itemsFirst {
-                XCTAssertEqual(state.chest.entries.count, 1)
+                XCTAssertEqual(boxes(state), 1)
                 XCTAssertNil(state.claimTrainingFetch(practiceID: "p", goalID: "g"))
                 XCTAssertTrue(state.logPractice("p", hundredths: 25, expectedCount: 1))
                 state.setTrainingItem(practiceID: "p", goalID: "g", itemID: "pick", quantity: 2)
@@ -167,7 +167,7 @@ final class RulesTests: XCTestCase {
             XCTAssertNil(state.claimTrainingFetch(practiceID: "p", goalID: "g"))
             XCTAssertNil(state.practices[0].goal)
             XCTAssertEqual(state.practices[0].total, itemsFirst ? 50 : 75)
-            XCTAssertEqual(state.chest.entries.count, itemsFirst ? 2 : 3)
+            XCTAssertEqual(boxes(state), itemsFirst ? 2 : 3)
             XCTAssertNoThrow(try Backup.encode(state))
         }
     }
@@ -183,7 +183,7 @@ final class RulesTests: XCTestCase {
             let expected: PresentTier? = [5: PresentTier.epic, 10: .legendary][rank]
             XCTAssertEqual(result.bonusTier, expected)
             XCTAssertEqual(result.bonus != nil, rank.isMultiple(of: 5))
-            XCTAssertEqual(state.chest.entries.count, expected == nil ? 1 : 2)
+            XCTAssertEqual(boxes(state), expected == nil ? 1 : 2)
         }
     }
 
@@ -198,7 +198,7 @@ final class RulesTests: XCTestCase {
         state = try Backup.decode(Backup.encode(state))
         XCTAssertTrue(state.traits[0].habits[0].domains.isEmpty)
         XCTAssertEqual(state.completeHabit(habit.id)?.points, 2)
-        XCTAssertEqual(state.chest.entries.count, 1)
+        XCTAssertEqual(boxes(state), 1)
         for domain in Domain.allCases { XCTAssertEqual(state.reading(domain).hp, 65) }
         XCTAssertNotNil(state.completeHabit(other.id))
         XCTAssertEqual(state.reading(.physical).hp, 69)
@@ -273,7 +273,7 @@ final class RulesTests: XCTestCase {
         state = try Backup.decode(Backup.encode(state))
         XCTAssertEqual(state.traits[0].rank, 1)
         XCTAssertNil(state.completeHabit(b.id, now: day, calendar: cal))
-        XCTAssertEqual(state.chest.entries.count, 2)
+        XCTAssertEqual(boxes(state), 2)
         let extra = TraitHabit(name: "New habit")
         state.traits[0].habits.append(extra)
         XCTAssertEqual(state.completeHabit(extra.id, now: day, calendar: cal)?.points, 0)
@@ -296,13 +296,13 @@ final class RulesTests: XCTestCase {
             var state = fixture()
             state.traits = [PersonalTrait(name: "Curious", habits: [habit], points: points, earnedFive: points == 90)]
             XCTAssertEqual(state.completeHabit(habit.id, now: day)?.bonusTier, tier)
-            XCTAssertEqual(state.chest.entries.count, 2)
+            XCTAssertEqual(boxes(state), 2)
             state = try Backup.decode(Backup.encode(state))
             let later = Calendar.current.date(byAdding: .day, value: 2, to: day)!
             let repeated = try XCTUnwrap(state.completeHabit(habit.id, now: later))
             XCTAssertNil(repeated.bonus)
             XCTAssertEqual(state.traits[0].points, points + 2)
-            XCTAssertEqual(state.chest.entries.count, 3)
+            XCTAssertEqual(boxes(state), 3)
             state.traits[0].habits[0].weekdays = []
             XCTAssertThrowsError(try state.validateTraits())
         }
@@ -329,7 +329,7 @@ final class RulesTests: XCTestCase {
         XCTAssertTrue(state.logPractice(p.id, hundredths: 25, expectedCount: 1, now: midnight, calendar: cal))
         XCTAssertEqual(state.practices[0].remaining(goal), 8)
         XCTAssertEqual(state.practices.count, 1)
-        XCTAssertEqual(state.chest.entries.count, 2)
+        XCTAssertEqual(boxes(state), 2)
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(goal), as: UTF8.self).contains("deadline"))
     }
 
@@ -347,7 +347,7 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(state.practices[0].counted(goal).count, 0)
         XCTAssertTrue(state.logPractice(id, hundredths: 25, expectedCount: 1))
         XCTAssertEqual(state.practices[0].counted(goal).count, 1)
-        XCTAssertEqual(state.chest.entries.count, 3)
+        XCTAssertEqual(boxes(state), 3)
         state = try Backup.decode(Backup.encode(state))
         XCTAssertTrue(state.logPractice(id, hundredths: 75, expectedCount: 2))
         XCTAssertFalse(state.logPractice(id, hundredths: 75, expectedCount: 2))
@@ -358,10 +358,10 @@ final class RulesTests: XCTestCase {
         XCTAssertNotNil(practice.goals.first?.reward)
         XCTAssertEqual(practice.total, 150)
         XCTAssertEqual(state.practiceTotal(classID: "c", skillID: "s"), 250)
-        XCTAssertEqual(state.chest.entries.count, 5)
+        XCTAssertEqual(boxes(state), 5)
         XCTAssertEqual(state.classes[0].skills[0].xp, 0)
         XCTAssertTrue(state.logPractice(id, hundredths: 60, expectedCount: 3))
-        XCTAssertEqual(state.chest.entries.count, 6)
+        XCTAssertEqual(boxes(state), 6)
         XCTAssertEqual(state.practices[0].counted(goal).count, 2)
         state.practices[0].archived = true
         XCTAssertFalse(state.logPractice(id, hundredths: 50, expectedCount: 4))
@@ -481,7 +481,7 @@ final class RulesTests: XCTestCase {
                 XCTAssertEqual(copy.award(.legendary, fp: fp, now: now, calendar: .current, using: &dice)?.time, true)
             }
         }
-        // Every row can be removed. A present still gives time, into the removed bucket.
+        // Every row can be removed. A loot box still gives time, into the removed bucket.
         chest.wishlist = []
         for type in chest.categories { chest.retire(type.id) }
         XCTAssertNoThrow(try chest.validate())
@@ -505,7 +505,7 @@ final class RulesTests: XCTestCase {
                 return copy.award(tier, fp: 0, now: day, calendar: calendar, using: &dice)?.categoryID == "candy"
             }.count
         }
-        // With money paused, time and treats have equal odds. Better presents never give treats.
+        // With money paused, time and treats have equal odds. Better boxes never give treats.
         XCTAssertEqual(Double(treats(chest, .common, now)) / 2000, 0.5, accuracy: 0.05)
         XCTAssertEqual(Double(treats(chest, .uncommon, now)) / 2000, 0.5, accuracy: 0.05)
         for tier in [PresentTier.rare, .epic, .legendary] { XCTAssertEqual(treats(chest, tier, now), 0) }
@@ -529,6 +529,62 @@ final class RulesTests: XCTestCase {
             edit(&copy.categories[2])
             XCTAssertThrowsError(try copy.validate())
         }
+    }
+
+    func testLootBoxBonuses() throws {
+        let now = Date()
+        var dice = Dice(seed: 5)
+        XCTAssertEqual(PresentTier.allCases.map(\.lower), [.common, .common, .uncommon, .rare, .epic])
+        for box in PresentTier.allCases {
+            var total = 0, lower = [PresentTier: Int]()
+            for _ in 0..<4000 {
+                var chest = RewardChest()
+                let reward = try XCTUnwrap(chest.open(box, fp: 0, now: now, calendar: .current, using: &dice))
+                let extras = reward.extras ?? []
+                XCTAssertEqual(reward.all.count, 1 + extras.count)
+                XCTAssertEqual(chest.entries.count, reward.all.count)
+                XCTAssertEqual(chest.entries.filter { $0.bonus == true }.count, extras.count)
+                XCTAssertTrue(reward.validExtras)
+                total += extras.count
+                for extra in extras { lower[extra.tier, default: 0] += 1 }
+            }
+            XCTAssertEqual(Double(total) / 4000, box.bonusChance * 2, accuracy: 0.05)
+            // Bonuses follow the odds of the next box down.
+            let share = Double(box.lower.weights[PresentTier.allCases.firstIndex(of: box.lower)!]) / 10_000
+            XCTAssertEqual(Double(lower[box.lower] ?? 0) / Double(total), share, accuracy: 0.06)
+        }
+
+        // Rewards from one box share the budget, the wishlist and the daily limits.
+        var chest = RewardChest()
+        chest.monthlyCents = 1000
+        chest.moneyRange = RewardRange(min: 1000, max: 1000)
+        chest.wishlist = [WishlistItem(id: "lamp", name: "Lamp", cents: 1000)]
+        chest.categories.append(RewardCategory(id: "candy", name: "Candy", money: false, symbol: "birthday.cake.fill", treat: true, daily: 1))
+        let january = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 9)))
+        var most = 0
+        for _ in 0..<3000 {
+            var copy = chest
+            let reward = try XCTUnwrap(copy.open(.legendary, fp: 100, now: january, calendar: .current, using: &dice))
+            XCTAssertLessThanOrEqual(copy.budget(fp: 100, now: january).earned, 1000)
+            for _ in 0..<3 { _ = copy.open(.common, fp: 100, now: january, calendar: .current, using: &dice) }
+            XCTAssertLessThanOrEqual(copy.balances["candy", default: 0], 1)
+            XCTAssertNoThrow(try copy.validate())
+            most = max(most, reward.all.count)
+        }
+        XCTAssertEqual(most, 3)
+
+        // Bonuses are saved with the quest, and a nested bonus is refused.
+        var state = AppState()
+        var quest = Quest.characterQuest("Review", deadline: Rules.deadline(now), options: CharacterOptions())
+        quest.completedAt = Rules.millis(now)
+        let extra = QuestReward(tier: .common, name: "Candy", amount: 1)
+        quest.character?.reward = QuestReward(tier: .rare, name: "Lamp", amount: 1, extras: [extra])
+        state.quests = [quest]
+        XCTAssertEqual(try Backup.decode(Backup.encode(state)).quests[0].reward?.all.map(\.name), ["Lamp", "Candy"])
+        var nested = extra
+        nested.extras = [extra]
+        state.quests[0].character?.reward?.extras = [nested]
+        XCTAssertThrowsError(try Backup.encode(state))
     }
 
     func testRewardBudgetAndRollover() throws {
@@ -656,6 +712,9 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(state.quests.first?.completedAt, Rules.millis(tomorrow))
         XCTAssertEqual(state.quests.first?.character?.reward?.name, "Gaming time")
     }
+
+    // Bonus rewards are random, so count opened loot boxes instead of rewards.
+    func boxes(_ state: AppState) -> Int { state.chest.entries.filter { $0.bonus != true }.count }
 
     func fixture() -> AppState {
         var s = AppState()
@@ -860,7 +919,7 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(s.traits.first?.habits.first?.name, "Read")
         XCTAssertNotNil(s.completeHabit("q"))
         XCTAssertNil(s.completeHabit("q"))
-        XCTAssertEqual(s.chest.entries.count, 1)
+        XCTAssertEqual(boxes(s), 1)
         XCTAssertEqual(s.classes[0].skills[0].xp, 0)
         XCTAssertEqual(s.classes[0].xp, 0)
         var c = s.classes[0]
@@ -1007,7 +1066,7 @@ extension RulesTests {
         XCTAssertEqual(state.quests.first(where: { $0.id == "past" })?.completedAt, 100)
         Rules.complete(active.id, in: &state)
         Rules.complete(active.id, in: &state)
-        XCTAssertEqual(state.chest.entries.count, 1)
+        XCTAssertEqual(boxes(state), 1)
         XCTAssertNoThrow(try Backup.encode(state))
     }
 }

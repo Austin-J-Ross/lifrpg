@@ -214,7 +214,7 @@ struct RewardsView: View {
             }
             Button("Add item", systemImage: "plus") { wishing = WishlistItem(name: "", cents: 0) }
         } header: { Text("Wishlist") }
-          footer: { Text("A present can win an item when its money roll covers the cost without being more than double. Swipe left to remove an item. Won items move to your treasure chest.") }
+          footer: { Text("A loot box can win an item when its money roll covers the cost without being more than double. Swipe left to remove an item. Won items move to your treasure chest.") }
             .listRowBackground(RPGTheme.panel)
     }
 
@@ -262,7 +262,7 @@ struct RewardsView: View {
                 .listRowBackground(RPGTheme.panel)
         }
         treatSection
-        Section("Odds for a \(tier.rawValue) present") {
+        Section {
             ForEach(PresentTier.allCases.indices, id: \.self) { i in
                 if tier.weights[i] > 0 {
                     let option = PresentTier.allCases[i]
@@ -273,7 +273,10 @@ struct RewardsView: View {
                     }
                 }
             }
-        }.listRowBackground(RPGTheme.panel)
+            LabeledContent("Bonus reward", value: "\(PresentTier.bonusRolls) × " + tier.bonusChance.formatted(.percent.precision(.fractionLength(0))))
+        } header: { Text("Odds for \(tier == .uncommon || tier == .epic ? "an" : "a") \(tier.rawValue) loot box") }
+          footer: { Text("Every loot box gives one reward, plus \(PresentTier.bonusRolls) separate chances at a bonus. A bonus uses the odds of \(tier == .common ? "a Common box" : "a box one tier lower").") }
+            .listRowBackground(RPGTheme.panel)
     }
 
     private func row(_ type: RewardCategory) -> some View {
@@ -302,7 +305,7 @@ struct RewardsView: View {
                 editing = RewardCategory(name: "", money: false, symbol: "birthday.cake.fill", treat: true)
             }
         } header: { Text("Treats") }
-          footer: { Text("Small things you enjoy, like a piece of candy. Only Common and Uncommon presents give them, with the same odds as money or time. Treats don't use your reward budget.") }
+          footer: { Text("Small things you enjoy, like a piece of candy. Only Common and Uncommon rewards can be treats, with the same odds as money or time. Treats don't use your reward budget.") }
             .listRowBackground(RPGTheme.panel)
     }
 }
@@ -362,7 +365,7 @@ private struct RewardHistory: View {
                         RewardGlyph(type: type)
                         VStack(alignment: .leading) {
                             Text(type.name)
-                            Text((entry.tier?.rawValue ?? "Used") + " · " + Rules.date(entry.at).formatted(date: .abbreviated, time: .shortened))
+                            Text((entry.tier?.rawValue ?? "Used") + (entry.bonus == true ? " bonus" : "") + " · " + Rules.date(entry.at).formatted(date: .abbreviated, time: .shortened))
                                 .font(.caption).foregroundStyle(RPGTheme.muted)
                         }
                         Spacer()
@@ -565,7 +568,7 @@ private struct BucketEditor: View {
                     Section {
                         Stepper(daily == 0 ? "No daily limit" : "Up to \(daily) a day", value: $daily, in: 0...RewardChest.dailyLimit)
                             .accessibilityIdentifier("dailyLimit")
-                    } footer: { Text("Presents stop giving this treat for the day once you have won this many.") }
+                    } footer: { Text("Loot boxes stop giving this treat for the day once you have won this many.") }
                 }
                 if !new {
                     Section {

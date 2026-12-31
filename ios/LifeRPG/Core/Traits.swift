@@ -108,7 +108,7 @@ extension AppState {
         var ledger = chest
         let fp = reading(.financial).hp
         func roll(_ tier: PresentTier) -> QuestReward? {
-            ledger.award(tier.rarity(roll: Int.random(in: 0..<10_000)), fp: fp, now: now, calendar: calendar)
+            ledger.open(tier, fp: fp, now: now, calendar: calendar)
         }
         guard let prize = roll(habit.tier) else { return nil }
         let bonus = milestone.flatMap(roll)

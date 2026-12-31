@@ -66,8 +66,7 @@ extension AppState {
               let goal = practices[i].goal, goal.id == goalID, goal.fetch?.ready == true,
               practices[i].remaining(goal) == 0 else { return nil }
         var ledger = chest
-        guard let reward = ledger.award(goal.tier.rarity(roll: Int.random(in: 0..<10_000)),
-                                        fp: reading(.financial).hp, now: now, calendar: calendar) else { return nil }
+        guard let reward = ledger.open(goal.tier, fp: reading(.financial).hp, now: now, calendar: calendar) else { return nil }
         let last = practices[i].goals.count - 1
         practices[i].goals[last].reward = reward
         rewardChest = ledger

@@ -30,7 +30,7 @@ struct QuestCompletion: View {
                     } else {
                         effect
                         let tier = quest.present.tier
-                        Label("\(tier.rawValue) present", systemImage: tier.symbol).foregroundStyle(tier.color)
+                        Label("\(tier.rawValue) loot box", systemImage: tier.symbol).foregroundStyle(tier.color)
                         Button("Confirm completion", action: complete)
                             .buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
                         Button("Cancel") { dismiss() }

@@ -124,8 +124,8 @@ enum Backup {
             if q.presentPlan != nil || q.bonusReward != nil {
                 guard q.healingDomain != nil || q.maintenance != nil,
                       q.character == nil, !q.active || q.bonusReward == nil,
-                      q.bonusReward.map({ (1...90).contains($0.name.count) }) ?? true else {
-                    throw SaveError.invalid("Invalid quest present.")
+                      q.bonusReward.map({ (1...90).contains($0.name.count) && $0.validExtras }) ?? true else {
+                    throw SaveError.invalid("Invalid quest loot box.")
                 }
             }
             if q.maintenance != nil {

@@ -111,7 +111,7 @@ struct TrainingGoalRow: View {
     @State private var expanded = false
 
     private var summary: String {
-        "\(goal.estimate.rawValue) total, \(goal.tier.rawValue) present, \(practice.remaining(goal)) sessions left"
+        "\(goal.estimate.rawValue) total, \(goal.tier.rawValue) loot box, \(practice.remaining(goal)) sessions left"
     }
 
     var body: some View {
@@ -144,7 +144,7 @@ struct TrainingGoalRow: View {
                     FetchChecklist(list: list) { id, count in
                         store.change { $0.setTrainingItem(practiceID: practice.id, goalID: goal.id, itemID: id, quantity: count) }
                     }
-                    Button(list.ready && practice.remaining(goal) == 0 ? "Review and claim present" : "Training details") {
+                    Button(list.ready && practice.remaining(goal) == 0 ? "Review and claim loot box" : "Training details") {
                         sheet = .detail(practice.id)
                     }.buttonStyle(.borderless).frame(minHeight: 44)
                 }
@@ -288,7 +288,7 @@ private struct PracticeDetail: View {
                                     store.change { $0.setTrainingItem(practiceID: p.id, goalID: goal.id, itemID: itemID, quantity: count) }
                                 }
                                 if list.ready && p.remaining(goal) == 0 {
-                                    Button("Claim quest present", systemImage: goal.tier.symbol) {
+                                    Button("Claim quest loot box", systemImage: goal.tier.symbol) {
                                         var result: QuestReward?
                                         if store.change({ result = $0.claimTrainingFetch(practiceID: p.id, goalID: goal.id) }), let result {
                                             var completed = goal
@@ -310,7 +310,7 @@ private struct PracticeDetail: View {
                         Section {
                             GoalSummary(practice: p, goal: goal)
                             if let prize = goal.reward {
-                                Label(prize.description, systemImage: prize.tier.symbol).foregroundStyle(prize.tier.color)
+                                RewardLines(reward: prize)
                             }
                         }
                     }
@@ -319,8 +319,7 @@ private struct PracticeDetail: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 LabeledContent(Rules.date(session.at).formatted(date: .abbreviated, time: .shortened),
                                                value: "\(hours(session.hundredths)) h")
-                                Label(session.reward.description, systemImage: session.reward.tier.symbol)
-                                    .font(.caption).foregroundStyle(session.reward.tier.color)
+                                RewardLines(reward: session.reward).font(.caption)
                             }
                         }
                     }
@@ -431,7 +430,7 @@ struct PracticeEditor: View {
                         if readHours(planned) == nil { Text("Enter 0.01–24 hours, up to two decimal places.").font(.caption) }
                     }.padding(14).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 14))
                     PresentOptions(estimate: $estimate, overrideTier: $overrideTier)
-                    Text("Only the time you log earns skill XP. Estimated time suggests a present.").font(.footnote).foregroundStyle(RPGTheme.muted)
+                    Text("Only the time you log earns skill XP. Estimated time suggests a loot box.").font(.footnote).foregroundStyle(RPGTheme.muted)
                     if let error { Text(error).foregroundStyle(RPGTheme.damage) }
                 }.padding()
             }.rpgPage().scrollDismissesKeyboard(.interactively)
@@ -557,7 +556,7 @@ private struct TrainingEditor: View {
                     }.padding(14).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 14))
                     PresentOptions(estimate: $estimate, overrideTier: $overrideTier)
                     FetchFields(draft: $fetch).padding(14).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 14))
-                    Text(fetch.enabled ? "Finish all sessions and collect every item to earn the quest present. Each practice still earns its own present." : "Estimate the whole quest. Each new session counts once and earns its own present. The final session also earns this quest’s present.")
+                    Text(fetch.enabled ? "Finish all sessions and collect every item to earn the quest loot box. Each practice still earns its own loot box." : "Estimate the whole quest. Each new session counts once and earns its own loot box. The final session also earns this quest’s loot box.")
                         .font(.footnote).foregroundStyle(RPGTheme.muted)
                     if let error { Text(error).foregroundStyle(RPGTheme.damage) }
                 }.padding()
@@ -678,8 +677,8 @@ private struct LogPractice: View {
                     }
                     Divider()
                 }
-                present("Practice present", practice.tier)
-                if final, let goal = practice.goal { present("Quest present", goal.tier) }
+                present("Practice loot box", practice.tier)
+                if final, let goal = practice.goal { present("Quest loot box", goal.tier) }
             }.padding().background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 14))
             Text("After this session").font(.subheadline)
             PracticeMeter(total: total + (amount ?? 0))
@@ -708,7 +707,7 @@ private struct LogPractice: View {
                     .frame(maxWidth: .infinity)
                 RewardReveal(reward: reward, tier: second ? p.goals.last?.tier ?? p.tier : p.tier, finished: $finished)
                     .id(second).frame(maxWidth: .infinity).multilineTextAlignment(.center)
-                Button(finished ? (bonus != nil && !second ? "Next present" : "Done") : "Skip") {
+                Button(finished ? (bonus != nil && !second ? "Next loot box" : "Done") : "Skip") {
                     if !finished { finished = true }
                     else if bonus != nil && !second { finished = false; second = true }
                     else { dismiss() }
@@ -724,11 +723,11 @@ private struct LogPractice: View {
                     Text(practice.skill(in: store.state)).foregroundStyle(RPGTheme.muted)
                     PracticeAwardView(award: SkillAward(total: total, gained: session.hundredths))
                     Divider()
-                    present("Practice present", practice.tier)
-                    if let bonusTier = p.goals.last?.tier, final { present("Quest present", bonusTier) }
+                    present("Practice loot box", practice.tier)
+                    if let bonusTier = p.goals.last?.tier, final { present("Quest loot box", bonusTier) }
                 }.padding().metalPanel()
                 Button { opening = true } label: {
-                    Text(final ? "Open both presents" : "Open present").font(.headline).frame(maxWidth: .infinity, minHeight: 40)
+                    Text(final ? "Open both loot boxes" : "Open loot box").font(.headline).frame(maxWidth: .infinity, minHeight: 40)
                 }.buttonStyle(.borderedProminent).foregroundStyle(RPGTheme.paper)
                 if let next = p.nextOccurrence(after: Date()) {
                     Text(Calendar.current.isDateInTomorrow(next) ? "Practice returns tomorrow." :

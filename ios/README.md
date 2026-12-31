@@ -54,11 +54,11 @@ The time estimate suggests Common for 10 or 30 minutes, Uncommon for 1 or 2 hour
 
 Open **Menu → Quests → Quest log** to filter tasks or review completed quests. The Quests page also contains repeating schedules, quest defaults and the reward table. A schedule creates occurrences 14 days ahead by default. Changing or stopping a schedule preserves existing occurrences. Each completed character quest rolls a reward once and records it in Quest log without granting XP. Set up your reward buckets and wishlist first. The native backup stores these quests under `characterQuests`.
 
-## Home cards and presents
+## Home cards and loot boxes
 
-Tap the left icon or swipe right to confirm completion. Swiping right on a blocked task reveals a red stop sign. Finish its requirements or wait for its scheduled day. The symbol at the right of the title shows the present tier. A repeat symbol identifies a recurring task. A link on a practice means it counts toward an active training quest. A habit shows how many of today's habits in its trait are done. The final one shows the points it will earn, up to the rank cap. Upcoming dates and overdue damage appear only when relevant.
+Tap the left icon or swipe right to confirm completion. Swiping right on a blocked task reveals a red stop sign. Finish its requirements or wait for its scheduled day. The symbol at the right of the title shows the loot box tier. A repeat symbol identifies a recurring task. A link on a practice means it counts toward an active training quest. A habit shows how many of today's habits in its trait are done. The final one shows the points it will earn, up to the rank cap. Upcoming dates and overdue damage appear only when relevant.
 
-Healing and maintenance quests use the same present table as character quests. The estimated time suggests a tier that can be overridden. A recurring maintenance plan copies these settings to future occurrences. Older maintenance tasks default to 30 minutes, and older healing tasks use their saved size. Completed records receive no retroactive rewards. Practice remains the only source of XP.
+Healing and maintenance quests use the same loot box table as character quests. The estimated time suggests a tier that can be overridden. A recurring maintenance plan copies these settings to future occurrences. Older maintenance tasks default to 30 minutes, and older healing tasks use their saved size. Completed records receive no retroactive rewards. Practice remains the only source of XP.
 
 ## Fetch quests
 
@@ -68,7 +68,7 @@ On Home or in the quest log, look for the small cart beneath the quest icon. Tap
 
 Undated fetch quests appear under **Anytime**. They have no overdue damage, maintenance risk or damage deadline. For recurring character and maintenance quests, the date sets when each fresh checklist appears. Asset improvements still apply when you confirm completion.
 
-Training quests remain under **Training**. They require both their session target and their items. If you finish the sessions first, collect the remaining items, open **Review and claim present** and tap **Claim quest present**. No extra practice is required. If you collect the items first, the last session awards both presents as usual.
+Training quests remain under **Training**. They require both their session target and their items. If you finish the sessions first, collect the remaining items, open **Review and claim loot box** and tap **Claim quest loot box**. No extra practice is required. If you collect the items first, the last session awards both loot boxes as usual.
 
 Fetch checklists and quantities are saved in iPhone backups. Try the disposable sample with `--demo-screenshot --demo-fetch --demo-training`.
 
@@ -87,21 +87,21 @@ Native backups store optional measurement histories on each class. Use Debug arg
 
 ### Traits
 
-Open a trait on the character sheet to add recurring habits. **Home → + → Habit** also lets you create a trait. Choose weekdays, time estimate and present tier. Health restoration is off by default. Select HP, MP or both to set the amount restored per bar, or deselect them all to turn it off. Swipe left on the Home card to edit or cancel a habit.
+Open a trait on the character sheet to add recurring habits. **Home → + → Habit** also lets you create a trait. Choose weekdays, time estimate and loot box tier. Health restoration is off by default. Select HP, MP or both to set the amount restored per bar, or deselect them all to turn it off. Swipe left on the Home card to edit or cancel a habit.
 
-Each completed habit restores the selected bars and awards a present. Completing all scheduled habits for a trait earns 2 points once per day. No skill XP or health damage applies to trait habits. Traits lose 1 point at each local midnight, including days off, down to zero. Rank I starts at 2 points and each further rank takes 10 more, up to Rank X at 92. The first time a trait reaches Rank V or X it awards an additional Epic or Legendary present, respectively.
+Each completed habit restores the selected bars and awards a loot box. Completing all scheduled habits for a trait earns 2 points once per day. No skill XP or health damage applies to trait habits. Traits lose 1 point at each local midnight, including days off, down to zero. Rank I starts at 2 points and each further rank takes 10 more, up to Rank X at 92. The first time a trait reaches Rank V or X it awards an additional Epic or Legendary loot box, respectively.
 
 Native backups include trait schedules, most recent completions, rank points and milestone flags in `personalTraits`. Use `--demo-screenshot --demo-traits` for a disposable example.
 
 ## Practices and training quests
 
-Start with **Home → + → Practice**. Choose a class, skill, repeat schedule, planned hours and present. **+ → Training quest** links a session target to one practice. Sessions logged before the quest starts stay in your lifetime skill total. A practice can have one active training quest. Training quests have no due date.
+Start with **Home → + → Practice**. Choose a class, skill, repeat schedule, planned hours and loot box. **+ → Training quest** links a session target to one practice. Sessions logged before the quest starts stay in your lifetime skill total. A practice can have one active training quest. Training quests have no due date.
 
 Practices repeat daily by default. After you log one, its next occurrence becomes available at local midnight or on your next scheduled day. Practices share the quest cards in Today and Upcoming on Home. Tap the practice icon or swipe right to log a session. Swipe left to edit or pause. The collapsible Training section shows only active goals with their remaining session counts.
 
 Choose **Log** and confirm the actual focused hours. Every session counts once regardless of length. Only logged practice earns XP. Skill experience is measured in focused hours using the [progression curve](../progression.md). Completing a quest or habit never adds experience, even when an older backup includes an XP value. Existing levels and previously earned XP are retained.
 
-When practice advances a skill to a new level, the class gains 125 XP times the new skill level. Four skills reaching level 1 fill the initial 500 XP class bar. All practices linked to the same skill share its hours. Completing a training quest can award a second present but adds no extra hours or XP. When both presents are earned in the same session, the second roll uses the remaining monetary budget.
+When practice advances a skill to a new level, the class gains 125 XP times the new skill level. Four skills reaching level 1 fill the initial 500 XP class bar. All practices linked to the same skill share its hours. Completing a training quest can award a second loot box but adds no extra hours or XP. When both loot boxes are earned in the same session, the second roll uses the remaining monetary budget.
 
 **Menu → Quests → Training** lists practices, including those already logged today. Tap one to view session history, edit, pause, resume or start another goal. The native backup stores sessions and goals in `practiceLog`. Use `--demo-screenshot --demo-training` in Debug to try the last session of a disposable example.
 
@@ -109,24 +109,26 @@ When practice advances a skill to a new level, the class gains 125 XP times the 
 
 Choose **Rewards** in the bottom bar. **Treasure chest** holds your running totals of money and time, plus wishlist items you have won. Use part of a balance, review history, or undo your latest use. The chest tracks everything locally and never moves money.
 
-A present first rolls rarity. That tier then rolls an amount of money, which decides what you can win:
+A loot box first rolls rarity. That tier then rolls an amount of money, which decides what you can win:
 
 - **Money** adds the roll to one of your money buckets.
 - **Time** makes a separate time roll and adds it to one of your time buckets.
 - **Wishlist** wins one item that the money roll covers, if the roll is no more than double its cost. The item moves from the wishlist to the chest.
-- **Treats** give one small thing you added, like a piece of candy. Only Common and Uncommon presents give treats. They do not count toward the reward budget.
+- **Treats** give one small thing you added, like a piece of candy. Only rewards that roll Common or Uncommon can be treats. They do not count toward the reward budget.
 
 Each possible type has equal odds, then buckets or matching items within it have equal odds.
 
-Add treats in **Reward table**. A treat can have a daily limit from 1 to 20. Once presents have given that many in one day, that treat is out of the draw until the next day.
+Every loot box gives one reward this way. It then has two separate chances at a bonus: 10% each for Common, 20% for Uncommon, 35% for Rare, 50% for Epic and 75% for Legendary. A bonus uses the odds of a box one tier lower, or of a Common box if the box is Common. Rewards from the same box are drawn in order, so each counts toward the reward budget and daily limits before the next one.
 
-Swipe left on any bucket or wishlist item to remove it, or tap it and choose the remove button. A removed bucket keeps its balance in the chest, and adding the same name again restores it. You can remove every row. A present that has nothing else to give then adds time to a removed time bucket.
+Add treats in **Reward table**. A treat can have a daily limit from 1 to 20. Once loot boxes have given that many in one day, that treat is out of the draw until the next day.
+
+Swipe left on any bucket or wishlist item to remove it, or tap it and choose the remove button. A removed bucket keeps its balance in the chest, and adding the same name again restores it. You can remove every row. A loot box that has nothing else to give then adds time to a removed time bucket.
 
 In **Reward table → Change ranges**, set the minimum and maximum for money and for time. The defaults are $2 to $50 and 10 to 180 minutes. The five tiers are spaced evenly from Common at the minimum to Legendary at the maximum. Each tier rolls on a normal distribution centered on its point, with a standard deviation of one eighth of the range for money. Time is tighter: at least 95% of rolls land within 5 minutes of the tier’s point. Results outside the range are rolled again. The cutoff therefore pulls real averages slightly inward, most noticeably for Common and Legendary.
 
 Add names and costs in **Wishlist**. The list shows which tier is most likely to match each item and flags items that your money rolls rarely or never reach.
 
-Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the present gives time or a treat. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
+Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the loot box gives time or a treat. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
 
 The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Saved “15 minutes of gaming” rewards become 15 minutes each in the **Gaming time** bucket. Other treats you already won stay in the chest until you use them. Older app versions cannot open the new save.
 

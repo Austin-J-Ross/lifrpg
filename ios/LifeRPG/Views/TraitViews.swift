@@ -202,12 +202,12 @@ struct TraitDetail: View {
                     Text("Finish all scheduled habits for +2 points once a day. Each midnight costs 1 point, down to zero. Missing a habit causes no health damage.")
                 }.listRowBackground(RPGTheme.panel)
                 Section {
-                    Label("Rank V · Epic present", systemImage: t.earnedFive ? "checkmark.circle.fill" : PresentTier.epic.symbol)
+                    Label("Rank V · Epic loot box", systemImage: t.earnedFive ? "checkmark.circle.fill" : PresentTier.epic.symbol)
                         .foregroundStyle(PresentTier.epic.color)
-                    Label("Rank X · Legendary present", systemImage: t.earnedTen ? "checkmark.circle.fill" : PresentTier.legendary.symbol)
+                    Label("Rank X · Legendary loot box", systemImage: t.earnedTen ? "checkmark.circle.fill" : PresentTier.legendary.symbol)
                         .foregroundStyle(RPGTheme.gold)
                 } header: { Text("Rank bonuses · Every 5 ranks") } footer: {
-                    Text("Each bonus is awarded once per trait, in addition to the habit present.")
+                    Text("Each bonus is awarded once per trait, in addition to the habit loot box.")
                 }.listRowBackground(RPGTheme.panel)
             }.rpgPage().navigationTitle("Trait").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Rename") { editing = true } }
@@ -397,7 +397,7 @@ private struct HabitCompletion: View {
                 if let recovery = habit.recoveryText {
                     Text(recovery).foregroundStyle(Domain.physical.meterColor)
                 }
-                Label(habit.tier.rawValue + " present", systemImage: habit.tier.symbol).foregroundStyle(habit.tier.color)
+                Label(habit.tier.rawValue + " loot box", systemImage: habit.tier.symbol).foregroundStyle(habit.tier.color)
                 Button("Confirm completion") {
                     var award: HabitResult?
                     if store.change({ award = $0.completeHabit(habit.id) }), let award {

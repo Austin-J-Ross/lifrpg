@@ -71,7 +71,7 @@ struct GiftButtons: View {
                             .lineLimit(1).minimumScaleFactor(0.72)
                     }.foregroundStyle(option.color).padding(.horizontal, 2).padding(.vertical, 10)
                 }
-                .accessibilityLabel("\(option.rawValue) present")
+                .accessibilityLabel("\(option.rawValue) loot box")
                 .accessibilityIdentifier("present." + option.rawValue)
             }
         }
@@ -248,7 +248,7 @@ struct CharacterQuestEditor: View {
                     if !defaults {
                         let start = Calendar.current.date(byAdding: .day, value: -options.leadDays, to: due) ?? due
                         let release = Calendar.current.startOfDay(for: start) <= Date() ? "today" : start.formatted(date: .abbreviated, time: .omitted)
-                        Text("Appears \(release). Each occurrence earns its own present.").font(.footnote).foregroundStyle(RPGTheme.muted)
+                        Text("Appears \(release). Each occurrence earns its own loot box.").font(.footnote).foregroundStyle(RPGTheme.muted)
                     }
                 }
             }
@@ -371,6 +371,22 @@ struct CharacterQuestHub: View {
     }
 }
 
+/// Everything one loot box gave, one line each.
+struct RewardLines: View {
+    @EnvironmentObject private var store: RPGStore
+    let reward: QuestReward
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(reward.all.indices, id: \.self) { i in
+                let item = reward.all[i]
+                Label(item.description, systemImage: item.categoryID.flatMap { store.state.rewardChest?.category($0)?.symbol } ?? item.tier.symbol)
+                    .foregroundStyle(item.tier.color)
+            }
+        }
+    }
+}
+
 struct RewardReveal: View {
     @EnvironmentObject private var store: RPGStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -398,6 +414,24 @@ struct RewardReveal: View {
             Text(reward.description).font(.custom("Georgia-Bold", size: 24)).minimumScaleFactor(0.7)
                 .accessibilityLabel("\(reward.tier.rawValue) reward, \(reward.description)")
                 .opacity(finished ? 1 : 0)
+            if let extras = reward.extras {
+                VStack(spacing: 8) {
+                    ForEach(extras.indices, id: \.self) { i in
+                        let extra = extras[i]
+                        HStack(spacing: 8) {
+                            Image(systemName: extra.categoryID.flatMap { store.state.rewardChest?.category($0)?.symbol } ?? extra.tier.symbol)
+                            Text("Bonus").font(.caption.bold())
+                            Text(extra.description).font(.headline).minimumScaleFactor(0.7)
+                        }
+                        .foregroundStyle(extra.tier.color).padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(extra.tier.color.opacity(0.12), in: Capsule())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Bonus \(extra.tier.rawValue) reward, \(extra.description)")
+                        .scaleEffect(finished || reduceMotion ? 1 : 0.6).opacity(finished ? 1 : 0)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.4).delay(0.25 * Double(i + 1)), value: finished)
+                    }
+                }.padding(.top, 12)
+            }
         }.task {
             guard !finished && !reduceMotion else { finished = true; return }
             do {
@@ -435,7 +469,7 @@ struct PresentOptions: View {
     private var reward: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Present").font(.subheadline.bold())
+                Text("Loot box").font(.subheadline.bold())
                 Spacer()
                 if overrideTier != nil {
                     Button("Use suggested") { overrideTier = nil }.font(.footnote.weight(.medium))

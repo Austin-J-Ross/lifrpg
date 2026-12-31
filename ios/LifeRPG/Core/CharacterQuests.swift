@@ -22,6 +22,19 @@ enum PresentTier: String, Codable, CaseIterable {
         }
         return self
     }
+
+    // A loot box always gives one reward. Each bonus chance is rolled separately, as a box one tier lower.
+    static let bonusRolls = 2
+    var bonusChance: Double {
+        switch self {
+        case .common: 0.1
+        case .uncommon: 0.2
+        case .rare: 0.35
+        case .epic: 0.5
+        case .legendary: 0.75
+        }
+    }
+    var lower: PresentTier { Self.allCases[max(0, Self.allCases.firstIndex(of: self)! - 1)] }
 }
 
 enum QuestEstimate: String, Codable, CaseIterable {
@@ -72,6 +85,15 @@ struct QuestReward: Codable {
     var amount: Int?
     var money: Bool?
     var time: Bool?
+    var extras: [QuestReward]? // Bonus rewards from the same loot box.
+
+    var all: [QuestReward] { [self] + (extras ?? []) }
+    var validExtras: Bool {
+        guard let extras else { return true }
+        return (1...PresentTier.bonusRolls).contains(extras.count) && extras.allSatisfy {
+            $0.extras == nil && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.name.count <= 90
+        }
+    }
 
     var description: String {
         guard let amount else { return name }
@@ -156,7 +178,7 @@ extension Backup {
                   quest.classId.isEmpty, quest.skillId.isEmpty, quest.kind == .quest, quest.xp == 0,
                   quest.noDamage == (options.domain == nil), quest.rate == (options.domain == nil ? 0 : options.dailyDamage),
                   quest.damageTargets == options.targets,
-                  quest.active == (details.reward == nil), details.reward.map({ validName($0.name) }) ?? true,
+                  quest.active == (details.reward == nil), details.reward.map({ validName($0.name) && $0.validExtras }) ?? true,
                   validName(quest.title), quest.deadline.map({ (0..<253_402_300_800_000).contains($0) }) ?? (quest.fetch != nil)
             else { throw SaveError.invalid("Invalid character quest.") }
         }
