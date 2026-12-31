@@ -1559,7 +1559,7 @@ extension RulesTests {
         try state.recordAilment(Ailment(name: "Sore knee", part: .rightLeg, level: .limits, from: Rules.millis(at(30, 8))))
         reading = state.physicalReading(at: at(30), calendar: calendar)
         XCTAssertEqual(reading.lock, 0.079, accuracy: 0.0001)
-        XCTAssertEqual(reading.points, 76)
+        XCTAssertEqual(reading.points, 77) // Today is left out of the average: 114 minutes a week.
         XCTAssertEqual(Int(reading.base.rounded()) - reading.lockedPoints, reading.points)
         try state.recordAilment(Ailment(name: "Flu", level: .stops, from: Rules.millis(at(30, 9))))
         XCTAssertEqual(state.physicalReading(at: at(30), calendar: calendar).lock, 1 - 0.921 * 0.867, accuracy: 0.0001)
