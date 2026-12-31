@@ -592,7 +592,11 @@ final class LifeRPGUITests: XCTestCase {
         let monthly = app.textFields["Monthly target"]
         monthly.tap()
         monthly.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "25")
-        for _ in 0..<3 where !app.buttons["Save target"].exists { app.swipeUp() }
+        // The keyboard covers the button, so drag the visible part of the form.
+        for _ in 0..<3 where !(app.buttons["Save target"].exists && app.buttons["Save target"].isHittable) {
+            monthly.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 4))
+                .press(forDuration: 0.05, thenDragTo: monthly.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -3)))
+        }
         app.buttons["Save target"].tap()
         XCTAssertTrue(app.buttons["Use Hobbies"].waitForExistence(timeout: 5))
         app.buttons["Reward budget"].tap()

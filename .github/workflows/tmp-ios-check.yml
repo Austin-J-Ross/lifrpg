@@ -18,7 +18,7 @@ jobs:
           xcodebuild -version
           ID=$(xcrun simctl list devices available | grep -E "iPhone 1[67] Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
           xcodebuild -project ios/LifeRPG.xcodeproj -scheme LifeRPG -destination "id=$ID" -resultBundlePath "$RUNNER_TEMP/r.xcresult" CODE_SIGNING_ALLOWED=NO \
-            -only-testing:LifeRPGTests/RulesTests/testMoneyRollChoosesBucketsOrWishlist -only-testing:LifeRPGTests/RulesTests/testRewardTableMigration -only-testing:LifeRPGTests/RulesTests/testRewardBudgetAndRollover -only-testing:LifeRPGTests/RulesTests/testCharacterQuests -only-testing:LifeRPGTests/RulesTests/testAwardAnimation -only-testing:LifeRPGUITests/LifeRPGUITests/testRewardChest -only-testing:LifeRPGUITests/LifeRPGUITests/testCharacterQuest test 2>&1 | grep -E "error|warning: |Test Case|Executed|\*\*|XCTAssert"
+            -only-testing:LifeRPGUITests/LifeRPGUITests/testRewardChest test 2>&1 | grep -E "error|warning: |Test Case|Executed|\*\*|XCTAssert"
       - if: always()
         run: |
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/r.xcresult" --output-path "$RUNNER_TEMP/shots" || exit 0
