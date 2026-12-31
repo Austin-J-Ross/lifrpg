@@ -27,7 +27,9 @@ The model is **SAFTE** (Hursh and others, *Aviation, Space and Environmental Med
 - **Clock** is the 24-hour cosine peaking at 18:00 plus the 12-hour harmonic offset by 3 hours.
 - **Grogginess** is up to 5 points at waking, decaying over two hours. It is skipped for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking.
 - **Caffeine** multiplies what is missing, `MP = 100 − (100 − MP) × g`, with `g = 1 / (1 + 9.86·D·e^(−0.49·e^(−1.63·D)·t))` for a dose `D` in grams and `t` hours since. That is Study A of Ramakrishnan and others (*Journal of Sleep Research* 2014). It has no absorption delay, so a drink lands at once.
-- **Mood** is the only part you report. By default very happy is +2, upset is −5 and very upset is −10, interpolated across the nine steps and adjustable under **Mental → Reminders and mood weights**.
+- **How you feel** is the part you report. By default very happy is +2, upset is −5 and very upset is −10 across the mood axis, and ±2 at the ends of the tired-to-alert axis. All are interpolated across the nine steps and adjustable under **Mental → Reminders and mood weights**.
+
+What you report on the tired-to-alert axis is also kept as a check on the model: the Sleep and MP graph marks each check-in as a gold dot against the modelled line, and the page shows the average gap over the last fortnight. The modelled figure used for that comparison leaves out what the check-in itself adds, so the two are independent. A persistent gap means either the model has your sleep wrong, or you have stopped noticing: under a run of short nights, self-reported sleepiness flattens out while performance keeps falling (Choudhary and others, 2016).
 
 Thresholds come from Williamson and Feyer (*Occupational and Environmental Medicine* 2000), who found 17 to 19 hours awake performs like a blood alcohol of 0.05%, and longer like 0.1%. Through the model those land at **80** (Strained) and **70** (Depleted). Below 80, Home shows the recovery card.
 

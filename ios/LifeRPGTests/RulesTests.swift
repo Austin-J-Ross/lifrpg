@@ -1303,6 +1303,11 @@ extension RulesTests {
         XCTAssertEqual([9, 5, 3, 1].map { CheckIn.moodPoints($0, mine) }, [6, 0, -10, -30])
         XCTAssertTrue(mine.valid)
         XCTAssertFalse(MoodWeights(happy: 2, upset: -10, veryUpset: -5).valid)
+        // How alert you say you feel is a small correction either way.
+        XCTAssertEqual([9, 7, 5, 3, 1].map { CheckIn.alertPoints($0, weights) }, [2, 1, 0, -1, -2])
+        XCTAssertEqual([9, 5, 1].map { CheckIn.alertPoints($0, MoodWeights(alert: 6)) }, [6, 0, -6])
+        XCTAssertEqual([1, 5, 9].map(CheckIn.alertnessAsPoints), [60, 80, 100])
+        XCTAssertEqual([60, 80, 100].map(CheckIn.pointsAsAlertness), [1, 5, 9])
         XCTAssertEqual([80, 79, 70, 69].map { MentalState(points: $0) }, [.clear, .strained, .strained, .depleted])
     }
 
@@ -1386,12 +1391,30 @@ extension RulesTests {
 
         // Mood moves MP by the weights, and only while it is recent.
         var upset = state
-        try upset.recordCheckIn(CheckIn(at: Rules.millis(at(20, 20, 30)), slot: .night, feeling: 1, alertness: 4))
+        try upset.recordCheckIn(CheckIn(at: Rules.millis(at(20, 20, 30)), slot: .night, feeling: 1, alertness: 5))
         XCTAssertEqual(upset.mentalReading(at: evening, calendar: calendar).points, plain - 10)
         XCTAssertEqual(upset.mentalReading(at: evening, calendar: calendar).mood, -10)
         XCTAssertEqual(upset.mentalReading(at: at(21, 12), calendar: calendar).mood, 0)
         upset.checkInLog.mood.veryUpset = -20
         XCTAssertEqual(upset.mentalReading(at: evening, calendar: calendar).points, plain - 20)
+
+        // Saying you feel wide awake is worth a couple of points, and the gap
+        // between what you say and what the model says is kept for the graph.
+        var awake = state
+        for hour in [12, 16, 20] {
+            try awake.recordCheckIn(CheckIn(at: Rules.millis(at(20, hour)), slot: .midday, feeling: 5, alertness: 9))
+        }
+        XCTAssertEqual(awake.mentalReading(at: evening, calendar: calendar).points, plain + 2)
+        XCTAssertEqual(awake.mentalReading(at: evening, calendar: calendar).mood, 2)
+        let marks = awake.reportedAgainstModel(for: at(20, 12), calendar: calendar)
+        XCTAssertEqual(marks.count, 3)
+        XCTAssertEqual(marks.map(\.reported), [100, 100, 100])
+        // The model's own figure leaves out what the check-in adds, so the two
+        // are independent.
+        XCTAssertTrue(marks.allSatisfy { $0.modelled < 100 })
+        XCTAssertEqual(awake.modelGap(at: evening, calendar: calendar)?.count, 3)
+        XCTAssertGreaterThan(awake.modelGap(at: evening, calendar: calendar)?.gap ?? 0, 0)
+        XCTAssertNil(state.modelGap(at: evening, calendar: calendar))
 
         // Quests and daily healing leave MP alone once the model is running.
         var withQuest = state

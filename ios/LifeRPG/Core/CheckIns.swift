@@ -45,6 +45,19 @@ struct CheckIn: Codable, Equatable, Identifiable {
         return Int(step.rounded())
     }
 
+    /// What how tired or alert you feel does to MP. Small either way: the model
+    /// works your sleepiness out from your sleep, and this only corrects it.
+    static func alertPoints(_ alertness: Int, _ weights: MoodWeights) -> Int {
+        Int((Double(alertness - 5) / 4 * Double(weights.alert)).rounded())
+    }
+
+    /// The nine steps of the tired-to-alert axis read as MP, so what you report
+    /// can be drawn against what the model says: 1 is 60 and 9 is 100.
+    static func alertnessAsPoints(_ alertness: Int) -> Int { 60 + (alertness - 1) * 5 }
+    static func pointsAsAlertness(_ points: Int) -> Int {
+        min(9, max(1, Int(((Double(points) - 60) / 5).rounded()) + 1))
+    }
+
     static func describeMood(_ feeling: Int) -> String {
         ["Very upset", "Upset", "Upset", "A little upset", "Neutral",
          "Fairly happy", "Happy", "Happy", "Very happy"][feeling - 1]
@@ -152,7 +165,7 @@ struct MentalReading {
     var rested: Double
     /// After caffeine.
     var alert: Double
-    /// What the latest check-in's mood added or took away.
+    /// What the latest check-in's mood and reported alertness added or took away.
     var mood: Int
     var debtMinutes: Int
     var minutesAwake: Int
@@ -198,10 +211,13 @@ struct MoodWeights: Codable, Equatable {
     var upset = -5
     /// Points at very upset.
     var veryUpset = -10
+    /// Points at fully alert, and the same taken off at fighting sleep.
+    var alert = 2
 
     static let range = -40...20
     var valid: Bool {
         Self.range.contains(happy) && Self.range.contains(upset) && Self.range.contains(veryUpset)
+            && (0...Self.range.upperBound).contains(alert)
             && happy >= 0 && upset <= 0 && veryUpset <= upset
     }
 }
@@ -354,7 +370,9 @@ extension AppState {
         // Mood resets through the day, so only a recent check-in counts.
         let recent = checkInLog.entries.filter { $0.at <= now && $0.at > now - 12 * 3_600_000 }
             .max { $0.at < $1.at }
-        let mood = recent.map { CheckIn.moodPoints($0.feeling, checkInLog.mood) } ?? 0
+        let mood = recent.map {
+            CheckIn.moodPoints($0.feeling, checkInLog.mood) + CheckIn.alertPoints($0.alertness, checkInLog.mood)
+        } ?? 0
         let points = min(100, max(DomainReading.floor, Int(alert.rounded()) + mood))
         return MentalReading(points: points, rested: rested, alert: alert, mood: mood,
                              // A reservoir unit is about a minute of sleep.
@@ -463,6 +481,41 @@ extension AppState {
             }
             return (day: day, minutes: night.reduce(0) { $0 + $1.minutes }, logged: true)
         }
+    }
+
+    /// What you reported against what the model said at that moment, for the
+    /// graph. The model's figure leaves out what the check-in itself adds, so
+    /// the two are independent.
+    func reportedAgainstModel(for day: Date? = nil, calendar: Calendar = .current)
+        -> [(at: Date, reported: Int, modelled: Int)] {
+        checkInLog.entries
+            .filter { entry in
+                guard let day else { return true }
+                return calendar.isDate(Rules.date(entry.at), inSameDayAs: day)
+            }
+            .sorted { $0.at < $1.at }
+            .map { entry in
+                let moment = Rules.date(entry.at)
+                return (at: moment,
+                        reported: CheckIn.alertnessAsPoints(entry.alertness),
+                        modelled: Int(mentalReading(at: moment, calendar: calendar).alert.rounded()))
+            }
+    }
+
+    /// How far what you feel sits from what the model says, over the window.
+    /// A large gap means the model has you wrong, or that you have stopped
+    /// noticing: under a run of short nights, self-report flattens out while
+    /// performance keeps falling.
+    func modelGap(at date: Date = Date(), calendar: Calendar = .current) -> (gap: Int, count: Int)? {
+        let from = Rules.millis(date) - Double(Fatigue.historyDays) * 86_400_000
+        let recent = checkInLog.entries.filter { $0.at > from && $0.at <= Rules.millis(date) }
+        guard recent.count >= 3 else { return nil }
+        let gaps = recent.map { entry -> Int in
+            let moment = Rules.date(entry.at)
+            return CheckIn.alertnessAsPoints(entry.alertness)
+                - Int(mentalReading(at: moment, calendar: calendar).alert.rounded())
+        }
+        return (gap: gaps.reduce(0, +) / gaps.count, count: gaps.count)
     }
 
     func validateCheckIns() throws {

@@ -50,7 +50,7 @@ struct ReleaseNote: Identifiable {
     static let all = [
         ReleaseNote(version: "1.3", date: "Dec 31, 2026", changes: [
             "MP is now modelled from your sleep. The morning check-in records the night, and naps and caffeine count too.",
-            "Check in three times a day on a grid of upset to happy and tired to alert. Mood moves MP by a few points.",
+            "Check in three times a day on a grid of upset to happy and tired to alert. Both move MP by a few points, and what you report is drawn against the model.",
             "See sleep by night and modelled MP through any day under Mental → Sleep and MP.",
             "Below 80 MP, Home suggests healing. About explains the model and what it can't do."
         ]),
@@ -96,7 +96,7 @@ struct AboutView: View {
             Section("How MP is worked out") {
                 Text("Mental points come from a published fatigue model rather than from how LifeRPG feels about your day.")
                 Text("SAFTE (Hursh and others, 2004) carries a sleep reservoir. Being awake drains it, sleep refills it faster when your body clock favours sleep and when you are further behind, and the body clock adds a swing that peaks in the early evening. The score is its effectiveness, on 0 to 100.")
-                Text("Caffeine uses the dose-response model of Ramakrishnan and others (2014), which hides part of the shortfall rather than filling it. Mood is the one part you report, and it moves MP by the amounts you set under Check-ins.")
+                Text("Caffeine uses the dose-response model of Ramakrishnan and others (2014), which hides part of the shortfall rather than filling it. How you feel is the part you report: mood, and how tired or alert you are, each moving MP by the amounts you set under Check-ins.")
                 Text("80 and 70 MP are where Williamson and Feyer (2000) found 17 and 19 hours awake perform like a blood alcohol of 0.05% and 0.1%.")
             }.listRowBackground(RPGTheme.panel)
             Section("What the model can't do") {
@@ -104,7 +104,8 @@ struct AboutView: View {
                 Text("Caffeine lands the moment you log it. A real drink takes 30 to 45 minutes to arrive, and the model was fitted to reaction-time lapses in people kept awake, not to everyday days.")
                 Text("Grogginess after waking is switched off for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking as the model does.")
                 Text("The reservoir moves slowly, so a run of short nights shows up as a few points, not a collapse. Sleep quality, alcohol, illness, caffeine tolerance, shift work and time zones are not modelled at all.")
-                Text("Nothing here is medical advice, and it was not fitted to you.")
+                Text("It was not fitted to you, which is why the Sleep and MP graph marks what you reported against the modelled line. A gap that persists means the model has you wrong, or that you have stopped noticing your own state, which is what happens under a run of short nights.")
+                Text("Nothing here is medical advice.")
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {
                 Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")

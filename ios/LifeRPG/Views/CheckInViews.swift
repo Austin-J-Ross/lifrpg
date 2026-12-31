@@ -183,25 +183,20 @@ private struct CheckInScreen: View {
         if let feeling, let alertness {
             let reading = store.state.mentalReading()
             let mood = CheckIn.moodPoints(feeling, store.state.checkInLog.mood)
+                + CheckIn.alertPoints(alertness, store.state.checkInLog.mood)
             let points = min(100, max(DomainReading.floor, Int(reading.alert.rounded()) + mood))
             VStack(spacing: 4) {
                 Text(CheckIn.describe(feeling: feeling, alertness: alertness)).foregroundStyle(RPGTheme.muted)
                 Text("\(points) MP · \(MentalState(points: points).rawValue)").font(.title3.bold())
                     .foregroundStyle(Domain.mental.meterColor).accessibilityIdentifier("checkInResult")
-                Text(mood == 0 ? "Mood changes nothing here." : "Mood \(mood > 0 ? "+" : "")\(mood) MP")
+                Text(mood == 0 ? "How you feel changes nothing here." : "How you feel \(mood > 0 ? "+" : "")\(mood) MP")
                     .font(.subheadline).foregroundStyle(RPGTheme.muted)
-                Text("The model says you'd be \(CheckIn.describeAlertness(Self.predictedAlertness(reading.points)))")
+                Text("The model says you'd be \(CheckIn.describeAlertness(CheckIn.pointsAsAlertness(Int(reading.alert.rounded()))))")
                     .font(.footnote).foregroundStyle(RPGTheme.muted)
             }
         } else {
             Text("Tap the grid where you are right now.").foregroundStyle(RPGTheme.muted)
         }
-    }
-
-    /// What the model's MP would look like on the grid's tired-to-alert axis,
-    /// so you can see whether it matches what you feel.
-    static func predictedAlertness(_ points: Int) -> Int {
-        min(9, max(1, Int(((Double(points) - 60) / 5).rounded()) + 1))
     }
 
     private func save() {
@@ -347,10 +342,11 @@ struct MoodGrid: View {
                     for row in 0..<count {
                         for column in 0..<count {
                             let box = CGRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell, width: cell, height: cell).insetBy(dx: 1.5, dy: 1.5)
-                            // Only the mood axis changes MP, so only it is shaded.
-                            let mood = CheckIn.moodPoints(column + 1, weights)
-                            let worst = Double(min(weights.veryUpset, -1))
-                            let share = 1 - min(1, Double(min(0, mood)) / worst)
+                            // Shaded by what that square does to MP.
+                            let change = CheckIn.moodPoints(column + 1, weights)
+                                + CheckIn.alertPoints(count - row, weights)
+                            let worst = Double(min(weights.veryUpset - weights.alert, -1))
+                            let share = 1 - min(1, Double(min(0, change)) / worst)
                             let chosen = feeling == column + 1 && alertness == count - row
                             context.fill(Path(roundedRect: box, cornerRadius: 5),
                                          with: .color(chosen ? RPGTheme.gold : Domain.mental.meterColor.opacity(0.08 + 0.42 * share)))
@@ -447,8 +443,22 @@ struct SleepGraph: View {
         let curve = store.state.mentalCurve(for: day)
         List {
             Section("MP on \(day.formatted(.dateTime.weekday(.wide).month().day()))") {
-                MPCurve(points: curve)
+                MPCurve(points: curve, reported: store.state.reportedAgainstModel(for: day))
                     .frame(height: 170).padding(.vertical, 6).accessibilityIdentifier("mpCurve")
+                if let gap = store.state.modelGap() {
+                    HStack {
+                        Text("You against the model")
+                        Spacer()
+                        Text(gap.gap == 0 ? "no difference" : "\(gap.gap > 0 ? "+" : "")\(gap.gap) over \(gap.count) check-ins")
+                            .monospacedDigit()
+                    }.accessibilityIdentifier("modelGap")
+                    if abs(gap.gap) >= 10 {
+                        Text(gap.gap > 0
+                             ? "You feel better than the model says. Either it has your sleep wrong, or you are better at this than it expects."
+                             : "You feel worse than the model says. Sleep you haven't logged, illness or a bad stretch would all do that.")
+                            .font(.footnote).foregroundStyle(RPGTheme.muted)
+                    }
+                }
                 if let low = curve.min(by: { $0.points < $1.points }), let last = curve.last {
                     HStack { Text("Lowest"); Spacer(); Text("\(low.points) MP at \(clock(low.at))").monospacedDigit() }
                     HStack { Text(Calendar.current.isDateInToday(day) ? "Now" : "End of day"); Spacer()
@@ -458,7 +468,7 @@ struct SleepGraph: View {
             Section("Sleep") {
                 SleepBars(nights: nights, chosen: day) { chosen = $0 }
                     .frame(height: 160).padding(.vertical, 6).accessibilityIdentifier("sleepBars")
-                Text("Tap a night to see that day. Faded bars are nights you didn't log, which the model fills in with your average.")
+                Text("Tap a night to see that day. Faded bars are nights you didn't log, which the model fills in with your average. Gold dots on the curve are how alert you said you felt.")
                     .font(.footnote).foregroundStyle(RPGTheme.muted)
             }.listRowBackground(RPGTheme.panel)
         }
@@ -468,6 +478,7 @@ struct SleepGraph: View {
 
 private struct MPCurve: View {
     let points: [(at: Date, points: Int)]
+    var reported: [(at: Date, reported: Int, modelled: Int)] = []
     private let low = 50.0, high = 100.0
 
     var body: some View {
@@ -505,6 +516,12 @@ private struct MPCurve: View {
                     if index == 0 { curve.move(to: spot) } else { curve.addLine(to: spot) }
                 }
                 context.stroke(curve, with: .color(Domain.mental.meterColor), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                // What you reported at each check-in, to compare with the line.
+                for mark in reported {
+                    let spot = CGPoint(x: x(mark.at), y: y(Double(mark.reported)))
+                    context.fill(Path(ellipseIn: CGRect(x: spot.x - 4, y: spot.y - 4, width: 8, height: 8)),
+                                 with: .color(RPGTheme.gold))
+                }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -616,6 +633,7 @@ private struct CheckInHistory: View {
                             Text(Rules.date(entry.at).formatted(date: .abbreviated, time: .shortened)).font(.headline)
                             Spacer()
                             let mood = CheckIn.moodPoints(entry.feeling, log.mood)
+                                + CheckIn.alertPoints(entry.alertness, log.mood)
                             Text(mood == 0 ? "0 MP" : "\(mood > 0 ? "+" : "")\(mood) MP")
                                 .foregroundStyle(Domain.mental.meterColor)
                         }
@@ -651,7 +669,10 @@ struct CheckInReminderSettings: View {
             } footer: {
                 Text("The morning one assumes you have just woken up and records the night. The other two just ask how you feel.")
             }.listRowBackground(RPGTheme.panel)
-            Section("What mood is worth") {
+            Section("What how you feel is worth") {
+                Stepper("Fully alert · +\(store.state.checkInLog.mood.alert) MP, fighting sleep · −\(store.state.checkInLog.mood.alert) MP",
+                        value: mood(\.alert), in: 0...MoodWeights.range.upperBound)
+                    .accessibilityIdentifier("alertWeight")
                 Stepper("Very happy · +\(store.state.checkInLog.mood.happy) MP",
                         value: mood(\.happy), in: 0...MoodWeights.range.upperBound)
                     .accessibilityIdentifier("happyWeight")
