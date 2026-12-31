@@ -1338,11 +1338,52 @@ extension LifeRPGUITests {
 
         // Tapping the body adds an ache, and the row under it clears one.
         open("logAilment")
-        XCTAssertTrue(app.buttons["logSick"].waitForExistence(timeout: 5))
+        let figure = app.descendants(matching: .any)["body3D"].firstMatch
+        XCTAssertTrue(figure.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "ailment").count, 1)
         captureScreen("HurtOrSick")
-        app.buttons["body.Left arm"].tap()
-        XCTAssertTrue(app.buttons["saveAilment"].waitForExistence(timeout: 5))
+        func touch(_ x: Double, _ y: Double) -> XCUICoordinate { figure.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func expectSheet(_ part: String) {
+            let sheet = app.buttons["saveAilment"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            XCTAssertTrue(sheet.label.contains("sore " + part), sheet.label)
+        }
+        func cancel() {
+            app.navigationBars.buttons["Cancel"].tap()
+            XCTAssertTrue(app.buttons["saveAilment"].waitForNonExistence(timeout: 5))
+        }
+        touch(0.5, 0.21).tap()
+        expectSheet("chest")
+        cancel()
+        // The organs show from the front, and a tap goes through the skin to them.
+        touch(0.508, 0.276).tap()
+        expectSheet("heart")
+        cancel()
+        // A sideways drag turns the body and leaves the page where it was.
+        let top = figure.frame.minY
+        for _ in 0..<6 where !(figure.value as? String ?? "").contains("back") {
+            touch(0.4, 0.5).press(forDuration: 0.05, thenDragTo: touch(0.7, 0.5), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue((figure.value as? String ?? "").contains("back"))
+        XCTAssertEqual(figure.frame.minY, top, accuracy: 1)
+        captureScreen("HurtBack")
+        // The same place twice opens the sheet twice.
+        for _ in 0..<2 {
+            touch(0.508, 0.276).tap()
+            expectSheet("upper back")
+            cancel()
+        }
+        // Every part is in the menu too, and choosing an organ turns the body to the front.
+        app.buttons["hurtPart"].tap()
+        app.buttons["Organs"].tap()
+        app.buttons["Liver"].tap()
+        expectSheet("liver")
+        cancel()
+        XCTAssertTrue((figure.value as? String ?? "").contains("front"))
+        app.buttons["hurtPart"].tap()
+        app.buttons["Left arm"].tap()
+        app.buttons["Left wrist"].tap()
+        expectSheet("left wrist")
         captureScreen("NewAche")
         app.buttons["saveAilment"].tap()
         XCTAssertTrue(app.buttons["saveAilment"].waitForNonExistence(timeout: 5))

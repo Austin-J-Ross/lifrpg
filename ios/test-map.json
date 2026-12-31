@@ -118,6 +118,7 @@
       "testRestDaysAndFirstWeekOfExercise",
       "testMealPlate",
       "testBodyBackup",
+      "testBodyPartsAndMesh",
       "testWeightGoalSetsCalories",
       "testOldAchesMoveOnce"
     ],
@@ -172,6 +173,8 @@
     ],
     "LifeRPG/Views/CheckInViews.swift": ["testMentalCheckIn", "testDomainShortcuts"],
     "LifeRPG/Views/BodyViews.swift": ["testPhysicalLogging", "testDomainShortcuts"],
+    "LifeRPG/Views/Body3D.swift": ["testBodyPartsAndMesh", "testPhysicalLogging"],
+    "LifeRPG/Resources/body.mesh": ["testBodyPartsAndMesh", "testPhysicalLogging"],
     "LifeRPG/Views/DomainPages.swift": ["testPhysicalLogging", "testMentalCheckIn", "testDomainShortcuts"],
     "LifeRPG/Views/StatPages.swift": ["testPhysicalLogging", "testMentalCheckIn"],
     "LifeRPG/Views/HistoryPages.swift": ["testPhysicalLogging", "testMentalCheckIn"],
