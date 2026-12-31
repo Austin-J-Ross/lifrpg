@@ -791,7 +791,7 @@ struct MentalPointsSection: View {
                 breakdown(reading.asleep ? "Asleep" : "Awake for",
                           reading.asleep ? "now" : Rules.spell(minutes: reading.minutesAwake))
             }
-            Text("Being awake empties a sleep reservoir, worth about a point of MP an hour, and sleep fills it back. Below 80 you are about as sharp as after a drink. Quests and daily healing don't change MP.")
+            Text("Being awake empties a sleep reservoir, worth about a point of MP an hour, and sleep fills it back. Below 80 is roughly where the research puts a drink or two. It is a rough guide rather than a measurement, so take it as one. Quests and daily healing don't change MP.")
                 .font(.footnote).foregroundStyle(RPGTheme.muted)
             Divider()
             VStack(spacing: 0) {

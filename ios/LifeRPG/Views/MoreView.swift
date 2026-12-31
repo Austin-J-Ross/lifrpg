@@ -96,7 +96,7 @@ struct AboutView: View {
                 } header: { Text("New in \(note.version) · \(note.date)") }
             }.listRowBackground(RPGTheme.panel)
             Section("How MP is worked out") {
-                Text("Mental points come from a published fatigue model rather than from how LifeRPG feels about your day.")
+                Text("MP is a rough, qualitative reading, not a measurement of you. It comes from a published fatigue model rather than from how LifeRPG feels about your day, but the number is a rule of thumb and nothing here is a safety check.")
                 Text("SAFTE (Hursh and others, 2004) carries a sleep reservoir. Being awake drains it, sleep refills it faster when your body clock favours sleep and when you are further behind, and the body clock adds a swing that peaks in the early evening. The score is its effectiveness, on 0 to 100.")
                 Text("Caffeine uses the dose-response model of Ramakrishnan and others (2014), which hides part of the shortfall rather than filling it. How you feel is the part you report: mood, and how tired or alert you are, each moving MP by the amounts you set under Check-ins.")
                 Text("80 and 70 MP are where Williamson and Feyer (2000) found 17 and 19 hours awake perform like a blood alcohol of 0.05% and 0.1%.")
@@ -107,7 +107,7 @@ struct AboutView: View {
                 Text("Grogginess after waking is switched off for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking as the model does.")
                 Text("The reservoir moves slowly, so a run of short nights shows up as a few points, not a collapse. Sleep quality, alcohol, illness, caffeine tolerance, shift work and time zones are not modelled at all.")
                 Text("It was not fitted to you, which is why the Sleep and MP graph marks what you reported against the modelled line. A gap that persists means the model has you wrong, or that you have stopped noticing your own state, which is what happens under a run of short nights.")
-                Text("Nothing here is medical advice.")
+                Text("Nothing here is medical advice, and no number here should decide whether you drive, work or anything else that matters.")
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {
                 Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")

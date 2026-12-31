@@ -200,9 +200,9 @@ enum MentalState: String {
     }
     var advice: String {
         switch self {
-        case .clear: "Good for big decisions and hard problems."
-        case .strained: "Like a drink or two. Hold off on big decisions if you can."
-        case .depleted: "Sleep first. Leave big decisions for later."
+        case .clear: "A good stretch for hard problems."
+        case .strained: "Roughly a drink or two, going by the research."
+        case .depleted: "A long way down. Sleep is what fixes this."
         }
     }
     var reason: String {
