@@ -268,17 +268,24 @@ extension AppState {
         let from = now - Double(Fatigue.historyDays) * 86_400_000
         var spans = checkInLog.sleep.filter { $0.end > from && $0.start < now }
             .map { (start: max($0.start, from), end: min($0.end, now)) }
+        let logged = checkInLog.sleep.filter { !$0.isNap }
         let wakeMinute = checkInLog.reminders.morning
         let assumed = Double(averageSleep(at: date) ?? Fatigue.assumedNight)
         for day in 0...Fatigue.historyDays {
             guard let midnight = calendar.date(byAdding: .day, value: -day, to: calendar.startOfDay(for: date)) else { continue }
             let wake = Rules.millis(midnight) + Double(wakeMinute) * 60_000
-            guard wake <= now else { continue }
             let start = wake - assumed * 60_000
+            guard start < now else { continue }
             guard start > from - assumed * 60_000 else { continue }
-            if spans.contains(where: { $0.start < wake && $0.end > start }) { continue }
+            // A night you recorded replaces the assumed one. A nap does not:
+            // it only shortens it, so that a morning nap can't erase the night.
+            if logged.contains(where: { $0.start < wake && $0.end > start }) { continue }
             if checkInLog.awake.contains(where: { calendar.isDate(Rules.date($0), inSameDayAs: midnight) }) { continue }
-            spans.append((start: max(start, from), end: wake))
+            // Before your usual wake time, the night is assumed to be running.
+            var end = min(wake, now)
+            for nap in spans where nap.start < end && nap.end > start { end = min(end, nap.start) }
+            guard end > max(start, from) else { continue }
+            spans.append((start: max(start, from), end: end))
         }
         return spans.sorted { $0.start < $1.start }
     }
@@ -296,6 +303,7 @@ extension AppState {
         var asleep = false
         var moment = from
         while moment < now {
+            let step = min(Fatigue.stepMinutes, (now - moment) / 60_000)
             // Does this step fall inside a sleep span?
             while index < spans.count, spans[index].end <= moment { index += 1 }
             let sleeping = index < spans.count && spans[index].start <= moment
@@ -304,16 +312,16 @@ extension AppState {
                 if !asleep { minutesAsleep = 0 }
                 let clock = Fatigue.sleepPropensity * -Fatigue.circadian(hour)
                 let fill = min(Fatigue.fastestFill, clock + Fatigue.debtFill * (Fatigue.capacity - reservoir))
-                reservoir = min(Fatigue.capacity, reservoir + max(0, fill) * Fatigue.stepMinutes)
-                minutesAsleep += Fatigue.stepMinutes
+                reservoir = min(Fatigue.capacity, reservoir + max(0, fill) * step)
+                minutesAsleep += step
                 minutesAwake = 0
             } else {
                 if asleep { lastSleepMinutes = minutesAsleep; minutesAwake = 0 }
-                reservoir = max(0, reservoir - Fatigue.drainPerMinute * Fatigue.stepMinutes)
-                minutesAwake += Fatigue.stepMinutes
+                reservoir = max(0, reservoir - Fatigue.drainPerMinute * step)
+                minutesAwake += step
             }
             asleep = sleeping
-            moment += Fatigue.stepMinutes * 60_000
+            moment += max(step, 0.001) * 60_000
         }
         if asleep { lastSleepMinutes = minutesAsleep }
 
