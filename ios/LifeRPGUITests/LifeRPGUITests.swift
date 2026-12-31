@@ -1348,6 +1348,9 @@ extension LifeRPGUITests {
         open("ailmentBetter")
         XCTAssertTrue(app.buttons["ailmentBetter"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "ailment").count, 1)
+        // What cleared up stays in the record.
+        XCTAssertTrue(app.buttons["pastAilment"].waitForExistence(timeout: 5))
+        captureScreen("PastAches")
         app.navigationBars.buttons.firstMatch.tap()
 
         // A pound a week less is 500 calories a day less.

@@ -53,7 +53,7 @@ struct ReleaseNote: Identifiable {
             "Set a target weight and a pace under Physical → Stats. They work out your calories a day, and your food targets follow.",
             "The Food tile and the meal screen show the day’s calories against that number. Going over doesn’t cost HP.",
             "History shows one chart at a time over 28 days. Tap a day to see or delete what you logged, and MP through that day.",
-            "Aches from the old body map moved to Hurt or sick. The journal, Daily HP and Daily MP are gone, and what you wrote there stays in your backups."
+            "Injuries and illnesses are now status effects that no longer change HP. Hurt or sick keeps the dates and your notes for a doctor, and shows what cleared up. Aches from the old body map moved there. The journal, Daily HP and Daily MP are gone, and what you wrote there stays in your backups."
         ]),
         ReleaseNote(version: "1.4", date: "Dec 31, 2026", changes: [
             "HP now comes from what you eat and how much you move over the last 28 days, once you log something. Quests and daily healing stop changing it.",
@@ -128,7 +128,7 @@ struct AboutView: View {
                 Text("Exercise uses the activity points of Life’s Essential 8 from the American Heart Association, where 150 moderate minutes a week is full marks. Effort of 5 or 6 out of 10 counts once, 7 or more counts double, and less than 5 doesn’t count.")
                 Text("Food uses the parts of the Healthy Eating Index 2020 that the five foods can show, scaled to 100. The 2023 energy equations of the US National Academies turn your age, sex, height and weight into daily amounts, for an inactive adult.")
                 Text("A weight goal changes those calories by 500 a day for each pound a week. That overestimates a long diet, because a lighter body needs less, so update your weight now and then. The app won’t suggest less than 1,500 calories for men or 1,200 for women.")
-                Text("An injury or illness locks a share of the bar, using Global Burden of Disease weights. The leg weights stand for every body part. Rest days while hurt or sick are left out of the exercise average.")
+                Text("Injuries and illnesses are status effects. They are a record for you and a doctor and don’t change HP, so days spent resting still count as days without exercise.")
             }.listRowBackground(RPGTheme.panel)
             Section("What HP can’t do") {
                 Text("It is a long-term score, not a daily readiness score, so it can’t tell you whether to train hard today.")

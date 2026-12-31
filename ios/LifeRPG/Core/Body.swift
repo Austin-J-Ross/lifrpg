@@ -112,7 +112,8 @@ enum BodyPart: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// An injury, or an illness when it has no body part.
+/// An injury, or an illness when it has no body part. It is a status effect
+/// kept as a record, for you and a doctor. It never moves HP.
 struct Ailment: Codable, Equatable, Identifiable {
     enum Level: Int, Codable, CaseIterable, Identifiable {
         case nags = 1, limits, stops
@@ -131,16 +132,6 @@ struct Ailment: Codable, Equatable, Identifiable {
             case .stops: "No training until it’s better"
             }
         }
-        /// Global Burden of Disease 2013 disability weights: mild, moderate and
-        /// severe acute illness, and the same for leg problems. The leg weights
-        /// stand for every body part.
-        func lock(sick: Bool) -> Double {
-            switch self {
-            case .nags: sick ? 0.006 : 0.023
-            case .limits: sick ? 0.051 : 0.079
-            case .stops: sick ? 0.133 : 0.165
-            }
-        }
     }
     var id = UUID().uuidString
     var name: String
@@ -152,7 +143,6 @@ struct Ailment: Codable, Equatable, Identifiable {
     var note: String? = nil
 
     var sick: Bool { part == nil }
-    var lock: Double { level.lock(sick: sick) }
     func active(at moment: Double) -> Bool { from <= moment && until.map { $0 > moment } ?? true }
     var valid: Bool {
         !id.isEmpty && (1...40).contains(name.count) && Rules.plausible(from) && (note?.count ?? 0) <= 500
@@ -373,22 +363,18 @@ struct PhysicalReading {
     var weeklyMinutes: Double
     /// Each food's share of its marks, 0 to 1.
     var foods: [Food: Double]
-    /// The share of the bar that injuries and illness close off.
-    var lock: Double
 
-    /// The two halves averaged, before the lock.
+    /// The two halves averaged.
     var base: Double {
         let halves = [food, exercise].compactMap { $0 }
         return halves.isEmpty ? 100 : halves.reduce(0, +) / Double(halves.count)
     }
-    var points: Int { max(DomainReading.floor, Int((base * (1 - lock)).rounded())) }
+    var points: Int { max(DomainReading.floor, Int(base.rounded())) }
     var state: PhysicalState { PhysicalState(points: points) }
-    /// What the lock costs, so that the drawer adds up to the number shown.
-    var lockedPoints: Int { max(0, Int(base.rounded()) - points) }
 
     /// The one thing that would raise HP most.
     var advice: String {
-        if base > 97 { return lock > 0 ? "Healing up is all that’s left." : "Keep doing this." }
+        if base > 97 { return "Keep doing this." }
         guard food != nil || exercise != nil else { return "Log a meal or some exercise to start." }
         var gains: [(String, Double)] = []
         if let exercise { gains.append(("More exercise would raise it most.", 100 - exercise)) }
@@ -408,8 +394,8 @@ extension AppState {
         get { bodyLog ?? BodyLog() }
         set { bodyLog = newValue }
     }
-    /// From the first meal, workout or injury on, HP comes from the model.
-    var tracksPhysical: Bool { !(bodyLog?.isEmpty ?? true) }
+    /// From the first meal or workout on, HP comes from the model.
+    var tracksPhysical: Bool { !body.meals.isEmpty || !body.workouts.isEmpty }
     var measures: BodyMeasures { BodyMeasures(stats: physical?.stats ?? [:]) }
     var caloriePlan: CaloriePlan { CaloriePlan(stats: physical?.stats ?? [:]) }
     var foodTargets: [Food: Int] { Fitness.targets(calories: caloriePlan.calories) }
@@ -421,7 +407,6 @@ extension AppState {
         let today = calendar.startOfDay(for: date)
         let first = calendar.date(byAdding: .day, value: 1 - Fitness.days, to: today) ?? today
         let from = Rules.millis(first)
-        let lock = 1 - body.ailments.filter { $0.active(at: now) }.reduce(1.0) { $0 * (1 - $1.lock) }
 
         // Food: amounts added up over the days you logged, against the
         // calories you are meant to eat on them. Today is judged on what you have eaten so far,
@@ -440,39 +425,27 @@ extension AppState {
             food = Fitness.foodScore(marks)
         }
 
-        // Exercise: a weekly average since you started logging it. Days spent
-        // hurt or sick are left out unless you trained on them.
+        // Exercise: a weekly average since you started logging it.
         var weekly = 0.0, exercise: Double?
         if let started = body.workouts.map(\.at).filter({ $0 <= now }).min() {
             var minutes: [Date: Int] = [:]
             for workout in body.workouts where workout.at >= from && workout.at <= now {
                 minutes[calendar.startOfDay(for: Rules.date(workout.at)), default: 0] += workout.credited
             }
-            var counted = 0, elapsed = 0, day = max(first, calendar.startOfDay(for: Rules.date(started)))
-            while day <= today {
-                let next = calendar.date(byAdding: .day, value: 1, to: day) ?? date.addingTimeInterval(86_400)
-                let resting = body.ailments.contains {
-                    $0.from < min(Rules.millis(next), now + 1) && ($0.until ?? .infinity) > Rules.millis(day)
-                }
-                if minutes[day] != nil || !resting { counted += 1 }
-                elapsed += 1
-                day = next
-            }
             // The first week counts as a whole week, so that one session on the
             // first day doesn't read as one every day.
-            counted += max(0, 7 - elapsed)
-            if counted > 0 {
-                weekly = Double(minutes.values.reduce(0, +)) / Double(counted) * 7
-                exercise = Fitness.exerciseScore(weekly: weekly)
-            }
+            let since = max(first, calendar.startOfDay(for: Rules.date(started)))
+            let counted = max(7, (calendar.dateComponents([.day], from: since, to: today).day ?? 0) + 1)
+            weekly = Double(minutes.values.reduce(0, +)) / Double(counted) * 7
+            exercise = Fitness.exerciseScore(weekly: weekly)
         }
-        return PhysicalReading(food: food, exercise: exercise, weeklyMinutes: weekly, foods: foods, lock: lock)
+        return PhysicalReading(food: food, exercise: exercise, weeklyMinutes: weekly, foods: foods)
     }
 
     /// HP at the end of each of the last 28 days, and now. Days before the
     /// first entry are left out.
     func physicalCurve(at date: Date = Date(), calendar: Calendar = .current) -> [(day: Date, points: Int)] {
-        let entries = body.meals.map(\.at) + body.workouts.map(\.at) + body.ailments.map(\.from)
+        let entries = body.meals.map(\.at) + body.workouts.map(\.at)
         guard let started = entries.min() else { return [] }
         let today = calendar.startOfDay(for: date)
         return (0..<Fitness.days).reversed().compactMap { back in
@@ -524,6 +497,11 @@ extension AppState {
         body.ailments.filter { $0.active(at: Rules.millis(date)) }.sorted { $0.from > $1.from }
     }
 
+    /// What has cleared up, newest first.
+    func pastAilments(at date: Date = Date()) -> [Ailment] {
+        body.ailments.filter { $0.until.map { $0 <= Rules.millis(date) } ?? false }.sorted { $0.from > $1.from }
+    }
+
     // MARK: - Recording
 
     mutating func recordMeal(_ meal: Meal) throws {
@@ -539,8 +517,6 @@ extension AppState {
     mutating func recordAilment(_ ailment: Ailment) throws {
         guard ailment.valid else { throw SaveError.invalid("Give it a name of up to 40 characters.") }
         body.ailments.append(ailment)
-        // A new problem should show the recovery card again.
-        domainHealth?.domains[Domain.physical.rawValue]?.recoveryDismissed = nil
     }
 
     /// Changes an injury or illness that is already logged.

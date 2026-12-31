@@ -19,7 +19,6 @@ extension View {
 private struct PointsPanel<Detail: View>: View {
     let domain: Domain
     let points: Int
-    var locked = 0.0
     let state: String
     let advice: String
     @ViewBuilder let detail: Detail
@@ -29,7 +28,7 @@ private struct PointsPanel<Detail: View>: View {
     var body: some View {
         let name = domain.rawValue.lowercased()
         VStack(alignment: .leading, spacing: 10) {
-            PointsBar(domain: domain, points: points, locked: locked).accessibilityIdentifier(name + "Points")
+            PointsBar(domain: domain, points: points).accessibilityIdentifier(name + "Points")
             HStack(alignment: .top, spacing: 10) {
                 (Text(state.isEmpty ? "" : state + ". ").bold().foregroundColor(RPGTheme.gold)
                     + Text(advice).foregroundColor(RPGTheme.muted))
@@ -146,7 +145,7 @@ struct PhysicalPage: View {
         let state = store.state, reading = state.physicalReading(), tracked = state.tracksPhysical
         ScrollView {
             VStack(spacing: 20) {
-                PointsPanel(domain: .physical, points: state.reading(.physical).hp, locked: tracked ? reading.lock : 0,
+                PointsPanel(domain: .physical, points: state.reading(.physical).hp,
                             state: tracked ? reading.state.rawValue : "",
                             advice: tracked ? reading.advice : "Log a meal or some exercise, and HP starts to follow it.") {
                     detail(reading, tracked: tracked)
@@ -174,9 +173,6 @@ struct PhysicalPage: View {
                 DetailLine("Exercise", reading.exercise.map { "\(Int($0.rounded()))" } ?? "Not logged")
                 if reading.food != nil && reading.exercise != nil {
                     DetailLine("The two averaged", "\(Int(reading.base.rounded()))")
-                }
-                if reading.lock > 0 {
-                    DetailLine(problems + ", until it clears", "−\(reading.lockedPoints)", tint: RPGTheme.damage)
                 }
             }
         }

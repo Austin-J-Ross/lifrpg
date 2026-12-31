@@ -227,8 +227,6 @@ struct PointsBar: View {
     let domain: Domain
     let points: Int
     var showsLabel = true
-    /// The share of the bar, at its far end, that an injury closes off.
-    var locked = 0.0
 
     var body: some View {
         HStack(spacing: 10) {
@@ -240,17 +238,6 @@ struct PointsBar: View {
             }
             ZStack {
                 MeterTrack().fill(.black.opacity(0.65))
-                if locked > 0 {
-                    Canvas { context, size in
-                        let start = size.width * (1 - locked)
-                        context.clip(to: Path(CGRect(x: start, y: 0, width: size.width - start, height: size.height)))
-                        for x in stride(from: start - size.height, to: size.width, by: 5) {
-                            var stripe = Path()
-                            stripe.move(to: CGPoint(x: x, y: size.height)); stripe.addLine(to: CGPoint(x: x + size.height, y: 0))
-                            context.stroke(stripe, with: .color(RPGTheme.damage), lineWidth: 2)
-                        }
-                    }.clipShape(MeterTrack())
-                }
                 MeterTrack(fraction: CGFloat(min(100, max(0, points))) / 100).fill(domain.meterColor.gradient)
                 MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
             }.frame(height: 13)
@@ -261,7 +248,7 @@ struct PointsBar: View {
         .frame(minHeight: 24)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(domain.rawValue) health")
-        .accessibilityValue("\(points) of 100 \(domain.points)" + (locked > 0 ? ", part of the bar is locked" : ""))
+        .accessibilityValue("\(points) of 100 \(domain.points)")
     }
 }
 
@@ -1128,7 +1115,7 @@ private struct HealingEditor: View {
                 }
                 if !store.state.questDomains.contains(domain) {
                     Section("Healing") {
-                        Text(domain == .physical ? "This won't change HP by itself. HP comes from food, exercise and what hurts."
+                        Text(domain == .physical ? "This won't change HP by itself. HP comes from food and exercise."
                              : "This won't change MP by itself. Check in afterward to see if it helped.")
                             .font(.footnote).foregroundStyle(RPGTheme.muted)
                     }
@@ -1174,12 +1161,21 @@ private struct StatusEffects: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let effects = store.state.activeEffects(at: context.date)
+            let effects = store.state.activeEffects(at: context.date), problems = store.state.ailments(at: context.date)
             VStack(alignment: .leading, spacing: 10) {
                 Text("Status effects").font(.custom("Georgia", size: 21, relativeTo: .headline))
                     .foregroundStyle(RPGTheme.gold).accessibilityAddTraits(.isHeader)
-                if effects.isEmpty {
+                if effects.isEmpty && problems.isEmpty {
                     Text("No active effects").font(.subheadline).foregroundStyle(RPGTheme.muted)
+                }
+                if !problems.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(problems) { problem in
+                            if problem.id != problems.first?.id { Divider() }
+                            NavigationLink { AilmentPage() } label: { AilmentRow(problem: problem) }
+                                .buttonStyle(.plain).accessibilityIdentifier("activeAilment")
+                        }
+                    }.padding(.horizontal, 14).metalPanel()
                 }
                 ForEach(effects) { effect in
                     HStack(spacing: 12) {

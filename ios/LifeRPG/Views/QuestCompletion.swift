@@ -55,7 +55,7 @@ struct QuestCompletion: View {
             let hp = store.state.reading(domain).hp
             if store.state.questDomains.contains(domain) {
                 Text("\(domain.rawValue) · \(hp) → \(min(100, hp + size.healingHP)) \(domain.points)")
-            } else { Text(domain == .physical ? "HP comes from food, exercise and what hurts, so this won't change it."
+            } else { Text(domain == .physical ? "HP comes from food and exercise, so this won't change it."
                             : "Check in afterward to see if it helped your MP.") }
         }
     }
