@@ -763,6 +763,11 @@ struct MentalPointsSection: View {
                 Button { adding = .sleep } label: {
                     StatRow(name: "Log sleep", value: lastNight, icon: "bed.double", tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("logSleepHere")
+                Divider()
+                Button { opening = .graph } label: {
+                    StatRow(name: "Sleep and MP", value: averageSleep, icon: "chart.xyaxis.line",
+                            tint: Domain.mental.meterColor)
+                }.buttonStyle(.plain).accessibilityIdentifier("sleepAndMP")
             }.padding(.horizontal, 14).metalPanel()
         }
     }
@@ -790,11 +795,6 @@ struct MentalPointsSection: View {
                 .font(.footnote).foregroundStyle(RPGTheme.muted)
             Divider()
             VStack(spacing: 0) {
-                Button { opening = .graph } label: {
-                    StatRow(name: "Sleep and MP", value: averageSleep, icon: "chart.xyaxis.line",
-                            tint: Domain.mental.meterColor)
-                }.buttonStyle(.plain).accessibilityIdentifier("sleepAndMP")
-                Divider()
                 Button { adding = .nap } label: {
                     StatRow(name: "Log a nap", value: naps, icon: "powersleep", tint: Domain.mental.meterColor)
                 }.buttonStyle(.plain).accessibilityIdentifier("logNapHere")
@@ -997,6 +997,7 @@ struct CheckInLinks: View {
     @State private var loggingSleep = false
     @State private var loggingDrink = false
     @State private var openingReminders = false
+    @State private var openingGraph = false
 
     var body: some View {
         Section {
@@ -1015,6 +1016,11 @@ struct CheckInLinks: View {
                         StatRow(name: "Log sleep", value: "", icon: "bed.double", tint: Domain.mental.meterColor)
                     }.buttonStyle(.plain).accessibilityIdentifier("logSleep")
                     Divider()
+                    Button { openingGraph = true } label: {
+                        StatRow(name: "Sleep and MP", value: "", icon: "chart.xyaxis.line",
+                                tint: Domain.mental.meterColor)
+                    }.buttonStyle(.plain).accessibilityIdentifier("sleepAndMP")
+                    Divider()
                     Button { openingReminders = true } label: {
                         StatRow(name: "Reminders and what feelings are worth", value: "",
                                 icon: "bell", tint: Domain.mental.meterColor)
@@ -1028,6 +1034,7 @@ struct CheckInLinks: View {
             .sheet(isPresented: $loggingSleep) { SleepSheet().environmentObject(store) }
             .sheet(isPresented: $loggingDrink) { DrinkSheet().environmentObject(store) }
             .navigationDestination(isPresented: $openingReminders) { CheckInReminderSettings() }
+            .navigationDestination(isPresented: $openingGraph) { SleepGraph() }
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
