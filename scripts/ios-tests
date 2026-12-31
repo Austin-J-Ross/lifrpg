@@ -207,8 +207,7 @@ def xcodebuild(selected, extra):
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    text=True, errors='replace')
     except FileNotFoundError:
-        sys.exit('xcodebuild was not found. Run this on a Mac with Xcode, or push to a draft pull request, '
-                 'where GitHub runs the affected tests.')
+        sys.exit('xcodebuild was not found. The iPhone tests run only on a Mac with Xcode.')
     output = []
     for line in process.stdout:
         output.append(line)
@@ -267,13 +266,12 @@ def full(args, extra):
     if not args.feature_done:
         sys.exit('The full suite is for a finished feature. Use `scripts/ios-tests affected` while working, '
                  'or add --feature-done when it is finished.')
-    if not os.environ.get('GITHUB_ACTIONS'):
-        if state.get('full') == tree:
-            print('The full suite already passed on this exact code. Nothing to run.')
-            return 0
-        if state.get('tested') != tree or state.get('failed'):
-            sys.exit('The affected tests have not passed on the current code yet. '
-                     'Run `scripts/ios-tests affected` first.')
+    if state.get('full') == tree:
+        print('The full suite already passed on this exact code. Nothing to run.')
+        return 0
+    if state.get('tested') != tree or state.get('failed'):
+        sys.exit('The affected tests have not passed on the current code yet. '
+                 'Run `scripts/ios-tests affected` first.')
     tests = {test for _, functions in all_tests().values() for test, _, _, _ in functions if test}
     return run(tests, extra, state, tree, whole=True)
 

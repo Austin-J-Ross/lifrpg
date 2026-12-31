@@ -71,7 +71,6 @@ class Runner(unittest.TestCase):
         if os.path.exists(log):
             os.remove(log)
         env = dict(os.environ, PATH=os.path.join(self.root, 'bin') + os.pathsep + os.environ['PATH'], LOG=log, BAD=bad)
-        env.pop('GITHUB_ACTIONS', None)
         result = subprocess.run(['python3', os.path.join(self.root, 'scripts/ios-tests')] + list(args),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
         ran = read(log).split() if os.path.exists(log) else []
