@@ -534,7 +534,13 @@ struct SleepSheet: View {
         }.buttonStyle(.bordered).padding(.vertical, 4)
     }
 
-    private var times: some View {
+    @ViewBuilder private var times: some View {
+        if let answered = answer {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(answered).font(.headline).accessibilityIdentifier("nightLength")
+                Text("Saving times below replaces that.").font(.footnote).foregroundStyle(RPGTheme.muted)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(14).metalPanel()
+        }
         VStack(alignment: .leading, spacing: 10) {
             DatePicker("Fell asleep", selection: Binding(get: { fellAsleep }, set: {
                 fellAsleep = CheckIn.before(wokeUp, $0)
@@ -547,6 +553,19 @@ struct SleepSheet: View {
                 .foregroundStyle(usable ? RPGTheme.ink : RPGTheme.damage)
                 .accessibilityIdentifier("nightLength")
         }.padding(14).metalPanel()
+    }
+
+    /// What is already recorded for this night, where it isn't a stretch of
+    /// sleep: the night you said you spent awake, or the one you didn't know.
+    private var answer: String? {
+        let calendar = Calendar.current
+        if store.state.checkInLog.awake.contains(where: { calendar.isDate(Rules.date($0), inSameDayAs: morning) }) {
+            return "You recorded no sleep that night."
+        }
+        if store.state.checkInLog.unknown.contains(where: { calendar.isDate(Rules.date($0), inSameDayAs: morning) }) {
+            return "You didn't know that night, so the model assumed your average."
+        }
+        return nil
     }
 
     private var label: String {
@@ -616,14 +635,22 @@ struct SignalRow: View {
                 let cell = area.size.width / Double(count)
                 HStack(alignment: .bottom, spacing: gap) {
                     ForEach(CheckIn.scale, id: \.self) { step in
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(paint(step))
-                            .frame(height: area.size.height * (0.32 + 0.68 * Double(step - 1) / Double(count - 1)))
+                        Button { value = step } label: {
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(paint(step))
+                                .frame(height: area.size.height * (0.32 + 0.68 * Double(step - 1) / Double(count - 1)))
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHidden(true)
                     }
                 }
                 .frame(width: area.size.width, height: area.size.height, alignment: .bottom)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { touch in
+                // Sideways only, and alongside the scroll rather than instead
+                // of it, so a scroll that starts on the row still scrolls.
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { touch in
+                    guard abs(touch.translation.width) > abs(touch.translation.height) else { return }
                     let step = min(count, max(1, Int(touch.location.x / cell) + 1))
                     if step != value { value = step }
                 })
@@ -868,47 +895,61 @@ struct SleepGraph: View {
         let nights = store.state.sleepByNight()
         let day = chosen ?? nights.last?.day ?? Calendar.current.startOfDay(for: Date())
         let curve = store.state.mentalCurve(for: day)
-        List {
-            Section("MP on \(day.formatted(.dateTime.weekday(.wide).month().day()))") {
-                MPCurve(points: curve, reported: store.state.reportedAgainstModel(for: day))
-                    .frame(height: 170).padding(.vertical, 6).accessibilityIdentifier("mpCurve")
-                if let gap = store.state.modelGap() {
-                    HStack {
-                        Text("You against the model")
-                        Spacer()
-                        Text(gap.gap == 0 ? "no difference" : "\(gap.gap > 0 ? "+" : "")\(gap.gap) over \(gap.count) check-ins")
-                            .monospacedDigit()
-                    }.accessibilityIdentifier("modelGap")
-                    if abs(gap.gap) >= 10 {
-                        Text(gap.gap > 0
-                             ? "You feel better than the model says. Either it has your sleep wrong, or you are better at this than it expects."
-                             : "You feel worse than the model says. Sleep you haven't logged, illness or a bad stretch would all do that.")
+        let drinks = store.state.caffeine(on: day)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    PanelHeading(day.formatted(.dateTime.weekday(.wide).month().day()))
+                    VStack(alignment: .leading, spacing: 10) {
+                        MPCurve(points: curve, reported: store.state.reportedAgainstModel(for: day))
+                            .frame(height: 170).accessibilityIdentifier("mpCurve")
+                        Text("MP from caffeine").font(.caption).foregroundStyle(RPGTheme.muted)
+                        CaffeineCurve(points: store.state.caffeineCurve(for: day), drinks: drinks)
+                            .frame(height: 96).accessibilityIdentifier("caffeineCurve")
+                        Text(drinks.isEmpty ? "No caffeine logged that day."
+                             : drinks.map { "\($0.drink) \($0.milligrams) mg at \(clock(Rules.date($0.at)))" }
+                                .joined(separator: " · "))
                             .font(.footnote).foregroundStyle(RPGTheme.muted)
-                    }
+                    }.padding(16).metalPanel()
                 }
-                let drinks = store.state.caffeine(on: day)
-                Text("MP from caffeine").font(.caption).foregroundStyle(RPGTheme.muted)
-                CaffeineCurve(points: store.state.caffeineCurve(for: day), drinks: drinks)
-                    .frame(height: 96).padding(.vertical, 6).accessibilityIdentifier("caffeineCurve")
-                if drinks.isEmpty {
-                    Text("No caffeine logged that day.").font(.footnote).foregroundStyle(RPGTheme.muted)
-                } else {
-                    Text(drinks.map { "\($0.drink) \($0.milligrams) mg at \(clock(Rules.date($0.at)))" }
-                        .joined(separator: " · "))
-                        .font(.footnote).foregroundStyle(RPGTheme.muted)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    PanelHeading("That day")
+                    VStack(spacing: 0) {
+                        if let low = curve.min(by: { $0.points < $1.points }), let last = curve.last {
+                            StatRow(name: "Lowest", value: "\(low.points) MP at \(clock(low.at))", showsChevron: false)
+                            Divider()
+                            StatRow(name: Calendar.current.isDateInToday(day) ? "Now" : "End of day",
+                                    value: "\(last.points) MP", showsChevron: false)
+                            Divider()
+                        }
+                        if let gap = store.state.modelGap() {
+                            StatRow(name: "You against the model",
+                                    value: gap.gap == 0 ? "no difference"
+                                        : "\(gap.gap > 0 ? "+" : "")\(gap.gap) over \(gap.count) check-ins",
+                                    showsChevron: false)
+                                .accessibilityIdentifier("modelGap")
+                            if abs(gap.gap) >= 10 {
+                                Text(gap.gap > 0
+                                     ? "You feel better than the model says. Either it has your sleep wrong, or you are better at this than it expects."
+                                     : "You feel worse than the model says. Sleep you haven't logged, illness or a bad stretch would all do that.")
+                                    .font(.footnote).foregroundStyle(RPGTheme.muted)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
+                            }
+                        }
+                    }.padding(.horizontal, 14).metalPanel()
                 }
-                if let low = curve.min(by: { $0.points < $1.points }), let last = curve.last {
-                    HStack { Text("Lowest"); Spacer(); Text("\(low.points) MP at \(clock(low.at))").monospacedDigit() }
-                    HStack { Text(Calendar.current.isDateInToday(day) ? "Now" : "End of day"); Spacer()
-                        Text("\(last.points) MP").monospacedDigit() }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    PanelHeading("Sleep")
+                    VStack(alignment: .leading, spacing: 10) {
+                        SleepBars(nights: nights, chosen: day) { chosen = $0 }
+                            .frame(height: 160).accessibilityIdentifier("sleepBars")
+                        Text("Tap a night to see that day. Faded bars are nights you didn't log, which the model fills in with your average. Gold dots on the MP line are how alert you said you felt.")
+                            .font(.footnote).foregroundStyle(RPGTheme.muted)
+                    }.padding(16).metalPanel()
                 }
-            }.listRowBackground(RPGTheme.panel)
-            Section("Sleep") {
-                SleepBars(nights: nights, chosen: day) { chosen = $0 }
-                    .frame(height: 160).padding(.vertical, 6).accessibilityIdentifier("sleepBars")
-                Text("Tap a night to see that day. Faded bars are nights you didn't log, which the model fills in with your average. Gold dots on the curve are how alert you said you felt.")
-                    .font(.footnote).foregroundStyle(RPGTheme.muted)
-            }.listRowBackground(RPGTheme.panel)
+            }.padding(18).foregroundStyle(RPGTheme.ink)
         }
         .rpgPage().navigationTitle("Sleep and MP").navigationBarTitleDisplayMode(.inline)
     }

@@ -371,14 +371,17 @@ struct PanelHeading: View {
 struct StatRow: View {
     let name: String
     let value: String
-    let icon: String
+    /// Empty leaves the icon column out, for rows that are all alike.
+    var icon: String = ""
     var tint: Color = RPGTheme.gold
     var showsChevron = true
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
+            if !icon.isEmpty {
+                Image(systemName: icon).foregroundStyle(tint).frame(width: 22).accessibilityHidden(true)
+            }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
                 AnyLayout(HStackLayout(spacing: 8))
             layout {

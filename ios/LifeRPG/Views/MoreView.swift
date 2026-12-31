@@ -296,12 +296,21 @@ struct StatsView: View {
             }
             if kind == .physical {
                 Section {
-                    PortraitView(profile: store.state.profile, size: 110).frame(maxWidth: .infinity)
-                    Picker("Units", selection: $units) { Text("Imperial").tag("imperial"); Text("Metric").tag("metric") }
-                        .onChange(of: units) { _, value in store.change { state in
-                            var p = state.physical ?? PhysicalProfile(); p.units = value; state.physical = p
-                        } }
+                    VStack(spacing: 12) {
+                        PortraitView(profile: store.state.profile, size: 110).frame(maxWidth: .infinity)
+                        Picker("Units", selection: $units) { Text("Imperial").tag("imperial"); Text("Metric").tag("metric") }
+                            .pickerStyle(.segmented)
+                            .onChange(of: units) { _, value in store.change { state in
+                                var p = state.physical ?? PhysicalProfile(); p.units = value; state.physical = p
+                            } }
+                    }
+                    .padding(16).metalPanel()
+                    .padding(.vertical, 4)
+                    .foregroundStyle(RPGTheme.ink)
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                .listRowSeparator(.hidden)
             }
             if kind == .life {
                 Section {
@@ -327,24 +336,36 @@ struct StatsView: View {
                 }
             }
             if kind != .life {
-                Section("Status log") {
-                    Button("Add log", systemImage: "plus") { logTitle = ""; logMessage = ""; logging = true }
-                    if kind == .physical {
-                        ForEach(store.state.physical?.statuses ?? []) { log in
-                            VStack(alignment: .leading) {
-                                Text(log.section).font(.headline); Text(log.message)
-                                Text(Rules.date(log.at), style: .date).font(.caption).foregroundStyle(.secondary)
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PanelHeading("Status log")
+                        VStack(spacing: 0) {
+                            Button { logTitle = ""; logMessage = ""; logging = true } label: {
+                                Label("Add log", systemImage: "plus").font(.subheadline.bold())
+                                    .foregroundStyle(RPGTheme.gold)
+                                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if kind == .physical {
+                                ForEach(store.state.physical?.statuses ?? []) { log in
+                                    Divider()
+                                    logEntry(title: log.section, body: log.message,
+                                             note: Rules.date(log.at).formatted(date: .abbreviated, time: .omitted))
+                                }
+                            } else {
+                                ForEach(store.state.mental?.logs ?? []) { log in
+                                    Divider()
+                                    logEntry(title: log.title, body: log.description, note: log.sentiment)
+                                }
                             }
-                        }
-                    } else {
-                        ForEach(store.state.mental?.logs ?? []) { log in
-                            VStack(alignment: .leading) {
-                                Text(log.title).font(.headline); Text(log.description)
-                                Text(log.sentiment).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        }.padding(.horizontal, 14).metalPanel()
                     }
+                    .padding(.vertical, 4)
+                    .foregroundStyle(RPGTheme.ink)
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 6, leading: 18, bottom: 6, trailing: 18))
+                .listRowSeparator(.hidden)
             }
         }
         .rpgPage()
@@ -412,7 +433,7 @@ struct StatsView: View {
         } else {
             ForEach(group.1, id: \.0) { field in
                 StatRow(name: field.1, value: display(field.0, currency: false),
-                        icon: "circle.dotted", tint: kind.domain.meterColor, showsChevron: false)
+                        tint: kind.domain.meterColor, showsChevron: false)
                     .accessibilityIdentifier("stat." + field.0)
                 Divider()
             }
@@ -422,6 +443,14 @@ struct StatsView: View {
                     .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
         }
+    }
+
+    private func logEntry(title: String, body: String, note: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.body.weight(.medium))
+            Text(body).font(.subheadline).foregroundStyle(RPGTheme.muted)
+            Text(note).font(.caption).foregroundStyle(RPGTheme.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
     }
 
     private func label(_ key: String) -> String { kind.groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }
