@@ -107,11 +107,13 @@ private struct CheckInScreen: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let failure {
+                        Text(failure).foregroundStyle(RPGTheme.damage).padding(12).metalPanel()
+                    }
                     if asksSleep { sleepQuestion } else { extras }
                     Text("How do you feel?").font(.custom("Georgia", size: 21, relativeTo: .headline)).foregroundStyle(RPGTheme.gold)
                     result.frame(maxWidth: .infinity, minHeight: 66, alignment: .top)
                     MoodGrid(feeling: $feeling, alertness: $alertness, weights: store.state.checkInLog.mood)
-                    if let failure { Text(failure).foregroundStyle(RPGTheme.damage) }
                 }.padding().frame(maxWidth: 460).frame(maxWidth: .infinity)
             }
             .rpgPage()
@@ -164,7 +166,7 @@ private struct CheckInScreen: View {
                 Button("I didn't sleep") { sleepAnswered = false; skippedSleep = false; noSleep = true }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .tint(RPGTheme.damage).accessibilityIdentifier("noSleep")
-            }.buttonStyle(.bordered).font(.subheadline)
+            }.buttonStyle(.bordered).controlSize(.large).font(.subheadline)
             if skippedSleep || noSleep {
                 Button("Enter the times instead") { skippedSleep = false; noSleep = false; sleepAnswered = true }
                     .font(.subheadline).frame(minHeight: 44)
@@ -179,9 +181,22 @@ private struct CheckInScreen: View {
         }.buttonStyle(.bordered).font(.subheadline)
     }
 
+    /// The state as it would be once this check-in is saved, so the preview
+    /// matches what you get.
+    private var pending: AppState {
+        var state = store.state
+        guard asksSleep else { return state }
+        if sleepAnswered && sleepUsable && !noSleep && !skippedSleep {
+            try? state.recordSleep(SleepSession(start: Rules.millis(fellAsleep), end: Rules.millis(wokeUp)))
+        } else if noSleep {
+            state.recordNoSleep()
+        }
+        return state
+    }
+
     @ViewBuilder private var result: some View {
         if let feeling, let alertness {
-            let reading = store.state.mentalReading()
+            let reading = pending.mentalReading()
             let mood = CheckIn.moodPoints(feeling, store.state.checkInLog.mood)
                 + CheckIn.alertPoints(alertness, store.state.checkInLog.mood)
             let points = min(100, max(DomainReading.floor, Int(reading.alert.rounded()) + mood))
@@ -210,6 +225,8 @@ private struct CheckInScreen: View {
                     try state.recordSleep(SleepSession(start: Rules.millis(fellAsleep), end: Rules.millis(wokeUp)))
                 } else if asksSleep && noSleep {
                     state.recordNoSleep()
+                } else if asksSleep && skippedSleep {
+                    state.recordUnknownSleep()
                 }
                 try state.recordCheckIn(entry)
             }
@@ -407,7 +424,7 @@ struct MentalPointsSection: View {
             VStack(alignment: .leading, spacing: 3) {
                 breakdown("Sleep and body clock", "\(Int(reading.rested.rounded()))")
                 if reading.caffeineGain != 0 { breakdown("Caffeine", "+\(reading.caffeineGain)") }
-                if reading.mood != 0 { breakdown("Mood", "\(reading.mood > 0 ? "+" : "")\(reading.mood)") }
+                if reading.mood != 0 { breakdown("How you feel", "\(reading.mood > 0 ? "+" : "")\(reading.mood)") }
                 breakdown("Sleep debt", reading.debtText)
                 breakdown(reading.asleep ? "Asleep" : "Awake for", reading.asleep ? "now" : Rules.spell(minutes: reading.minutesAwake))
             }.font(.subheadline).foregroundStyle(RPGTheme.muted)
@@ -518,7 +535,7 @@ private struct MPCurve: View {
                 context.stroke(curve, with: .color(Domain.mental.meterColor), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 // What you reported at each check-in, to compare with the line.
                 for mark in reported {
-                    let spot = CGPoint(x: x(mark.at), y: y(Double(mark.reported)))
+                    let spot = CGPoint(x: x(mark.at), y: min(height - 5, max(5, y(Double(mark.reported)))))
                     context.fill(Path(ellipseIn: CGRect(x: spot.x - 4, y: spot.y - 4, width: 8, height: 8)),
                                  with: .color(RPGTheme.gold))
                 }

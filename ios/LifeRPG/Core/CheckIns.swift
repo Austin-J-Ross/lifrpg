@@ -215,6 +215,24 @@ struct MoodWeights: Codable, Equatable {
     var alert = 2
 
     static let range = -40...20
+    enum CodingKeys: String, CodingKey { case happy, upset, veryUpset, alert }
+
+    init(happy: Int = 2, upset: Int = -5, veryUpset: Int = -10, alert: Int = 2) {
+        self.happy = happy
+        self.upset = upset
+        self.veryUpset = veryUpset
+        self.alert = alert
+    }
+
+    /// A save written before a field existed keeps its default rather than
+    /// failing to load.
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        happy = try fields.decodeIfPresent(Int.self, forKey: .happy) ?? 2
+        upset = try fields.decodeIfPresent(Int.self, forKey: .upset) ?? -5
+        veryUpset = try fields.decodeIfPresent(Int.self, forKey: .veryUpset) ?? -10
+        alert = try fields.decodeIfPresent(Int.self, forKey: .alert) ?? 2
+    }
     var valid: Bool {
         Self.range.contains(happy) && Self.range.contains(upset) && Self.range.contains(veryUpset)
             && (0...Self.range.upperBound).contains(alert)
@@ -253,8 +271,27 @@ struct CheckInLog: Codable, Equatable {
     /// Start of each day you reported not sleeping, so the model doesn't
     /// assume a night for it.
     var awake: [Double] = []
+    /// Start of each day whose night you were asked about and didn't know, so
+    /// you aren't asked again.
+    var unknown: [Double] = []
     var reminders = CheckInReminders()
     var mood = MoodWeights()
+
+    enum CodingKeys: String, CodingKey { case entries, sleep, caffeine, awake, unknown, reminders, mood }
+
+    init() {}
+
+    /// Older saves have only the entries and the reminders.
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        entries = try fields.decodeIfPresent([CheckIn].self, forKey: .entries) ?? []
+        sleep = try fields.decodeIfPresent([SleepSession].self, forKey: .sleep) ?? []
+        caffeine = try fields.decodeIfPresent([CaffeineDose].self, forKey: .caffeine) ?? []
+        awake = try fields.decodeIfPresent([Double].self, forKey: .awake) ?? []
+        unknown = try fields.decodeIfPresent([Double].self, forKey: .unknown) ?? []
+        reminders = try fields.decodeIfPresent(CheckInReminders.self, forKey: .reminders) ?? CheckInReminders()
+        mood = try fields.decodeIfPresent(MoodWeights.self, forKey: .mood) ?? MoodWeights()
+    }
 }
 
 extension AppState {
@@ -398,6 +435,14 @@ extension AppState {
         domainHealth?.domains[Domain.mental.rawValue]?.recoveryDismissed = nil
     }
 
+    /// Records that you were asked about last night and didn't know, so the
+    /// morning check-in stops asking and the model keeps its assumption.
+    mutating func recordUnknownSleep(on date: Date = Date(), calendar: Calendar = .current) {
+        let day = Rules.millis(calendar.startOfDay(for: date))
+        guard !checkInLog.unknown.contains(day) else { return }
+        checkInLog.unknown.append(day)
+    }
+
     /// Records that you did not sleep last night.
     mutating func recordNoSleep(on date: Date = Date(), calendar: Calendar = .current) {
         let day = Rules.millis(calendar.startOfDay(for: date))
@@ -424,6 +469,7 @@ extension AppState {
     func sleepRecorded(on date: Date, calendar: Calendar = .current) -> Bool {
         checkInLog.sleep.contains { calendar.isDate(Rules.date($0.end), inSameDayAs: date) && !$0.isNap }
             || checkInLog.awake.contains { calendar.isDate(Rules.date($0), inSameDayAs: date) }
+            || checkInLog.unknown.contains { calendar.isDate(Rules.date($0), inSameDayAs: date) }
     }
 
     /// Average of the last seven recorded nights from the past two weeks.
@@ -521,7 +567,7 @@ extension AppState {
     func validateCheckIns() throws {
         guard let log = checkIns else { return }
         let ids = log.entries.map(\.id) + log.sleep.map(\.id) + log.caffeine.map(\.id)
-        guard log.reminders.valid, log.mood.valid, log.awake.allSatisfy(Rules.plausible), log.entries.allSatisfy(\.valid), log.sleep.allSatisfy(\.valid),
+        guard log.reminders.valid, log.mood.valid, log.awake.allSatisfy(Rules.plausible), log.unknown.allSatisfy(Rules.plausible), log.entries.allSatisfy(\.valid), log.sleep.allSatisfy(\.valid),
               log.caffeine.allSatisfy(\.valid), Set(ids).count == ids.count else {
             throw SaveError.invalid("Invalid check-in data.")
         }
