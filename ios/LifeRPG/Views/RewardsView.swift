@@ -158,12 +158,12 @@ struct RewardsView: View {
             Label(warning, systemImage: "lock.fill").font(.subheadline).foregroundStyle(RPGTheme.gold)
                 .listRowBackground(RPGTheme.panel)
         }
-        ForEach([RewardKind.money, .time, .item], id: \.self) { kind in
+        ForEach([RewardKind.money, .time, .treat, .item], id: \.self) { kind in
             let monetary = kind == .money
             let types = chest.categories.filter { $0.kind == kind && balances[$0.id, default: 0] > 0 }
             Section {
                 if types.isEmpty {
-                    Text(kind == .money ? "No money earned yet" : kind == .time ? "No time earned yet" : "No items won yet")
+                    Text(kind == .money ? "No money earned yet" : kind == .time ? "No time earned yet" : kind == .treat ? "No treats won yet" : "No items won yet")
                         .foregroundStyle(RPGTheme.muted).font(.subheadline)
                 }
                 ForEach(types) { type in
@@ -179,7 +179,7 @@ struct RewardsView: View {
                 }
             } header: {
                 HStack {
-                    Text(kind == .money ? "Money" : kind == .time ? "Time" : "Items")
+                    Text(kind == .money ? "Money" : kind == .time ? "Time" : kind == .treat ? "Treats" : "Items")
                     Spacer()
                     if monetary && !types.isEmpty {
                         Button { hidden.toggle() } label: {
@@ -240,26 +240,7 @@ struct RewardsView: View {
         ForEach([RewardKind.money, .time], id: \.self) { kind in
             Section {
                 ForEach(chest.buckets(kind)) { type in
-                    Button { editing = type } label: {
-                        HStack(spacing: 10) {
-                            RewardGlyph(type: type)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(type.name).foregroundStyle(RPGTheme.ink)
-                                if let range = type.range {
-                                    Text("\(type.formatted(range.min)) to \(type.formatted(range.max))")
-                                        .font(.caption).foregroundStyle(RPGTheme.muted)
-                                }
-                            }
-                            Spacer()
-                            if let range = type.range {
-                                Text("around \(type.formatted(Int(range.average(tier).rounded())))")
-                                    .font(.subheadline).monospacedDigit().foregroundStyle(tier.color)
-                            }
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted)
-                        }.padding(.vertical, 3)
-                    }.swipeActions {
-                        Button("Remove", role: .destructive) { store.changeChest { $0.retire(type.id) } }
-                    }
+                    row(type)
                 }
                 Button(kind == .money ? "Add money bucket" : "Add time bucket", systemImage: "plus") {
                     editing = RewardCategory(name: "", money: kind == .money,
@@ -274,6 +255,7 @@ struct RewardsView: View {
                                 : "Each time reward picks one of these at random and rolls from its range. If nothing else can be won, you still get time.") }
                 .listRowBackground(RPGTheme.panel)
         }
+        treatSection
         Section("Odds for a \(tier.rawValue) present") {
             ForEach(PresentTier.allCases.indices, id: \.self) { i in
                 if tier.weights[i] > 0 {
@@ -286,6 +268,44 @@ struct RewardsView: View {
                 }
             }
         }.listRowBackground(RPGTheme.panel)
+    }
+
+    private func row(_ type: RewardCategory) -> some View {
+        Button { editing = type } label: {
+            HStack(spacing: 10) {
+                RewardGlyph(type: type)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(type.name).foregroundStyle(RPGTheme.ink)
+                    if type.kind == .treat {
+                        Text(type.daily.map { "Up to \($0) a day" } ?? "No daily limit")
+                            .font(.caption).foregroundStyle(RPGTheme.muted)
+                    }
+                    if let range = type.range {
+                        Text("\(type.formatted(range.min)) to \(type.formatted(range.max))")
+                            .font(.caption).foregroundStyle(RPGTheme.muted)
+                    }
+                }
+                Spacer()
+                if let range = type.range {
+                    Text("around \(type.formatted(Int(range.average(tier).rounded())))")
+                        .font(.subheadline).monospacedDigit().foregroundStyle(tier.color)
+                }
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(RPGTheme.muted)
+            }.padding(.vertical, 3)
+        }.swipeActions {
+            Button("Remove", role: .destructive) { store.changeChest { $0.retire(type.id) } }
+        }
+    }
+
+    private var treatSection: some View {
+        Section {
+            ForEach(chest.buckets(.treat)) { row($0) }
+            Button("Add treat", systemImage: "plus") {
+                editing = RewardCategory(name: "", money: false, symbol: "birthday.cake.fill", treat: true)
+            }
+        } header: { Text("Treats") }
+          footer: { Text("Small things you enjoy, like a piece of candy. Only Common and Uncommon presents give them, with the same odds as money or time. Treats don't use your reward budget.") }
+            .listRowBackground(RPGTheme.panel)
     }
 }
 
@@ -433,18 +453,21 @@ private struct BucketEditor: View {
     @State private var low: String
     @State private var high: String
     @FocusState private var typing: Bool
+    @State private var daily: Int // Zero means no limit.
     @State private var error: String?
 
     init(bucket: RewardCategory) {
         self.bucket = bucket
         _name = State(initialValue: bucket.name)
         _symbol = State(initialValue: bucket.symbol)
+        _daily = State(initialValue: bucket.daily ?? 0)
         _low = State(initialValue: bucket.range.map { amountText($0.min, money: bucket.money) } ?? "")
         _high = State(initialValue: bucket.range.map { amountText($0.max, money: bucket.money) } ?? "")
     }
 
     private var chest: RewardChest { store.state.chest }
     private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var treat: Bool { bucket.kind == .treat }
     private var new: Bool { chest.category(bucket.id) == nil }
     private var range: RewardRange? {
         guard let low = rewardAmount(low, money: bucket.money), let high = rewardAmount(high, money: bucket.money) else { return nil }
@@ -459,8 +482,8 @@ private struct BucketEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Bucket name", text: $name)
-                    if duplicate { Text("You already have a bucket with this name.").foregroundStyle(RPGTheme.damage) }
+                    TextField(treat ? "Treat name" : "Bucket name", text: $name)
+                    if duplicate { Text("You already have a \(treat ? "treat" : "bucket") with this name.").foregroundStyle(RPGTheme.damage) }
                     if clean.count > 90 { Text("Use 90 characters or fewer.").foregroundStyle(RPGTheme.damage) }
                     NavigationLink {
                         RewardIconPicker(symbol: $symbol)
@@ -475,20 +498,25 @@ private struct BucketEditor: View {
                         LabeledContent("Balance", value: bucket.formatted(chest.balances[bucket.id, default: 0]))
                     }
                 }
-                rangeSection
+                if treat {
+                    Section {
+                        Stepper(daily == 0 ? "No daily limit" : "Up to \(daily) a day", value: $daily, in: 0...RewardChest.dailyLimit)
+                            .accessibilityIdentifier("dailyLimit")
+                    } footer: { Text("Presents stop giving this treat for the day once you have won this many.") }
+                } else { rangeSection }
                 if !new {
                     Section {
                         Button("Remove from table", role: .destructive) {
                             if store.changeChest({ $0.retire(bucket.id) }) { dismiss() } else { error = store.error }
                         }
-                    } footer: { Text("You keep the balance. Add a bucket with the same name to bring it back.") }
+                    } footer: { Text("You keep the balance. Add a \(treat ? "treat" : "bucket") with the same name to bring it back.") }
                 }
                 if let error { Text(error).foregroundStyle(RPGTheme.damage) }
-            }.rpgPage().navigationTitle(bucket.money ? "Money bucket" : "Time bucket").navigationBarTitleDisplayMode(.inline)
+            }.rpgPage().navigationTitle(treat ? "Treat" : bucket.money ? "Money bucket" : "Time bucket").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: save).disabled(duplicate || range == nil || !(1...90).contains(clean.count))
+                        Button("Save", action: save).disabled(duplicate || (!treat && range == nil) || !(1...90).contains(clean.count))
                     }
                 }
                 .keyboardDone($typing)
@@ -528,7 +556,8 @@ private struct BucketEditor: View {
     }
 
     private func save() {
-        guard let range else { return }
+        guard treat || range != nil else { return }
+        let limit = daily == 0 ? nil : daily
         let saved = store.changeChest { chest in
             // Adding a removed bucket again brings back its balance.
             let index = chest.categories.firstIndex { $0.id == bucket.id } ?? chest.categories.firstIndex {
@@ -538,12 +567,14 @@ private struct BucketEditor: View {
                 chest.categories[index].name = clean
                 chest.categories[index].symbol = symbol
                 chest.categories[index].range = range
+                chest.categories[index].daily = limit
                 chest.categories[index].retired = nil
             } else {
                 var next = bucket
                 next.name = clean
                 next.symbol = symbol
                 next.range = range
+                next.daily = limit
                 chest.categories.append(next)
             }
         }

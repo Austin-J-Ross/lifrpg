@@ -660,6 +660,23 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["Remove from table"].tap()
         XCTAssertTrue(bucket.waitForNonExistence(timeout: 5))
         capture("Removed")
+
+        let add = app.buttons["Add treat"]
+        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+        add.tap()
+        let treat = app.textFields["Treat name"]
+        XCTAssertTrue(treat.waitForExistence(timeout: 5))
+        treat.tap()
+        treat.typeText("Piece of candy\n")
+        app.buttons.matching(NSPredicate(format: "identifier CONTAINS 'Increment' OR label CONTAINS 'Increment'")).firstMatch.tap()
+        XCTAssertTrue(shows("Up to 1 a day"), labels())
+        capture("Treat")
+        app.navigationBars.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Piece of candy"].waitForExistence(timeout: 5))
+        capture("Treats")
+        app.staticTexts["Piece of candy"].swipeLeft()
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(app.staticTexts["Piece of candy"].waitForNonExistence(timeout: 5))
     }
 
     func testCharacterQuest() {

@@ -114,8 +114,11 @@ A present first rolls rarity. One of your money buckets, picked at random, then 
 - **Money** adds the roll to that bucket.
 - **Time** picks one of your time buckets at random and rolls from that bucket’s range.
 - **Wishlist** wins one item that the money roll covers, if the roll is no more than double its cost. The item moves from the wishlist to the chest.
+- **Treats** give one small thing you added, like a piece of candy. Only Common and Uncommon presents give treats. They do not count toward the reward budget.
 
-Each possible type has equal odds, then time buckets or matching items have equal odds. If no item matches, the draw is between money and time. Without a money bucket, presents give time only.
+Each possible type has equal odds, then treats, time buckets or matching items have equal odds. Without a money bucket, wishlist items cannot be won.
+
+Add treats in **Reward table**. A treat can have a daily limit from 1 to 20. Once presents have given that many in one day, that treat is out of the draw until the next day.
 
 Swipe left on any bucket or wishlist item to remove it, or tap it and choose the remove button. A removed bucket keeps its balance in the chest, and adding the same name again restores it. You can remove every row. A present that has nothing else to give then adds time to a removed time bucket.
 
@@ -123,7 +126,7 @@ Every bucket has its own minimum and maximum. You set them when you add a bucket
 
 Add names and costs in **Wishlist**. The list shows which tier is most likely to match each item and flags items that your money buckets rarely or never reach.
 
-Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the present gives time. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
+Open **Financial → Reward budget** to set the monthly dollar target, initially $0. The target times the current month number gives the cumulative calendar-year cap. Changes apply back to January. A money roll or wishlist item must fit in the unused cap and requires at least 74 FP. Otherwise the present gives time or a treat. Spending and deleting a completed quest never restore budget. Unspent balances persist through January.
 
 The iPhone backup stores buckets, ranges, wishlist, monthly target and history in `rewardChest`. Updating an older save keeps all balances and history. Its allowances become money buckets. If the save has one shared money range and one shared time range, every bucket starts with a copy of its range. Reward items you added yourself move to the wishlist and need a cost before they can be won, and the original example items are dropped. Saved “15 minutes of gaming” rewards become 15 minutes each in the **Gaming time** bucket. Other treats you already won stay in the chest until you use them. Older app versions cannot open the new save.
 

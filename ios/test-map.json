@@ -62,7 +62,7 @@
       "testHabitDoesNotAwardExperience"
     ],
     "rewards": [
-      "testRewardRangeRolls", "testRewardBudgetAndRollover",
+      "testRewardRangeRolls", "testRewardBudgetAndRollover", "testTreats",
       "testMoneyRollChoosesBucketsOrWishlist", "testRewardTableMigration",
       "testMaintenanceAndHealingPresentPlans",
       "testCharacterQuests",

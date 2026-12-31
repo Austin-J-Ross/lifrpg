@@ -471,9 +471,10 @@ final class RulesTests: XCTestCase {
                 let restored = try Backup.decode(Backup.encode(AppState(rewardChest: copy))).chest
                 XCTAssertEqual(restored.wishlist, copy.wishlist)
                 XCTAssertEqual(restored.budget(fp: 100, now: now).earned, copy.budget(fp: 100, now: now).earned)
+            case .treat: XCTFail("There are no treats")
             }
         }
-        for kind in RewardKind.allCases { XCTAssertEqual(Double(counts[kind] ?? 0) / 3000, 1.0 / 3, accuracy: 0.04) }
+        for kind in [RewardKind.time, .money, .item] { XCTAssertEqual(Double(counts[kind] ?? 0) / 3000, 1.0 / 3, accuracy: 0.04) }
 
         // Every bucket rolls from its own range, and a wishlist match depends on the bucket that rolled.
         var varied = chest
@@ -510,6 +511,45 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(chest.balances, ["time": 45])
         XCTAssertEqual(duration(60), "1 h")
         XCTAssertEqual(duration(85), "1 h 25 min")
+    }
+
+    func testTreats() throws {
+        let calendar = Calendar.current
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 3, day: 4, hour: 12)))
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: now))
+        var chest = RewardChest()
+        chest.categories.append(RewardCategory(id: "candy", name: "Piece of candy", money: false, symbol: "birthday.cake.fill", treat: true, daily: 2))
+        var dice = Dice(seed: 11)
+        func treats(_ chest: RewardChest, _ tier: PresentTier, _ day: Date) -> Int {
+            (0..<2000).filter { _ in
+                var copy = chest
+                return copy.award(tier, fp: 0, now: day, calendar: calendar, using: &dice)?.categoryID == "candy"
+            }.count
+        }
+        // With money paused, time and treats have equal odds. Better presents never give treats.
+        XCTAssertEqual(Double(treats(chest, .common, now)) / 2000, 0.5, accuracy: 0.05)
+        XCTAssertEqual(Double(treats(chest, .uncommon, now)) / 2000, 0.5, accuracy: 0.05)
+        for tier in [PresentTier.rare, .epic, .legendary] { XCTAssertEqual(treats(chest, tier, now), 0) }
+
+        // Two in one day reach the limit, even after one is used.
+        for _ in 0..<200 { _ = chest.award(.common, fp: 0, now: now, calendar: calendar, using: &dice) }
+        XCTAssertEqual(chest.balances["candy"], 2)
+        XCTAssertTrue(chest.use("candy", amount: 1, now: now))
+        XCTAssertEqual(treats(chest, .common, now), 0)
+        XCTAssertGreaterThan(treats(chest, .common, tomorrow), 0)
+        XCTAssertEqual(chest.budget(fp: 100, now: now).earned, 0)
+
+        let restored = try Backup.decode(Backup.encode(AppState(rewardChest: chest))).chest
+        XCTAssertEqual(restored.categories, chest.categories)
+        XCTAssertEqual(restored.balances, chest.balances)
+        chest.retire("candy")
+        XCTAssertEqual(treats(chest, .common, tomorrow), 0)
+        XCTAssertEqual(chest.balances["candy"], 1)
+        for edit in [{ $0.daily = 0 }, { $0.time = true }, { $0.treat = nil }] as [(inout RewardCategory) -> Void] {
+            var copy = chest
+            edit(&copy.categories[2])
+            XCTAssertThrowsError(try copy.validate())
+        }
     }
 
     func testRewardBudgetAndRollover() throws {

@@ -1,7 +1,7 @@
 import Foundation
 
 enum RewardKind: CaseIterable {
-    case time, money, item
+    case time, money, item, treat
 }
 
 // Money is stored in cents and time in minutes. Items use whole counts.
@@ -13,16 +13,19 @@ struct RewardCategory: Codable, Identifiable, Equatable {
     var time: Bool?
     // A retired bucket keeps its balance and history but stops receiving rewards.
     var retired: Bool?
+    // Small treats, like a piece of candy, are counted and can be won again and again.
+    var treat: Bool?
+    var daily: Int? // The most of this treat that presents give in one day.
     // Money and time buckets each have their own range. Items have none.
     var range: RewardRange?
 
-    var kind: RewardKind { money ? .money : (time == true ? .time : .item) }
+    var kind: RewardKind { money ? .money : time == true ? .time : treat == true ? .treat : .item }
 
     func formatted(_ value: Int) -> String {
         switch kind {
         case .money: dollars(value)
         case .time: duration(value)
-        case .item: "×\(value)"
+        case .item, .treat: "×\(value)"
         }
     }
 
@@ -111,6 +114,8 @@ struct RewardBudget {
 struct RewardChest: Codable {
     static let amountLimit = 999_999_999_999
     static let timeLimit = 10_080 // One week
+    static let treatTiers: Set<PresentTier> = [.common, .uncommon]
+    static let dailyLimit = 20
 
     var monthlyCents = 0
     var categories: [RewardCategory] = [Self.gamingTime, Self.spendingMoney]
@@ -153,6 +158,16 @@ struct RewardChest: Codable {
         if let i = categories.firstIndex(where: { $0.id == id }) { categories[i].retired = true }
     }
 
+    /// Treats this tier can give now. They cost nothing from the reward budget.
+    func treats(_ tier: PresentTier, now: Date, calendar: Calendar) -> [RewardCategory] {
+        guard Self.treatTiers.contains(tier) else { return [] }
+        return buckets(.treat).filter { treat in
+            guard let daily = treat.daily else { return true }
+            let today = entries.filter { $0.categoryID == treat.id && $0.amount > 0 && calendar.isDate(Rules.date($0.at), inSameDayAs: now) }
+            return today.reduce(0) { $0 + $1.amount } < daily
+        }
+    }
+
     /// A roll wins items it can pay for. Items under half the roll are left for smaller rolls.
     func matches(_ roll: Int, budget: RewardBudget) -> [WishlistItem] {
         wishlist.filter { $0.cents > 0 && $0.cents <= roll && $0.cents >= roll - $0.cents && $0.cents <= budget.available }
@@ -180,11 +195,13 @@ struct RewardChest: Codable {
         let purse = buckets(.money).randomElement(using: &generator)
         let roll = purse?.roll(tier, using: &generator) ?? 0
         let items = matches(roll, budget: limit)
+        let treats = treats(tier, now: now, calendar: calendar)
         let kinds = RewardKind.allCases.filter { kind in
             switch kind {
             case .time: !buckets(.time).isEmpty
             case .money: roll > 0 && roll <= limit.available
             case .item: !items.isEmpty
+            case .treat: !treats.isEmpty
             }
         }
         let kind = kinds.randomElement(using: &generator) ?? .time
@@ -201,6 +218,9 @@ struct RewardChest: Codable {
                   let minutes = bucket.roll(tier, using: &generator) else { return nil }
             type = bucket
             amount = minutes
+        case .treat:
+            guard let treat = treats.randomElement(using: &generator) else { return nil }
+            type = treat
         case .item:
             // A won item moves from the wishlist to the chest.
             guard let item = items.randomElement(using: &generator) else { return nil }
@@ -226,10 +246,11 @@ struct RewardChest: Codable {
         guard (0...Self.amountLimit).contains(monthlyCents), ids.count == categories.count,
               Set(entries.map(\.id)).count == entries.count,
               categories.allSatisfy({ !$0.id.isEmpty && named($0.name) && (1...80).contains($0.symbol.count) &&
-                  !($0.money && $0.time == true) }) else {
+                  [$0.money, $0.time == true, $0.treat == true].filter { $0 }.count <= 1 &&
+                  ($0.daily.map { (1...Self.dailyLimit).contains($0) } ?? true) && ($0.daily == nil || $0.treat == true) }) else {
             throw SaveError.invalid("Invalid reward buckets or budget.")
         }
-        guard categories.allSatisfy({ $0.kind == .item ? $0.range == nil : $0.range?.valid(money: $0.money) == true }) else {
+        guard categories.allSatisfy({ $0.kind == .item || $0.kind == .treat ? $0.range == nil : $0.range?.valid(money: $0.money) == true }) else {
             throw SaveError.invalid("Invalid reward range.")
         }
         guard Set(wishlist.map(\.id)).count == wishlist.count, ids.isDisjoint(with: wishlist.map(\.id)),
@@ -273,7 +294,7 @@ extension RewardChest {
         let legacy = try decoder.container(keyedBy: LegacyKeys.self)
         let money = try legacy.decodeIfPresent(RewardRange.self, forKey: .moneyRange) ?? .starterMoney
         let time = try legacy.decodeIfPresent(RewardRange.self, forKey: .timeRange) ?? .starterTime
-        for i in categories.indices where categories[i].kind != .item && categories[i].range == nil {
+        for i in categories.indices where [.money, .time].contains(categories[i].kind) && categories[i].range == nil {
             categories[i].range = categories[i].money ? money : time
         }
         if let saved = try values.decodeIfPresent([WishlistItem].self, forKey: .wishlist) {
