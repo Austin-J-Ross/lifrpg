@@ -316,10 +316,11 @@ extension AppState {
     /// From the first check-in or night on, MP comes from the model.
     var tracksMental: Bool { !(checkIns?.entries.isEmpty ?? true) || !(checkIns?.sleep.isEmpty ?? true) }
     /// The domains that quests, habits and daily healing can change.
-    var questDomains: [Domain] { tracksMental ? [.physical] : Domain.taskDomains }
+    var questDomains: [Domain] { Domain.taskDomains.filter { $0 == .mental ? !tracksMental : !tracksPhysical } }
 
     func needsHealing(_ domain: Domain) -> Bool {
         if domain == .mental && tracksMental { return reading(.mental).hp < MentalState.healingThreshold }
+        if domain == .physical && tracksPhysical { return physicalReading().state == .rundown }
         return reading(domain).critical
     }
 

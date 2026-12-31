@@ -311,21 +311,23 @@ private struct HabitEditor: View {
                             }
                         }
                     }.padding(14).background(RPGTheme.panel, in: RoundedRectangle(cornerRadius: 14))
-                    Text("Restore on completion (optional)").font(.subheadline.bold())
-                    HStack {
-                        ForEach(store.state.questDomains) { domain in
-                            let active = habit.domains.contains(domain)
-                            Button {
-                                if active { habit.domains.removeAll { $0 == domain } } else { habit.domains.append(domain) }
-                            } label: {
-                                Label(domain.points, systemImage: domain.hudSymbol).font(.subheadline.bold())
-                                    .foregroundStyle(domain.meterColor).frame(maxWidth: .infinity, minHeight: 44)
-                                    .background(active ? domain.meterColor.opacity(0.17) : RPGTheme.slate, in: RoundedRectangle(cornerRadius: 10))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? domain.meterColor : RPGTheme.muted.opacity(0.2)))
-                                    .overlay(alignment: .topTrailing) {
-                                        if active { Image(systemName: "checkmark").font(.caption2).foregroundStyle(domain.meterColor).padding(4) }
-                                    }
-                            }.accessibilityLabel(domain.points).accessibilityAddTraits(active ? .isSelected : [])
+                    if !store.state.questDomains.isEmpty {
+                        Text("Restore on completion (optional)").font(.subheadline.bold())
+                        HStack {
+                            ForEach(store.state.questDomains) { domain in
+                                let active = habit.domains.contains(domain)
+                                Button {
+                                    if active { habit.domains.removeAll { $0 == domain } } else { habit.domains.append(domain) }
+                                } label: {
+                                    Label(domain.points, systemImage: domain.hudSymbol).font(.subheadline.bold())
+                                        .foregroundStyle(domain.meterColor).frame(maxWidth: .infinity, minHeight: 44)
+                                        .background(active ? domain.meterColor.opacity(0.17) : RPGTheme.slate, in: RoundedRectangle(cornerRadius: 10))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? domain.meterColor : RPGTheme.muted.opacity(0.2)))
+                                        .overlay(alignment: .topTrailing) {
+                                            if active { Image(systemName: "checkmark").font(.caption2).foregroundStyle(domain.meterColor).padding(4) }
+                                        }
+                                }.accessibilityLabel(domain.points).accessibilityAddTraits(active ? .isSelected : [])
+                            }
                         }
                     }
                     if habit.recoveryText(in: store.state) != nil {

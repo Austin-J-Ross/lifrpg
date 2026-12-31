@@ -14,7 +14,19 @@ Capacitor was considered for code reuse. SwiftUI was selected for native iPhone 
 
 The bottom bar has **Home**, **Physical**, **Mental**, **Financial** and **Rewards**. The three domain buttons open their respective stats, even when health is critical. The Home menu contains **Assets**, **Quests**, **Siri & Shortcuts**, **Settings** and **About**. Open **Settings** to change the HUD, profile, completion sound or badge, or to view the error log. **About** shows the build number and build time. Every build gets a new number, so you can check that an update reached the phone. It also lists what changed in the last three versions. **Settings → Backups** lets you export or restore progress. LifeRPG saves locally and excludes its data directory from iPhone backups.
 
-Tap a health bar or open the corresponding domain on the character sheet. For HP, and for MP before the first check-in, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+Tap a health bar or open the corresponding domain on the character sheet. Until HP and MP are modelled, as described below, **Daily healing** sets the points restored at 7 a.m. local time, from 0 to 100. When HP or MP is critical, tapping that bar on Home opens recovery. The character sheet still opens that domain’s settings.
+
+## Health points from food and exercise
+
+From the first meal, exercise or injury on, HP is modelled. Quest damage, habits, healing quests and daily healing no longer change it.
+
+`HP = (food + exercise) / 2 × (1 − lock)`, over the last 28 days. A half with nothing logged is left out. Below 50, Home shows the recovery card.
+
+- **Food** grades five foods on the 45 points of the Healthy Eating Index 2020 that they can show, scaled to 100: fruit 10, green 10, meat 5, bread 10 and sweet 10. The 2023 energy equations of the US National Academies turn age, sex, height and weight into the amounts that earn full marks. Only days with a meal count, and today is judged on what has been eaten so far. Water and calories are shown but don't move HP.
+- **Exercise** uses the activity points of Life's Essential 8, with straight lines between 0, 30, 60, 90, 120 and 150 minutes a week (0, 40, 60, 80, 90 and 100 points). Effort of 5 or 6 out of 10 counts once, 7 or more counts double and less than 5 doesn't count. Days hurt or sick are left out unless you trained.
+- **The lock** uses Global Burden of Disease weights: 2.3, 7.9 or 16.5% for an injury and 0.6, 5.1 or 13.3% for an illness.
+
+**Physical → Food** builds a meal on a 6 inch plate. `Core/Plate.swift` turns grams into pieces of realistic size and places them. Each slider ends at a normal serving, and the plus button carries on past it in 5 g steps, or half cups of water. **Exercise**, **Hurt or sick** and **Food, exercise and HP** sit beside it. Launch the Debug build with `--demo-screenshot --demo-physical --screen-physical` for an example.
 
 ## Mental points and check-ins
 

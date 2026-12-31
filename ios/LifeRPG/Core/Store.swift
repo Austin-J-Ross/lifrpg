@@ -121,6 +121,7 @@ enum Backup {
         try state.validateTraining()
         try state.validateTraits()
         try state.validateCheckIns()
+        try state.validateBody()
         for q in state.quests {
             if q.presentPlan != nil || q.bonusReward != nil {
                 guard q.healingDomain != nil || q.maintenance != nil,

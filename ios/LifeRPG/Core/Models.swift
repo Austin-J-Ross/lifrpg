@@ -242,6 +242,7 @@ struct AppState: Codable {
     var maintenanceSchedules: [MaintenanceSchedule]?
     var statusEffects: [StatusEffect]?
     var checkIns: CheckInLog?
+    var bodyLog: BodyLog?
     func activeEffects(at date: Date) -> [StatusEffect] {
         (statusEffects ?? []).filter { $0.expiresAt > Rules.millis(date) }
             .sorted { $0.expiresAt < $1.expiresAt }
@@ -255,6 +256,7 @@ struct AppState: Codable {
     func reading(_ domain: Domain) -> DomainReading {
         var result = domainHealth?.domains[domain.rawValue] ?? DomainReading()
         if domain == .financial, let finances { result.hp = finances.fp }
+        if domain == .physical, tracksPhysical { result.hp = physicalReading().points }
         if domain == .mental, tracksMental { result.hp = mentalReading().points }
         return result
     }

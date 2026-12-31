@@ -48,6 +48,13 @@ struct ReleaseNote: Identifiable {
 
     static let recent = Array(all.prefix(3))
     static let all = [
+        ReleaseNote(version: "1.4", date: "Dec 31, 2026", changes: [
+            "HP now comes from what you eat and how much you move over the last 28 days, once you log something. Quests and daily healing stop changing it.",
+            "Build each meal on a 6 inch plate drawn to scale, with a slider and plus and minus buttons for each food. The i shows estimates.",
+            "Log exercise by minutes and effort, and see what it does to HP before you save.",
+            "Mark what hurts or that you’re sick. It locks part of the bar until you mark it better, and rest days don’t count against you.",
+            "See HP, exercise and food for the last 28 days, and what 100 HP takes, on the Physical page."
+        ]),
         ReleaseNote(version: "1.3", date: "Dec 31, 2026", changes: [
             "MP is now modelled from your sleep. The morning check-in records the night, and naps and caffeine count too.",
             "Check in three times a day on two scales: upset to happy, and fighting sleep to fully awake. Both move MP by a few points, and what you report is drawn against the model.",
@@ -108,6 +115,18 @@ struct AboutView: View {
                 Text("The reservoir moves slowly, so a run of short nights shows up as a few points, not a collapse. Sleep quality, alcohol, illness, caffeine tolerance, shift work and time zones are not modelled at all.")
                 Text("It was not fitted to you, which is why the Sleep and MP graph marks what you reported against the modelled line. A gap that persists means the model has you wrong, or that you have stopped noticing your own state, which is what happens under a run of short nights.")
                 Text("Nothing here is medical advice, and no number here should decide whether you drive, work or anything else that matters.")
+            }.listRowBackground(RPGTheme.panel)
+            Section("How HP is worked out") {
+                Text("HP is a rough, qualitative reading, not a measurement of you. It averages a food score and an exercise score over your last 28 days. No published model covers both, so LifeRPG joins published parts, and the joins are its own.")
+                Text("Exercise uses the activity points of Life’s Essential 8 from the American Heart Association, where 150 moderate minutes a week is full marks. Effort of 5 or 6 out of 10 counts once, 7 or more counts double, and less than 5 doesn’t count.")
+                Text("Food uses the parts of the Healthy Eating Index 2020 that the five foods can show, scaled to 100. The 2023 energy equations of the US National Academies turn your age, sex, height and weight into daily amounts, for an inactive adult.")
+                Text("An injury or illness locks a share of the bar, using Global Burden of Disease weights. The leg weights stand for every body part. Rest days while hurt or sick are left out of the exercise average.")
+            }.listRowBackground(RPGTheme.panel)
+            Section("What HP can’t do") {
+                Text("It is a long-term score, not a daily readiness score, so it can’t tell you whether to train hard today.")
+                Text("Each food stands for one typical item, so all bread counts as white bread and calories are estimates. Whole grains, dairy, fish, nuts, salt and types of fat are left out. Put a meat-free protein under meat.")
+                Text("It scores the mix of food, not the amount. Calories and water are shown but don’t move HP, and neither does your weight.")
+                Text("Days without a meal logged are skipped. Nothing here is medical advice.")
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {
                 Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")
@@ -296,7 +315,8 @@ struct StatsView: View {
                 FinanceSections()
             } else {
                 if kind == .mental && store.state.tracksMental { MentalPointsSection() }
-                else { DomainHealthSection(domain: kind.domain) }
+                else if kind == .mental || !store.state.tracksPhysical { DomainHealthSection(domain: kind.domain) }
+                if kind == .physical { PhysicalPointsSection() }
                 if kind == .mental && !store.state.tracksMental { CheckInLinks() }
             }
             if kind == .physical {
@@ -331,6 +351,9 @@ struct StatsView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             PanelHeading(group.0)
                             VStack(spacing: 0) { statRows(group) }.padding(.horizontal, 14).metalPanel()
+                            if kind == .physical && group.0 == "General" {
+                                Text("These set your food targets.").font(.footnote).foregroundStyle(RPGTheme.muted)
+                            }
                         }
                         .padding(.vertical, 4)
                         .foregroundStyle(RPGTheme.ink)
@@ -520,32 +543,6 @@ struct StatsView: View {
         }
     }
 }
-enum StatUnits {
-    static func display(_ value: String, height: Bool, metric: Bool) -> String {
-        let input = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
-        let pattern = #"^(\d+(?:\.\d+)?)\s*(ft|feet|'|′)\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inches?|["″])?)?$"#
-        func captures(_ pattern: String) -> [String]? {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: input, range: NSRange(input.startIndex..., in: input)) else { return nil }
-            return (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: input).map { String(input[$0]) } ?? "" }
-        }
-        func format(_ n: Double) -> String { n.formatted(.number.precision(.fractionLength(0...1))) }
-        if height {
-            let cm: Double
-            if let m = captures(pattern), let n = Double(m[1]) { cm = (n * 12 + (Double(m[3]) ?? 0)) * 2.54 }
-            else if let m = captures(#"^(\d+(?:\.\d+)?)\s*(cm|m|in|inches?|["″])?$"#), let n = Double(m[1]) {
-                cm = n * (m[2] == "m" ? 100 : ["in","inch","inches","\"","″"].contains(m[2]) ? 2.54 : 1)
-            } else { return value }
-            if metric { return format(cm) + " cm" }
-            let inches = (cm / 2.54 * 10).rounded() / 10
-            return "\(Int(inches / 12)) ft \(format(inches.truncatingRemainder(dividingBy: 12))) in"
-        }
-        guard let m = captures(#"^(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)?$"#), let n = Double(m[1]) else { return value }
-        let kg = m[2].isEmpty || m[2] == "kg"
-        return metric ? format(kg ? n : n * 0.45359237) + " kg" : format(kg ? n / 0.45359237 : n) + " lb"
-    }
-}
-
 struct BadgeSettingsView: View {
     @EnvironmentObject var store: RPGStore
     @Environment(\.openURL) private var openURL

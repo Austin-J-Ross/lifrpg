@@ -113,6 +113,12 @@
       "testNapsCaffeineAndMoodMoveMentalPoints",
       "testSleepGraphSlotsAndBackup"
     ],
+    "body": [
+      "testFoodAndExerciseSetHealthPoints",
+      "testRestDaysAndFirstWeekOfExercise",
+      "testMealPlate",
+      "testBodyBackup"
+    ],
     "portraits": ["testPortraitSliders", "testAvatarAndHUD", "testHaircuts"]
   },
   "files": {
@@ -143,6 +149,8 @@
       "testCharacterQuest"
     ],
     "LifeRPG/Core/CheckIns.swift": ["@checkIns", "@health", "testMentalCheckIn"],
+    "LifeRPG/Core/Body.swift": ["@body", "@health", "testPhysicalLogging"],
+    "LifeRPG/Core/Plate.swift": ["testMealPlate"],
     "LifeRPG/Core/ClassProgress.swift": [
       "testClassProgressByTimestampAcrossSkills",
       "testClassMeasurementsBackupValidation",
@@ -161,6 +169,8 @@
       "testCreateAndCompleteQuest"
     ],
     "LifeRPG/Views/CheckInViews.swift": ["testMentalCheckIn", "testDomainShortcuts"],
+    "LifeRPG/Views/BodyViews.swift": ["testPhysicalLogging", "testDomainShortcuts"],
+    "LifeRPG/Views/PlateView.swift": ["testPhysicalLogging"],
     "LifeRPG/Views/ClassProgressView.swift": ["@classScreens"],
     "LifeRPG/Views/ClassesView.swift": [
       "testClassDashboard",
@@ -183,7 +193,8 @@
       "testDomainHealingIsIndependent",
       "testMentalCheckIn",
       "testLoadoutFiltersAndHealthNavigation",
-      "testCharacterSheet"
+      "testCharacterSheet",
+      "testPhysicalLogging"
     ],
     "LifeRPG/Views/PortraitStudio.swift": ["@portraits", "testPortraitBackup"],
     "LifeRPG/Views/PresentPreview.swift": [
@@ -203,7 +214,7 @@
     "LifeRPG/Views/TraitViews.swift": ["@traitScreens"],
     "LifeRPG/Resources/shoppingPriceCatalog.json": ["testHomeMenuAndQuestLog"],
     "LifeRPG/Resources/New Quest.shortcut": ["testHomeMenuAndQuestLog"],
-    "LifeRPG/Resources/Assets.xcassets/*": [],
+    "LifeRPG/Resources/Assets.xcassets/*": ["testPhysicalLogging"],
     "LifeRPG.xcodeproj/*": [
       "testReleaseNotesMatchVersion",
       "testLocalPersistenceAndImport",

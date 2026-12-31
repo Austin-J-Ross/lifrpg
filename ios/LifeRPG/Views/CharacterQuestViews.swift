@@ -127,7 +127,7 @@ struct CharacterQuestEditor: View {
                 VStack(alignment: .leading, spacing: 19) {
                     if !defaults { identity }
                     PresentOptions(estimate: $options.estimate, overrideTier: $options.overrideTier)
-                    if !fetch.enabled { damage }
+                    if !fetch.enabled && !store.state.questDomains.isEmpty { damage }
                     if occurrence {
                         Text("Editing this occurrence only. Manage repeats in Character quests.")
                             .font(.footnote).foregroundStyle(RPGTheme.muted)

@@ -1510,4 +1510,149 @@ extension RulesTests {
         XCTAssertThrowsError(try Backup.encode(state))
         XCTAssertThrowsError(try state.recordCheckIn(CheckIn(at: 0, slot: .morning, feeling: 0, alertness: 5)))
     }
+
+    private func body(age: String = "30", sex: String = "Male", height: String = "178 cm", weight: String = "81 kg") -> AppState {
+        var state = AppState()
+        state.physical = PhysicalProfile(stats: ["age": age, "sex": sex, "height": height, "weight": weight])
+        return state
+    }
+
+    func testFoodAndExerciseSetHealthPoints() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        func at(_ day: Int, _ hour: Int = 12) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
+
+        // Daily targets for the two people worked through in the model notes.
+        var state = body()
+        XCTAssertTrue(state.measures.complete)
+        XCTAssertEqual(state.foodTargets, [.meat: 210, .green: 505, .fruit: 295, .bread: 150, .sweet: 145])
+        let other = body(sex: "Female", height: "5 ft 5 in", weight: "143.3 lb")
+        XCTAssertEqual(other.foodTargets, [.meat: 160, .green: 385, .fruit: 225, .bread: 115, .sweet: 110])
+        XCTAssertFalse(AppState().measures.complete)
+
+        // The published steps, and straight lines between them.
+        for (minutes, points) in [(0.0, 0.0), (15, 20), (30, 40), (110, 86.67), (150, 100), (400, 100)] {
+            XCTAssertEqual(Fitness.exerciseScore(weekly: minutes), points, accuracy: 0.01)
+        }
+
+        // Nothing changes until something is logged.
+        XCTAssertFalse(state.tracksPhysical)
+        XCTAssertEqual(state.questDomains, Domain.taskDomains)
+        try state.recordMeal(Meal(at: Rules.millis(at(27)), meat: 120, green: 250, fruit: 150, bread: 200, sweet: 100))
+        XCTAssertTrue(state.tracksPhysical)
+        XCTAssertEqual(state.questDomains, [.mental])
+        var reading = state.physicalReading(at: at(30), calendar: calendar)
+        XCTAssertEqual(try XCTUnwrap(reading.food), 78.65, accuracy: 0.1)
+        XCTAssertNil(reading.exercise)
+        XCTAssertEqual(reading.points, Int(78.65.rounded()))
+
+        // 110 moderate minutes a week, counting 55 hard minutes twice.
+        for day in [3, 10, 17, 24] {
+            try state.recordWorkout(Workout(at: Rules.millis(at(day)), kind: .run, minutes: 55, effort: 8))
+            try state.recordWorkout(Workout(at: Rules.millis(at(day, 14)), kind: .walk, minutes: 90, effort: 4))
+        }
+        reading = state.physicalReading(at: at(30), calendar: calendar)
+        XCTAssertEqual(reading.weeklyMinutes, 110, accuracy: 0.01)
+        XCTAssertEqual(reading.base, (78.65 + 86.67) / 2, accuracy: 0.1)
+
+        // A sore knee locks 8 percent, and a second problem locks part of the rest.
+        try state.recordAilment(Ailment(name: "Sore knee", part: .rightLeg, level: .limits, from: Rules.millis(at(30, 8))))
+        reading = state.physicalReading(at: at(30), calendar: calendar)
+        XCTAssertEqual(reading.lock, 0.079, accuracy: 0.0001)
+        XCTAssertEqual(reading.points, 76)
+        XCTAssertEqual(Int(reading.base.rounded()) - reading.lockedPoints, reading.points)
+        try state.recordAilment(Ailment(name: "Flu", level: .stops, from: Rules.millis(at(30, 9))))
+        XCTAssertEqual(state.physicalReading(at: at(30), calendar: calendar).lock, 1 - 0.921 * 0.867, accuracy: 0.0001)
+        for problem in state.body.ailments { state.endAilment(problem.id, at: at(30, 11)) }
+        XCTAssertEqual(state.physicalReading(at: at(30), calendar: calendar).lock, 0, accuracy: 0.0001)
+
+        // Every target met with 150 minutes a week is a full bar.
+        var full = body()
+        for day in 1...28 {
+            try full.recordMeal(Meal(at: Rules.millis(at(day)), meat: 210, green: 510, fruit: 300, bread: 145, sweet: 140))
+        }
+        for day in [2, 9, 16, 23] { try full.recordWorkout(Workout(at: Rules.millis(at(day)), kind: .swim, minutes: 75, effort: 7)) }
+        XCTAssertEqual(full.physicalReading(at: at(28, 23), calendar: calendar).points, 100)
+        XCTAssertEqual(full.exerciseByWeek(at: at(28, 23), calendar: calendar).map(\.minutes), [150, 150, 150, 150])
+        XCTAssertEqual(full.physicalCurve(at: at(28, 23), calendar: calendar).count, 28)
+        XCTAssertEqual(full.physicalCurve(at: at(28, 23), calendar: calendar).last?.points, 100)
+    }
+
+    func testRestDaysAndFirstWeekOfExercise() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        func at(_ day: Int, _ hour: Int = 12) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
+        // One session on the first day counts as that week's total.
+        var state = body()
+        try state.recordWorkout(Workout(at: Rules.millis(at(1)), kind: .lift, minutes: 45, effort: 6))
+        XCTAssertEqual(state.physicalReading(at: at(1, 20), calendar: calendar).weeklyMinutes, 45, accuracy: 0.01)
+        XCTAssertEqual(state.physicalReading(at: at(7, 20), calendar: calendar).weeklyMinutes, 45, accuracy: 0.01)
+        XCTAssertEqual(state.physicalReading(at: at(14, 20), calendar: calendar).weeklyMinutes, 22.5, accuracy: 0.01)
+        // A week in bed is left out of the average instead of counting as idle.
+        var ill = state
+        try ill.recordAilment(Ailment(name: "Flu", level: .stops, from: Rules.millis(at(8, 0)), until: Rules.millis(at(14, 23))))
+        XCTAssertEqual(ill.physicalReading(at: at(14, 20), calendar: calendar).weeklyMinutes, 45, accuracy: 0.01)
+
+        // Today is judged on what has been eaten so far, a finished day on the whole need.
+        try state.recordMeal(Meal(at: Rules.millis(at(14, 8)), green: 60, fruit: 60, bread: 25))
+        let morning = try XCTUnwrap(state.physicalReading(at: at(14, 9), calendar: calendar).foods[.green])
+        let nextDay = try XCTUnwrap(state.physicalReading(at: at(15, 9), calendar: calendar).foods[.green])
+        XCTAssertEqual(morning, 1, accuracy: 0.001)
+        XCTAssertLessThan(nextDay, 0.6)
+
+        // Quests and daily healing leave a modelled HP alone.
+        let before = state.physicalReading().points
+        state.domainHealth = DomainHealth(at: Rules.millis(Date().addingTimeInterval(-3 * 86_400)))
+        state.domainHealth?.domains["Physical"]?.hp = 40
+        Rules.advanceHealth(&state)
+        XCTAssertEqual(state.domainHealth?.domains["Physical"]?.hp, 40)
+        XCTAssertEqual(state.reading(.physical).hp, before)
+    }
+
+    func testMealPlate() throws {
+        XCTAssertTrue(Plate.layout(Meal(at: 0)).isEmpty)
+        var meal = Meal(at: Rules.millis(), meat: 120, green: 120, fruit: 85, bread: 30, sweet: 25, halfCups: 3)
+        XCTAssertEqual(meal.calories, 487)
+        XCTAssertEqual([0, 1, 2, 3, 4].map(Meal.cups), ["0 cups", "½ cup", "1 cup", "1½ cups", "2 cups"])
+        let pieces = Plate.layout(meal)
+        XCTAssertEqual(Food.allCases.map { food in pieces.filter { $0.food == food }.count }, [1, 10, 5, 2, 2])
+        // The same meal is always drawn the same way.
+        XCTAssertEqual(Plate.layout(meal).map(\.x), pieces.map(\.x))
+
+        // Food can go past the end of its slider, and stays on the plate and in the drawing.
+        for food in Food.allCases { meal[food] = food.sliderEnd + 5 }
+        XCTAssertEqual(meal[.meat], 305)
+        for grams in [5, 155, 305, 600, 2000] {
+            for food in Food.allCases { meal[food] = grams }
+            for piece in Plate.layout(meal) {
+                XCTAssertLessThanOrEqual((piece.x * piece.x + piece.y * piece.y).squareRoot(), 74.001)
+                XCTAssertGreaterThan(Plate.top(piece), 0, "\(piece.food) at \(grams) g")
+            }
+        }
+        meal[.meat] = 5000
+        XCTAssertEqual(meal[.meat], Meal.most)
+        meal[.meat] = -5
+        XCTAssertEqual(meal[.meat], 0)
+    }
+
+    func testBodyBackup() throws {
+        var state = body()
+        try state.recordMeal(Meal(at: Rules.millis(), meat: 350, halfCups: 9))
+        try state.recordMeal(Meal(at: Rules.millis(), halfCups: 2))
+        try state.recordWorkout(Workout(at: Rules.millis(), kind: .ride, minutes: 25, effort: 5))
+        try state.recordAilment(Ailment(name: "Sore left arm", part: .leftArm, level: .nags, from: Rules.millis()))
+        XCTAssertThrowsError(try state.recordMeal(Meal(at: Rules.millis())))
+        XCTAssertThrowsError(try state.recordWorkout(Workout(at: Rules.millis(), kind: .walk, minutes: 0, effort: 5)))
+        XCTAssertThrowsError(try state.recordAilment(Ailment(name: "", level: .nags, from: Rules.millis())))
+        XCTAssertEqual(try Backup.decode(Backup.encode(state)).bodyLog, state.bodyLog)
+        state.body.workouts[0].effort = 11
+        XCTAssertThrowsError(try Backup.encode(state))
+        // Saves made before the food and exercise logs open as they were.
+        XCTAssertNil(try Backup.decode(Backup.encode(AppState())).bodyLog)
+
+        var practising = AppState(classes: [CharacterClass(id: "body", name: "Athlete", category: .general, domain: .physical)])
+        practising.practices = [Practice(name: "Strength training", classID: "body", skillID: practising.classes[0].skills[0].id)]
+        XCTAssertEqual(practising.practice(for: .lift)?.name, "Strength training")
+        XCTAssertNil(practising.practice(for: .run))
+    }
 }

@@ -1305,4 +1305,72 @@ extension LifeRPGUITests {
         XCTAssertTrue(app.descendants(matching: .any)["sleepBars"].firstMatch.waitForExistence(timeout: 5))
         captureScreen("SleepAndMP")
     }
+
+    func testPhysicalLogging() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot", "--demo-physical", "--screen-physical"]
+        app.launch()
+        let points = app.descendants(matching: .any)["physicalPoints"].firstMatch
+        XCTAssertTrue(points.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["dailyHealing"].exists)
+        captureScreen("PhysicalPage")
+        app.buttons["physicalDetail"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["physicalBreakdown"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("PhysicalDetail")
+        app.buttons["fullHealth"].tap()
+        XCTAssertTrue(app.navigationBars["What 100 HP takes"].waitForExistence(timeout: 5))
+        captureScreen("FullHealth")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        func open(_ id: String) {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            for _ in 0..<4 where !button.isHittable { app.swipeUp() }
+            button.tap()
+        }
+        // The plus button carries on past the end of the slider.
+        open("logMeal")
+        XCTAssertTrue(app.buttons["saveMeal"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["saveMeal"].isEnabled)
+        captureScreen("MealEmpty")
+        app.sliders["slider.Meat"].adjust(toNormalizedSliderPosition: 1)
+        XCTAssertEqual(app.staticTexts["amount.Meat"].label, "300 g")
+        for _ in 0..<3 { app.buttons["more.Meat"].tap() }
+        XCTAssertEqual(app.staticTexts["amount.Meat"].label, "315 g")
+        app.buttons["less.Meat"].tap()
+        XCTAssertEqual(app.staticTexts["amount.Meat"].label, "310 g")
+        app.sliders["slider.Meat"].adjust(toNormalizedSliderPosition: 0.4)
+        for name in ["Green", "Fruit", "Bread", "Sweet", "Water"] {
+            app.sliders["slider." + name].adjust(toNormalizedSliderPosition: 0.35)
+        }
+        app.buttons["more.Water"].tap()
+        captureScreen("Meal")
+        app.buttons["mealEstimates"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["mealFacts"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("MealEstimates")
+        app.buttons["saveMeal"].tap()
+
+        open("logExercise")
+        XCTAssertTrue(app.buttons["exercise.lift"].waitForExistence(timeout: 5))
+        app.buttons["exercise.lift"].tap()
+        app.buttons["45 minutes"].tap()
+        app.buttons["effort.7"].tap()
+        XCTAssertTrue(app.staticTexts["effortText"].label.contains("counts double"))
+        captureScreen("Exercise")
+        app.buttons["saveExercise"].tap()
+
+        open("logAilment")
+        XCTAssertTrue(app.buttons["saveAilment"].waitForExistence(timeout: 5))
+        app.buttons["body.Left arm"].tap()
+        XCTAssertEqual(app.staticTexts["hurtPart"].label, "Left arm")
+        captureScreen("HurtOrSick")
+        app.buttons["ailmentBetter"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["ailmentBetter"].waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons["Cancel"].tap()
+
+        open("physicalGraph")
+        XCTAssertTrue(app.descendants(matching: .any)["hpCurve"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("PhysicalGraph")
+    }
 }

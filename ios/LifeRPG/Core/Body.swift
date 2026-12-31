@@ -1,0 +1,472 @@
+import Foundation
+
+/// The five foods a meal is made of. Each stands for one typical food, with
+/// US food composition figures per 100 grams.
+enum Food: String, Codable, CaseIterable, Identifiable {
+    case meat, green, fruit, bread, sweet
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+
+    struct Facts { let calories, protein, fat, carbs, fibre, sugar: Double }
+    var facts: Facts {
+        switch self {
+        case .meat: Facts(calories: 165, protein: 31, fat: 3.6, carbs: 0, fibre: 0, sugar: 0) // Roast chicken breast.
+        case .green: Facts(calories: 35, protein: 2.4, fat: 0.4, carbs: 7.2, fibre: 3.3, sugar: 1.4) // Cooked broccoli.
+        case .fruit: Facts(calories: 52, protein: 0.3, fat: 0.2, carbs: 13.8, fibre: 2.4, sugar: 10.4) // Apple.
+        case .bread: Facts(calories: 266, protein: 8.9, fat: 3.3, carbs: 49.4, fibre: 2.7, sugar: 0) // White bread.
+        case .sweet: Facts(calories: 492, protein: 5.1, fat: 24.7, carbs: 65.4, fibre: 2, sugar: 33) // Chocolate chip cookie.
+        }
+    }
+    /// Where the slider ends. The plus button carries on past it.
+    var sliderEnd: Int { self == .bread || self == .sweet ? 150 : 300 }
+    /// Bread and sweet are kept under their target, the others reach it.
+    var isCeiling: Bool { self == .bread || self == .sweet }
+}
+
+struct Meal: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var at: Double
+    /// Grams by food.
+    private(set) var grams: [String: Int] = [:]
+    /// Water in half cups, so that it stays a whole number.
+    var halfCups = 0
+
+    static let step = 5, most = 2000
+    static let waterSliderEnd = 8, mostWater = 40
+
+    init(at: Double, meat: Int = 0, green: Int = 0, fruit: Int = 0, bread: Int = 0, sweet: Int = 0, halfCups: Int = 0) {
+        self.at = at
+        self.halfCups = halfCups
+        self[.meat] = meat; self[.green] = green; self[.fruit] = fruit; self[.bread] = bread; self[.sweet] = sweet
+    }
+
+    subscript(food: Food) -> Int {
+        get { grams[food.rawValue] ?? 0 }
+        set {
+            let amount = min(Self.most, max(0, newValue))
+            grams[food.rawValue] = amount == 0 ? nil : amount
+        }
+    }
+    var weight: Int { grams.values.reduce(0, +) }
+    var hasFood: Bool { weight > 0 }
+
+    func total(_ fact: KeyPath<Food.Facts, Double>) -> Double {
+        Food.allCases.reduce(0) { $0 + $1.facts[keyPath: fact] * Double(self[$1]) / 100 }
+    }
+    var calories: Int { Int(total(\.calories).rounded()) }
+
+    static func cups(_ halves: Int) -> String {
+        let whole = halves / 2
+        let number = halves % 2 == 0 ? "\(whole)" : whole == 0 ? "½" : "\(whole)½"
+        return number + (halves == 1 || halves == 2 ? " cup" : " cups")
+    }
+
+    var valid: Bool {
+        !id.isEmpty && Rules.plausible(at) && (0...Self.mostWater).contains(halfCups)
+            && (hasFood || halfCups > 0)
+            && grams.allSatisfy { Food(rawValue: $0.key) != nil && (1...Self.most).contains($0.value) }
+    }
+}
+
+struct Workout: Codable, Equatable, Identifiable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case walk, run, lift, ride, swim, other
+        var id: String { rawValue }
+        var name: String { rawValue.capitalized }
+        /// Words in a practice's name that mean it is this exercise.
+        var words: [String] {
+            switch self {
+            case .walk: ["walk", "hik"]
+            case .run: ["run", "jog"]
+            case .lift: ["lift", "strength", "weight", "gym"]
+            case .ride: ["ride", "riding", "cycl", "bik"]
+            case .swim: ["swim"]
+            case .other: []
+            }
+        }
+    }
+    var id = UUID().uuidString
+    var at: Double
+    var kind: Kind
+    var minutes: Int
+    /// 1 is barely moving, 10 is all out, judged against your own fitness.
+    var effort: Int
+
+    static let longest = 600
+    /// 5 and 6 are moderate and count once. 7 and up are vigorous and count
+    /// twice. Anything easier doesn't count.
+    static func multiplier(_ effort: Int) -> Int { effort < 5 ? 0 : effort < 7 ? 1 : 2 }
+    static func describe(_ effort: Int) -> String {
+        ["Barely moved", "Very easy", "Easy", "Light", "Moderate", "Moderate", "Hard", "Hard", "Very hard", "All out"][effort - 1]
+            + " · " + ["doesn’t count", "counts once", "counts double"][multiplier(effort)]
+    }
+    var credited: Int { minutes * Self.multiplier(effort) }
+    var valid: Bool {
+        !id.isEmpty && Rules.plausible(at) && (1...Self.longest).contains(minutes) && (1...10).contains(effort)
+    }
+}
+
+enum BodyPart: String, Codable, CaseIterable, Identifiable {
+    case head = "Head", torso = "Torso", rightArm = "Right arm", leftArm = "Left arm"
+    case rightLeg = "Right leg", leftLeg = "Left leg"
+    var id: String { rawValue }
+}
+
+/// An injury, or an illness when it has no body part.
+struct Ailment: Codable, Equatable, Identifiable {
+    enum Level: Int, Codable, CaseIterable, Identifiable {
+        case nags = 1, limits, stops
+        var id: Int { rawValue }
+        func name(sick: Bool) -> String {
+            switch self {
+            case .nags: sick ? "Under the weather" : "Nags me"
+            case .limits: sick ? "Slows me down" : "Limits me"
+            case .stops: sick ? "In bed" : "Stops me"
+            }
+        }
+        func meaning(sick: Bool) -> String {
+            switch self {
+            case .nags: sick ? "I can carry on as normal" : "I can train around it"
+            case .limits: "Some things are off the table"
+            case .stops: "No training until it’s better"
+            }
+        }
+        /// Global Burden of Disease 2013 disability weights: mild, moderate and
+        /// severe acute illness, and the same for leg problems. The leg weights
+        /// stand for every body part.
+        func lock(sick: Bool) -> Double {
+            switch self {
+            case .nags: sick ? 0.006 : 0.023
+            case .limits: sick ? 0.051 : 0.079
+            case .stops: sick ? 0.133 : 0.165
+            }
+        }
+    }
+    var id = UUID().uuidString
+    var name: String
+    var part: BodyPart?
+    var level: Level
+    var from: Double
+    var until: Double?
+
+    var sick: Bool { part == nil }
+    var lock: Double { level.lock(sick: sick) }
+    func active(at moment: Double) -> Bool { from <= moment && until.map { $0 > moment } ?? true }
+    var valid: Bool {
+        !id.isEmpty && (1...40).contains(name.count) && Rules.plausible(from)
+            && until.map { Rules.plausible($0) && $0 >= from } ?? true
+    }
+}
+
+struct BodyLog: Codable, Equatable {
+    var meals: [Meal] = []
+    var workouts: [Workout] = []
+    var ailments: [Ailment] = []
+
+    enum CodingKeys: String, CodingKey { case meals, workouts, ailments }
+    init() {}
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        meals = try fields.decodeIfPresent([Meal].self, forKey: .meals) ?? []
+        workouts = try fields.decodeIfPresent([Workout].self, forKey: .workouts) ?? []
+        ailments = try fields.decodeIfPresent([Ailment].self, forKey: .ailments) ?? []
+    }
+    var isEmpty: Bool { meals.isEmpty && workouts.isEmpty && ailments.isEmpty }
+}
+
+/// The published parts behind HP.
+enum Fitness {
+    static let days = 28
+    static let steadyThreshold = 50, strongThreshold = 80
+    static let weeklyMinutes = 150
+
+    /// The activity part of Life's Essential 8, with straight lines drawn
+    /// between its steps so that one minute never moves HP by several points.
+    static let activity: [(minutes: Double, points: Double)] = [(0, 0), (30, 40), (60, 60), (90, 80), (120, 90), (150, 100)]
+    static func exerciseScore(weekly minutes: Double) -> Double {
+        for (low, high) in zip(activity, activity.dropFirst()) where minutes <= high.minutes {
+            return low.points + (high.points - low.points) * max(0, minutes - low.minutes) / (high.minutes - low.minutes)
+        }
+        return 100
+    }
+
+    /// Healthy Eating Index 2020, the 45 points that five foods can show.
+    /// Amounts are per 1,000 calories, and sugar is a share of energy.
+    static func foodPoints(_ grams: [Food: Double], calories: Double) -> [Food: (points: Double, of: Double)] {
+        let k = calories / 1000
+        func share(_ value: Double, from zero: Double, to full: Double) -> Double {
+            min(1, max(0, (value - zero) / (full - zero)))
+        }
+        let fruit = (grams[.fruit] ?? 0) / 125 / k // Cups.
+        let green = (grams[.green] ?? 0) / 156 / k // Cups.
+        let meat = (grams[.meat] ?? 0) / 28.35 / k // Ounces.
+        let bread = (grams[.bread] ?? 0) / 28 / k // Ounce equivalents.
+        let sugar = (grams[.sweet] ?? 0) * 0.33 * 4 / calories * 100
+        return [
+            .fruit: (5 * share(fruit, from: 0, to: 0.8) + 5 * share(fruit, from: 0, to: 0.4), 10),
+            .green: (5 * share(green, from: 0, to: 1.1) + 5 * share(green, from: 0, to: 0.2), 10),
+            .meat: (5 * share(meat, from: 0, to: 2.5), 5),
+            .bread: (10 * share(bread, from: 4.3, to: 1.8), 10),
+            .sweet: (10 * share(sugar, from: 26, to: 6.5), 10),
+        ]
+    }
+
+    /// Calories a day for an inactive adult, from the 2023 equations of the US
+    /// National Academies. They come in a version for men and one for women, so
+    /// the two are averaged when neither is given.
+    static func energyNeed(_ body: BodyMeasures) -> Double {
+        let male = 753.07 - 10.83 * body.age + 6.50 * body.height + 14.10 * body.weight
+        let female = 584.90 - 7.01 * body.age + 5.72 * body.height + 11.71 * body.weight
+        return max(1000, body.male.map { $0 ? male : female } ?? (male + female) / 2)
+    }
+
+    /// Grams a day that earn full marks, to the nearest 5.
+    static func targets(calories: Double) -> [Food: Int] {
+        let k = calories / 1000
+        return [Food.meat: 2.5 * k * 28.35, .green: 1.1 * k * 156, .fruit: 0.8 * k * 125,
+                .bread: 1.8 * k * 28, .sweet: 0.065 * calories / 4 / 0.33]
+            .mapValues { Int(($0 / 5).rounded()) * 5 }
+    }
+}
+
+/// What the targets need to know about you, read from the General stats.
+struct BodyMeasures: Equatable {
+    var age = 35.0, height = 170.0, weight = 75.0
+    var male: Bool?
+    /// False while any of the four still has its stand-in value.
+    var complete = false
+
+    init() {}
+    init(stats: [String: String]) {
+        func number(_ key: String) -> Double? {
+            (stats[key] ?? "").replacingOccurrences(of: ",", with: ".")
+                .split(whereSeparator: { !$0.isNumber && $0 != "." }).first.flatMap { Double($0) }
+        }
+        let years = number("age").flatMap { (1...120).contains($0) ? $0 : nil }
+        let tall = StatUnits.centimetres(stats["height"] ?? "").flatMap { (90...250).contains($0) ? $0 : nil }
+        let heavy = StatUnits.kilograms(stats["weight"] ?? "").flatMap { (25...350).contains($0) ? $0 : nil }
+        // The equations are for adults.
+        age = max(19, years ?? age); height = tall ?? height; weight = heavy ?? weight
+        switch (stats["sex"] ?? "").trimmingCharacters(in: .whitespaces).lowercased().first {
+        case "m": male = true
+        case "f", "w": male = false
+        default: male = nil
+        }
+        complete = years != nil && tall != nil && heavy != nil && male != nil
+    }
+}
+
+enum StatUnits {
+    private static func captures(_ pattern: String, in value: String) -> [String]? {
+        let input = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: input, range: NSRange(input.startIndex..., in: input)) else { return nil }
+        return (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: input).map { String(input[$0]) } ?? "" }
+    }
+    static func centimetres(_ value: String) -> Double? {
+        if let m = captures(#"^(\d+(?:\.\d+)?)\s*(ft|feet|'|′)\s*(?:(\d+(?:\.\d+)?)\s*(?:in|inches?|["″])?)?$"#, in: value),
+           let feet = Double(m[1]) { return (feet * 12 + (Double(m[3]) ?? 0)) * 2.54 }
+        guard let m = captures(#"^(\d+(?:\.\d+)?)\s*(cm|m|in|inches?|["″])?$"#, in: value), let n = Double(m[1]) else { return nil }
+        return n * (m[2] == "m" ? 100 : ["in", "inch", "inches", "\"", "″"].contains(m[2]) ? 2.54 : 1)
+    }
+    static func kilograms(_ value: String) -> Double? {
+        guard let m = captures(#"^(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)?$"#, in: value), let n = Double(m[1]) else { return nil }
+        return m[2].isEmpty || m[2] == "kg" ? n : n * 0.45359237
+    }
+    static func display(_ value: String, height: Bool, metric: Bool) -> String {
+        func format(_ n: Double) -> String { n.formatted(.number.precision(.fractionLength(0...1))) }
+        if height {
+            guard let cm = centimetres(value) else { return value }
+            if metric { return format(cm) + " cm" }
+            let inches = (cm / 2.54 * 10).rounded() / 10
+            return "\(Int(inches / 12)) ft \(format(inches.truncatingRemainder(dividingBy: 12))) in"
+        }
+        guard let kg = kilograms(value) else { return value }
+        return metric ? format(kg) + " kg" : format(kg / 0.45359237) + " lb"
+    }
+}
+
+enum PhysicalState: String {
+    case strong = "Strong", steady = "Steady", rundown = "Run down"
+    init(points: Int) {
+        self = points >= Fitness.strongThreshold ? .strong : points >= Fitness.steadyThreshold ? .steady : .rundown
+    }
+}
+
+/// Everything behind one HP number.
+struct PhysicalReading {
+    /// 0 to 100, or nil when nothing of its kind has been logged.
+    var food: Double?
+    var exercise: Double?
+    var weeklyMinutes: Double
+    /// Each food's share of its marks, 0 to 1.
+    var foods: [Food: Double]
+    /// The share of the bar that injuries and illness close off.
+    var lock: Double
+
+    /// The two halves averaged, before the lock.
+    var base: Double {
+        let halves = [food, exercise].compactMap { $0 }
+        return halves.isEmpty ? 100 : halves.reduce(0, +) / Double(halves.count)
+    }
+    var points: Int { max(DomainReading.floor, Int((base * (1 - lock)).rounded())) }
+    var state: PhysicalState { PhysicalState(points: points) }
+    /// What the lock costs, so that the drawer adds up to the number shown.
+    var lockedPoints: Int { max(0, Int(base.rounded()) - points) }
+
+    /// The one thing that would raise HP most.
+    var advice: String {
+        if base > 97 { return lock > 0 ? "Healing up is all that’s left." : "Keep doing this." }
+        guard food != nil || exercise != nil else { return "Log a meal or some exercise to start." }
+        var gains: [(String, Double)] = []
+        if let exercise { gains.append(("More exercise would raise it most.", 100 - exercise)) }
+        for food in Food.allCases {
+            guard let share = foods[food] else { continue }
+            let marks = (food == .meat ? 5.0 : 10.0) / 45 * 100
+            let words = food.isCeiling ? "Less \(food.rawValue == "sweet" ? "sweet food" : "bread")"
+                : food == .meat ? "More meat" : food == .green ? "More greens" : "More fruit"
+            gains.append((words + " would raise it most.", marks * (1 - share)))
+        }
+        return gains.max { $0.1 < $1.1 }?.0 ?? ""
+    }
+}
+
+extension AppState {
+    var body: BodyLog {
+        get { bodyLog ?? BodyLog() }
+        set { bodyLog = newValue }
+    }
+    /// From the first meal, workout or injury on, HP comes from the model.
+    var tracksPhysical: Bool { !(bodyLog?.isEmpty ?? true) }
+    var measures: BodyMeasures { BodyMeasures(stats: physical?.stats ?? [:]) }
+    var foodTargets: [Food: Int] { Fitness.targets(calories: Fitness.energyNeed(measures)) }
+
+    // MARK: - The model
+
+    func physicalReading(at date: Date = Date(), calendar: Calendar = .current) -> PhysicalReading {
+        let now = Rules.millis(date)
+        let today = calendar.startOfDay(for: date)
+        let first = calendar.date(byAdding: .day, value: 1 - Fitness.days, to: today) ?? today
+        let from = Rules.millis(first)
+        let lock = 1 - body.ailments.filter { $0.active(at: now) }.reduce(1.0) { $0 * (1 - $1.lock) }
+
+        // Food: amounts added up over the days you logged, against what your
+        // body needed on them. Today is judged on what you have eaten so far,
+        // so breakfast alone doesn't count as a day without greens.
+        let need = Fitness.energyNeed(measures)
+        var grams: [Food: Double] = [:], eaten: [Date: Double] = [:]
+        for meal in body.meals where meal.hasFood && meal.at >= from && meal.at <= now {
+            for food in Food.allCases { grams[food, default: 0] += Double(meal[food]) }
+            eaten[calendar.startOfDay(for: Rules.date(meal.at)), default: 0] += meal.total(\.calories)
+        }
+        let calories = eaten.reduce(0.0) { $0 + ($1.key == today ? min(need, $1.value) : need) }
+        var foods: [Food: Double] = [:], food: Double?
+        if calories > 0 {
+            let marks = Fitness.foodPoints(grams, calories: calories)
+            foods = marks.mapValues { $0.points / $0.of }
+            food = 100 * marks.values.reduce(0) { $0 + $1.points } / marks.values.reduce(0) { $0 + $1.of }
+        }
+
+        // Exercise: a weekly average since you started logging it. Days spent
+        // hurt or sick are left out unless you trained on them.
+        var weekly = 0.0, exercise: Double?
+        if let started = body.workouts.map(\.at).filter({ $0 <= now }).min() {
+            var minutes: [Date: Int] = [:]
+            for workout in body.workouts where workout.at >= from && workout.at <= now {
+                minutes[calendar.startOfDay(for: Rules.date(workout.at)), default: 0] += workout.credited
+            }
+            var counted = 0, elapsed = 0, day = max(first, calendar.startOfDay(for: Rules.date(started)))
+            while day <= today {
+                let next = calendar.date(byAdding: .day, value: 1, to: day) ?? date.addingTimeInterval(86_400)
+                let resting = body.ailments.contains {
+                    $0.from < min(Rules.millis(next), now + 1) && ($0.until ?? .infinity) > Rules.millis(day)
+                }
+                if minutes[day] != nil || !resting { counted += 1 }
+                elapsed += 1
+                day = next
+            }
+            // The first week counts as a whole week, so that one session on the
+            // first day doesn't read as one every day.
+            counted += max(0, 7 - elapsed)
+            if counted > 0 {
+                weekly = Double(minutes.values.reduce(0, +)) / Double(counted) * 7
+                exercise = Fitness.exerciseScore(weekly: weekly)
+            }
+        }
+        return PhysicalReading(food: food, exercise: exercise, weeklyMinutes: weekly, foods: foods, lock: lock)
+    }
+
+    /// HP at the end of each of the last 28 days, and now. Days before the
+    /// first entry are left out.
+    func physicalCurve(at date: Date = Date(), calendar: Calendar = .current) -> [(day: Date, points: Int)] {
+        let entries = body.meals.map(\.at) + body.workouts.map(\.at) + body.ailments.map(\.from)
+        guard let started = entries.min() else { return [] }
+        let today = calendar.startOfDay(for: date)
+        return (0..<Fitness.days).reversed().compactMap { back in
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today),
+                  let next = calendar.date(byAdding: .day, value: 1, to: day), Rules.millis(next) > started else { return nil }
+            // One second before midnight, so the day still counts as today.
+            let moment = back == 0 ? date : next.addingTimeInterval(-1)
+            return (day: day, points: physicalReading(at: moment, calendar: calendar).points)
+        }
+    }
+
+    /// Credited minutes in each of the last four weeks, oldest first, named by
+    /// the day each week starts on.
+    func exerciseByWeek(at date: Date = Date(), calendar: Calendar = .current) -> [(start: Date, minutes: Int)] {
+        let today = calendar.startOfDay(for: date)
+        return (0..<Fitness.days / 7).reversed().compactMap { back in
+            guard let start = calendar.date(byAdding: .day, value: -7 * back - 6, to: today),
+                  let end = calendar.date(byAdding: .day, value: 7, to: start) else { return nil }
+            let range = Rules.millis(start)..<Rules.millis(end)
+            return (start: start, minutes: body.workouts.filter { range.contains($0.at) }.reduce(0) { $0 + $1.credited })
+        }
+    }
+
+    func meals(on day: Date = Date(), calendar: Calendar = .current) -> [Meal] {
+        body.meals.filter { calendar.isDate(Rules.date($0.at), inSameDayAs: day) }.sorted { $0.at < $1.at }
+    }
+    func ailments(at date: Date = Date()) -> [Ailment] {
+        body.ailments.filter { $0.active(at: Rules.millis(date)) }.sorted { $0.from > $1.from }
+    }
+
+    // MARK: - Recording
+
+    mutating func recordMeal(_ meal: Meal) throws {
+        guard meal.valid else { throw SaveError.invalid("Add some food or water first.") }
+        body.meals.append(meal)
+    }
+
+    mutating func recordWorkout(_ workout: Workout) throws {
+        guard workout.valid else { throw SaveError.invalid("Invalid exercise.") }
+        body.workouts.append(workout)
+    }
+
+    mutating func recordAilment(_ ailment: Ailment) throws {
+        guard ailment.valid else { throw SaveError.invalid("Give it a name of up to 40 characters.") }
+        body.ailments.append(ailment)
+        // A new problem should show the recovery card again.
+        domainHealth?.domains[Domain.physical.rawValue]?.recoveryDismissed = nil
+    }
+
+    mutating func endAilment(_ id: String, at date: Date = Date()) {
+        guard let index = body.ailments.firstIndex(where: { $0.id == id }) else { return }
+        body.ailments[index].until = max(body.ailments[index].from, Rules.millis(date))
+    }
+
+    /// The practice an exercise could also count towards today.
+    func practice(for kind: Workout.Kind, at date: Date = Date()) -> Practice? {
+        practices.first { practice in
+            practice.scheduled(date) && kind.words.contains { practice.name.localizedCaseInsensitiveContains($0) }
+        }
+    }
+
+    func validateBody() throws {
+        guard let log = bodyLog else { return }
+        let ids = log.meals.map(\.id) + log.workouts.map(\.id) + log.ailments.map(\.id)
+        guard log.meals.allSatisfy(\.valid), log.workouts.allSatisfy(\.valid), log.ailments.allSatisfy(\.valid),
+              Set(ids).count == ids.count else {
+            throw SaveError.invalid("Invalid meals, exercise or injuries.")
+        }
+    }
+}

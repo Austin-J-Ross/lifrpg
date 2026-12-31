@@ -124,6 +124,7 @@ extension RPGStore {
                     StatusEffect(name: "Health Conscious", domain: .physical, expiresAt: Rules.millis(Date().addingTimeInterval(2 * 86400)))
                 ]
                 state.physical = PhysicalProfile(stats: ["age": "29"])
+                if ProcessInfo.processInfo.arguments.contains("--demo-physical") { state.addPhysicalExample() }
                 if ProcessInfo.processInfo.arguments.contains("--critical-health") {
                     var health = DomainHealth(at: Rules.millis())
                     health.domains["Physical"] = DomainReading(hp: 84)
@@ -180,6 +181,27 @@ struct LifeRPGApp: App {
 
 #if DEBUG
 extension AppState {
+    /// Four weeks of ordinary meals and exercise, and a sore knee.
+    mutating func addPhysicalExample() {
+        physical = PhysicalProfile(stats: ["age": "34", "sex": "Male", "height": "178 cm", "weight": "81 kg"])
+        let calendar = Calendar.current, now = Date()
+        for back in 0..<Fitness.days {
+            guard let day = calendar.date(byAdding: .day, value: -back, to: now) else { continue }
+            // Today's breakfast goes in a minute ago, whatever the time is.
+            let noon = back == 0 ? now.addingTimeInterval(-60) : calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day
+            body.meals.append(Meal(at: Rules.millis(noon), meat: 60, fruit: 100, bread: 55, sweet: 15, halfCups: 2))
+            guard back > 0 else { continue }
+            body.meals.append(Meal(at: Rules.millis(noon.addingTimeInterval(6 * 3600)), meat: 125, green: back % 3 == 0 ? 320 : 190,
+                                   fruit: 60, bread: 110, sweet: back % 4 == 0 ? 160 : 60, halfCups: 4))
+            if [2, 9, 12, 16, 19, 23, 26].contains(back) {
+                body.workouts.append(Workout(at: Rules.millis(noon.addingTimeInterval(5 * 3600)),
+                                             kind: back % 2 == 0 ? .lift : .run, minutes: 55, effort: 6))
+            }
+        }
+        body.ailments = [Ailment(name: "Sore knee", part: .rightLeg, level: .limits,
+                                 from: Rules.millis(now.addingTimeInterval(-86_400)))]
+    }
+
     static func screenshotExample() -> AppState {
         let engineer = CharacterClass(id: "engineer", name: "Materials Engineer", category: .professional, domain: .financial, summary: "Materials modeling and development", level: 12, xp: 1450, max: 2700, skills: [Skill(id: "general", name: "General", xp: 1450), Skill(id: "python", name: "Python", xp: 250)])
         let writer = CharacterClass(id: "writer", name: "Writer", category: .artistic, domain: .mental, summary: "Creative writing", level: 3, xp: 190, max: 900, skills: [Skill(id: "writing", name: "General", xp: 190)])

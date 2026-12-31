@@ -79,6 +79,7 @@ struct RootView: View {
     @State private var path: [Destination] = {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--screen-assets") { return [.assets] }
+        if ProcessInfo.processInfo.arguments.contains("--screen-physical") { return [.stats(.physical)] }
         if ProcessInfo.processInfo.arguments.contains("--screen-quests") { return [.characterQuests] }
         #endif
         return []
@@ -226,6 +227,8 @@ struct PointsBar: View {
     let domain: Domain
     let points: Int
     var showsLabel = true
+    /// The share of the bar, at its far end, that an injury closes off.
+    var locked = 0.0
 
     var body: some View {
         HStack(spacing: 10) {
@@ -237,6 +240,17 @@ struct PointsBar: View {
             }
             ZStack {
                 MeterTrack().fill(.black.opacity(0.65))
+                if locked > 0 {
+                    Canvas { context, size in
+                        let start = size.width * (1 - locked)
+                        context.clip(to: Path(CGRect(x: start, y: 0, width: size.width - start, height: size.height)))
+                        for x in stride(from: start - size.height, to: size.width, by: 5) {
+                            var stripe = Path()
+                            stripe.move(to: CGPoint(x: x, y: size.height)); stripe.addLine(to: CGPoint(x: x + size.height, y: 0))
+                            context.stroke(stripe, with: .color(RPGTheme.damage), lineWidth: 2)
+                        }
+                    }.clipShape(MeterTrack())
+                }
                 MeterTrack(fraction: CGFloat(min(100, max(0, points))) / 100).fill(domain.meterColor.gradient)
                 MeterTrack().stroke(domain.meterColor.opacity(0.6), lineWidth: 0.8)
             }.frame(height: 13)
@@ -247,7 +261,7 @@ struct PointsBar: View {
         .frame(minHeight: 24)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(domain.rawValue) health")
-        .accessibilityValue("\(points) of 100 \(domain.points)")
+        .accessibilityValue("\(points) of 100 \(domain.points)" + (locked > 0 ? ", part of the bar is locked" : ""))
     }
 }
 
@@ -1049,6 +1063,11 @@ private struct RecoveryCard: View {
                      : "You're \(reading.debtText) of sleep behind. A nap or an earlier night is what moves this.")
                     .foregroundStyle(RPGTheme.muted)
                 CheckInButton(title: "Check in again").buttonStyle(.bordered)
+            } else if domain == .physical, store.state.tracksPhysical {
+                let reading = store.state.physicalReading()
+                Text("\(reading.points) HP · \(reading.state.rawValue)").font(.headline).foregroundStyle(domain.meterColor)
+                Text(reading.advice).foregroundStyle(RPGTheme.muted)
+                NavigationLink(value: Destination.stats(.physical)) { Text("Log food or exercise") }.buttonStyle(.bordered)
             } else {
                 Text("No overdue tasks are causing damage.").font(.subheadline)
             }
@@ -1109,7 +1128,8 @@ private struct HealingEditor: View {
                 }
                 if !store.state.questDomains.contains(domain) {
                     Section("Healing") {
-                        Text("This won't change MP by itself. Check in afterward to see if it helped.")
+                        Text(domain == .physical ? "This won't change HP by itself. HP comes from food, exercise and what hurts."
+                             : "This won't change MP by itself. Check in afterward to see if it helped.")
                             .font(.footnote).foregroundStyle(RPGTheme.muted)
                     }
                 } else { Section("Healing reward") {
