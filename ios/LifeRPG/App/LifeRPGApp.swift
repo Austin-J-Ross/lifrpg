@@ -183,7 +183,8 @@ struct LifeRPGApp: App {
 extension AppState {
     /// Four weeks of ordinary meals and exercise, and a sore knee.
     mutating func addPhysicalExample() {
-        physical = PhysicalProfile(stats: ["age": "34", "sex": "Male", "height": "178 cm", "weight": "81 kg"])
+        physical = PhysicalProfile(stats: ["age": "34", "sex": "Male", "height": "178 cm", "weight": "81 kg",
+                                           "targetWeight": "78 kg", "weightPace": "1 lb"])
         let calendar = Calendar.current, now = Date()
         for back in 0..<Fitness.days {
             guard let day = calendar.date(byAdding: .day, value: -back, to: now) else { continue }

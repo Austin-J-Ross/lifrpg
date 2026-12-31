@@ -117,7 +117,9 @@
       "testFoodAndExerciseSetHealthPoints",
       "testRestDaysAndFirstWeekOfExercise",
       "testMealPlate",
-      "testBodyBackup"
+      "testBodyBackup",
+      "testWeightGoalSetsCalories",
+      "testOldAchesMoveOnce"
     ],
     "portraits": ["testPortraitSliders", "testAvatarAndHUD", "testHaircuts"]
   },
@@ -170,6 +172,9 @@
     ],
     "LifeRPG/Views/CheckInViews.swift": ["testMentalCheckIn", "testDomainShortcuts"],
     "LifeRPG/Views/BodyViews.swift": ["testPhysicalLogging", "testDomainShortcuts"],
+    "LifeRPG/Views/DomainPages.swift": ["testPhysicalLogging", "testMentalCheckIn", "testDomainShortcuts"],
+    "LifeRPG/Views/StatPages.swift": ["testPhysicalLogging", "testMentalCheckIn"],
+    "LifeRPG/Views/HistoryPages.swift": ["testPhysicalLogging", "testMentalCheckIn"],
     "LifeRPG/Views/PlateView.swift": ["testPhysicalLogging"],
     "LifeRPG/Views/ClassProgressView.swift": ["@classScreens"],
     "LifeRPG/Views/ClassesView.swift": [
@@ -190,7 +195,6 @@
       "testReleaseNotesMatchVersion",
       "testDomainShortcuts",
       "testHomeMenuAndQuestLog",
-      "testDomainHealingIsIndependent",
       "testMentalCheckIn",
       "testLoadoutFiltersAndHealthNavigation",
       "testCharacterSheet",

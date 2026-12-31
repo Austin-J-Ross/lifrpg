@@ -148,12 +148,14 @@ struct Ailment: Codable, Equatable, Identifiable {
     var level: Level
     var from: Double
     var until: Double?
+    /// What was written about it, when that is more than the name.
+    var note: String? = nil
 
     var sick: Bool { part == nil }
     var lock: Double { level.lock(sick: sick) }
     func active(at moment: Double) -> Bool { from <= moment && until.map { $0 > moment } ?? true }
     var valid: Bool {
-        !id.isEmpty && (1...40).contains(name.count) && Rules.plausible(from)
+        !id.isEmpty && (1...40).contains(name.count) && Rules.plausible(from) && (note?.count ?? 0) <= 500
             && until.map { Rules.plausible($0) && $0 >= from } ?? true
     }
 }
@@ -211,6 +213,11 @@ enum Fitness {
         ]
     }
 
+    /// One figure for a mix of food, 0 to 100.
+    static func foodScore(_ marks: [Food: (points: Double, of: Double)]) -> Double {
+        100 * marks.values.reduce(0) { $0 + $1.points } / marks.values.reduce(0) { $0 + $1.of }
+    }
+
     /// Calories a day for an inactive adult, from the 2023 equations of the US
     /// National Academies. They come in a version for men and one for women, so
     /// the two are averaged when neither is given.
@@ -256,7 +263,58 @@ struct BodyMeasures: Equatable {
     }
 }
 
+/// The calories a day that take you from your weight to your target weight.
+///
+/// A pound of body weight is taken as 3,500 calories, so each pound a week is
+/// 500 a day. That overestimates a long diet, because a lighter body needs
+/// less; the plan catches up whenever the weight is updated.
+struct CaloriePlan: Equatable {
+    static let perPound = 500.0
+    /// Pounds a week.
+    static let fastest = 2.0
+
+    /// What holds your weight steady.
+    var keep: Double
+    /// What to eat, never below the floor when losing.
+    var calories: Double
+    /// True when the floor makes the loss slower than the pace asked for.
+    var held = false
+    /// Weeks to the target, or nil when there is no target or no pace.
+    var weeks: Int?
+    /// Pounds from here to the target. Negative is a loss.
+    var gap = 0.0
+
+    init(stats: [String: String]) {
+        let body = BodyMeasures(stats: stats)
+        keep = Fitness.energyNeed(body)
+        calories = keep
+        guard let weight = StatUnits.kilograms(stats["weight"] ?? ""), (25...350).contains(weight),
+              let target = StatUnits.kilograms(stats["targetWeight"] ?? ""), (25...350).contains(target) else { return }
+        gap = (target - weight) / StatUnits.poundInKilograms
+        // Less than a tenth of a pound is there.
+        guard abs(gap) >= 0.1 else { gap = 0; return }
+        let pace = min(Self.fastest, max(0, (StatUnits.kilograms(stats["weightPace"] ?? "") ?? 0) / StatUnits.poundInKilograms))
+        guard pace > 0 else { return }
+        if gap < 0 {
+            // Nobody is asked to eat more than they need just to reach the floor.
+            let floor = min(keep, body.male.map { $0 ? 1500 : 1200 } ?? 1350)
+            let wanted = keep - pace * Self.perPound
+            held = wanted < floor
+            calories = max(floor, wanted)
+        } else {
+            calories = keep + pace * Self.perPound
+        }
+        let weekly = abs(calories - keep) / Self.perPound
+        if weekly > 0.01 { weeks = Int((abs(gap) / weekly - 0.001).rounded(.up)) }
+    }
+
+    /// Calories as they are shown, to the nearest 10.
+    static func shown(_ calories: Double) -> Int { Int((calories / 10).rounded()) * 10 }
+    var target: Int { Self.shown(calories) }
+}
+
 enum StatUnits {
+    static let poundInKilograms = 0.45359237
     private static func captures(_ pattern: String, in value: String) -> [String]? {
         let input = value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
         guard let regex = try? NSRegularExpression(pattern: pattern),
@@ -272,6 +330,20 @@ enum StatUnits {
     static func kilograms(_ value: String) -> Double? {
         guard let m = captures(#"^(\d+(?:\.\d+)?)\s*(kg|lbs?|pounds?)?$"#, in: value), let n = Double(m[1]) else { return nil }
         return m[2].isEmpty || m[2] == "kg" ? n : n * 0.45359237
+    }
+    /// What to save for a typed stat, or nil when it can't be read. A bare
+    /// number takes the unit in use.
+    static func stored(_ text: String, for key: String, metric: Bool) -> String? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.count <= 80, !value.isEmpty else { return value.isEmpty ? "" : nil }
+        switch key {
+        case "age": return Int(value).flatMap { (0...150).contains($0) ? String($0) : nil }
+        case "height":
+            let bare = Double(value.replacingOccurrences(of: ",", with: ".")) != nil
+            let full = bare ? value + (metric ? " cm" : " in") : value
+            return centimetres(full) == nil ? nil : full
+        default: return value
+        }
     }
     static func display(_ value: String, height: Bool, metric: Bool) -> String {
         func format(_ n: Double) -> String { n.formatted(.number.precision(.fractionLength(0...1))) }
@@ -339,7 +411,8 @@ extension AppState {
     /// From the first meal, workout or injury on, HP comes from the model.
     var tracksPhysical: Bool { !(bodyLog?.isEmpty ?? true) }
     var measures: BodyMeasures { BodyMeasures(stats: physical?.stats ?? [:]) }
-    var foodTargets: [Food: Int] { Fitness.targets(calories: Fitness.energyNeed(measures)) }
+    var caloriePlan: CaloriePlan { CaloriePlan(stats: physical?.stats ?? [:]) }
+    var foodTargets: [Food: Int] { Fitness.targets(calories: caloriePlan.calories) }
 
     // MARK: - The model
 
@@ -350,10 +423,10 @@ extension AppState {
         let from = Rules.millis(first)
         let lock = 1 - body.ailments.filter { $0.active(at: now) }.reduce(1.0) { $0 * (1 - $1.lock) }
 
-        // Food: amounts added up over the days you logged, against what your
-        // body needed on them. Today is judged on what you have eaten so far,
+        // Food: amounts added up over the days you logged, against the
+        // calories you are meant to eat on them. Today is judged on what you have eaten so far,
         // so breakfast alone doesn't count as a day without greens.
-        let need = Fitness.energyNeed(measures)
+        let need = caloriePlan.calories
         var grams: [Food: Double] = [:], eaten: [Date: Double] = [:]
         for meal in body.meals where meal.hasFood && meal.at >= from && meal.at <= now {
             for food in Food.allCases { grams[food, default: 0] += Double(meal[food]) }
@@ -364,7 +437,7 @@ extension AppState {
         if calories > 0 {
             let marks = Fitness.foodPoints(grams, calories: calories)
             foods = marks.mapValues { $0.points / $0.of }
-            food = 100 * marks.values.reduce(0) { $0 + $1.points } / marks.values.reduce(0) { $0 + $1.of }
+            food = Fitness.foodScore(marks)
         }
 
         // Exercise: a weekly average since you started logging it. Days spent
@@ -423,6 +496,27 @@ extension AppState {
         }
     }
 
+    /// How the food of one day scores by itself, or nil when none was logged.
+    func foodScore(on day: Date, now: Date = Date(), calendar: Calendar = .current) -> Double? {
+        let meals = meals(on: day, calendar: calendar).filter(\.hasFood)
+        guard !meals.isEmpty else { return nil }
+        let need = caloriePlan.calories, eaten = meals.reduce(0) { $0 + $1.total(\.calories) }
+        var grams: [Food: Double] = [:]
+        for meal in meals { for food in Food.allCases { grams[food, default: 0] += Double(meal[food]) } }
+        let calories = calendar.isDate(day, inSameDayAs: now) ? min(need, eaten) : need
+        return Fitness.foodScore(Fitness.foodPoints(grams, calories: calories))
+    }
+    func workouts(on day: Date = Date(), calendar: Calendar = .current) -> [Workout] {
+        body.workouts.filter { calendar.isDate(Rules.date($0.at), inSameDayAs: day) }.sorted { $0.at < $1.at }
+    }
+    /// What hurt at any time on that day.
+    func ailments(on day: Date, calendar: Calendar = .current) -> [Ailment] {
+        let start = calendar.startOfDay(for: day)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+        return body.ailments.filter { $0.from < Rules.millis(end) && ($0.until ?? .infinity) >= Rules.millis(start) }
+            .sorted { $0.from > $1.from }
+    }
+
     func meals(on day: Date = Date(), calendar: Calendar = .current) -> [Meal] {
         body.meals.filter { calendar.isDate(Rules.date($0.at), inSameDayAs: day) }.sorted { $0.at < $1.at }
     }
@@ -447,6 +541,34 @@ extension AppState {
         body.ailments.append(ailment)
         // A new problem should show the recovery card again.
         domainHealth?.domains[Domain.physical.rawValue]?.recoveryDismissed = nil
+    }
+
+    /// Changes an injury or illness that is already logged.
+    mutating func updateAilment(_ ailment: Ailment) throws {
+        guard ailment.valid else { throw SaveError.invalid("Give it a name of up to 40 characters.") }
+        guard let index = body.ailments.firstIndex(where: { $0.id == ailment.id }) else { return }
+        body.ailments[index] = ailment
+    }
+
+    /// Aches from the old body map and status log become injuries once, with
+    /// their place, words and dates. The old entries stay in the save.
+    /// Returns whether anything changed.
+    mutating func moveOldAches() -> Bool {
+        guard let old = physical, old.movedAches != true, !old.statuses.isEmpty else { return false }
+        physical?.movedAches = true
+        let known = Set(body.ailments.map(\.id) + body.meals.map(\.id) + body.workouts.map(\.id))
+        for status in old.statuses where !known.contains(status.id) {
+            let place = String((status.detail ?? status.section).prefix(40))
+            let words = status.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            let short = !words.isEmpty && words.count <= 40
+            let level: Ailment.Level = status.severity == "Severe" ? .stops : status.severity == "Moderate" ? .limits : .nags
+            var ache = Ailment(name: short ? words : place, part: BodyPart(rawValue: place) ?? .torso, level: level,
+                               from: status.at, until: status.resolvedAt.map { max(status.at, $0) })
+            ache.id = status.id
+            ache.note = short ? (ache.part?.rawValue == place ? nil : place) : words.isEmpty ? nil : String(words.prefix(500))
+            if ache.valid { body.ailments.append(ache) }
+        }
+        return true
     }
 
     mutating func endAilment(_ id: String, at date: Date = Date()) {

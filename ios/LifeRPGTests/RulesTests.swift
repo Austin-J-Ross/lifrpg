@@ -1609,6 +1609,72 @@ extension RulesTests {
         XCTAssertEqual(state.reading(.physical).hp, before)
     }
 
+    func testWeightGoalSetsCalories() throws {
+        let man = ["age": "34", "sex": "Male", "height": "5 ft 10 in", "weight": "178 lb"]
+        func plan(_ extra: [String: String]) -> CaloriePlan { CaloriePlan(stats: man.merging(extra) { $1 }) }
+        // No target, no pace or no weight: only what keeps you as you are.
+        XCTAssertEqual(plan([:]).target, 2680)
+        XCTAssertEqual(plan(["targetWeight": "172 lb"]).target, 2680)
+        XCTAssertNil(plan(["targetWeight": "172 lb"]).weeks)
+        XCTAssertEqual(CaloriePlan(stats: ["targetWeight": "60 kg", "weightPace": "1 lb"]).gap, 0)
+        // Each pound a week is 500 calories a day, in whichever direction the target is.
+        let loss = plan(["targetWeight": "172 lb", "weightPace": "1 lb"])
+        XCTAssertEqual(loss.target, 2180)
+        XCTAssertEqual(loss.weeks, 6)
+        XCTAssertEqual(loss.gap, -6, accuracy: 0.001)
+        XCTAssertEqual(plan(["targetWeight": "184 lb", "weightPace": "0.5 lb"]).target, 2930)
+        // The pace stops at 2 lb a week, and the calories at 1,500.
+        XCTAssertEqual(plan(["targetWeight": "150 lb", "weightPace": "5 lb"]).target, 1680)
+        let small = CaloriePlan(stats: ["age": "60", "sex": "Male", "height": "165 cm", "weight": "60 kg",
+                                        "targetWeight": "55 kg", "weightPace": "2 lb"])
+        XCTAssertTrue(small.held)
+        XCTAssertEqual(small.target, 1500)
+        XCTAssertEqual(small.weeks, Int((5 / 0.45359237 / ((small.keep - 1500) / 500)).rounded(.up)))
+
+        // The food targets and the score follow the goal.
+        var state = AppState()
+        state.physical = PhysicalProfile(stats: man)
+        let before = state.foodTargets
+        state.physical?.stats["targetWeight"] = "172 lb"
+        state.physical?.stats["weightPace"] = "1 lb"
+        XCTAssertEqual(state.foodTargets, Fitness.targets(calories: loss.calories))
+        XCTAssertLessThan(try XCTUnwrap(state.foodTargets[.green]), try XCTUnwrap(before[.green]))
+
+        XCTAssertEqual(StatUnits.stored(" 70 ", for: "height", metric: false), "70 in")
+        XCTAssertEqual(StatUnits.stored("5'10\"", for: "height", metric: true), "5'10\"")
+        XCTAssertNil(StatUnits.stored("tall", for: "height", metric: false))
+        XCTAssertNil(StatUnits.stored("200", for: "age", metric: false))
+        XCTAssertEqual(StatUnits.stored("", for: "age", metric: false), "")
+    }
+
+    func testOldAchesMoveOnce() throws {
+        let raw = #"""
+        {"stats":{"targetWeight":"172 lb"},"halfPoint":1,
+         "days":{"2026-12-30":{"foods":[{"id":"f","name":"Apple","calories":95,"healthy":true}],"exerciseMinutes":30}},
+         "statuses":[{"id":"1","at":1000,"section":"Head","detail":"Eyes","message":"Sore","severity":"Moderate"},
+                     {"id":"2","at":2000,"section":"Right leg","message":"Knee clicks","severity":"Severe","resolvedAt":3000},
+                     {"id":"3","at":4000,"section":"Torso","message":"An ache long enough that it can't be the name of anything"}]}
+        """#
+        var state = AppState()
+        state.physical = try JSONDecoder().decode(PhysicalProfile.self, from: Data(raw.utf8))
+        state = try Backup.decode(Backup.encode(state))
+        let aches = state.body.ailments
+        XCTAssertEqual(aches.map(\.name), ["Sore", "Knee clicks", "Torso"])
+        XCTAssertEqual(aches.map(\.level), [.limits, .stops, .nags])
+        XCTAssertEqual(aches[0].note, "Eyes")
+        XCTAssertFalse(aches[0].sick)
+        XCTAssertEqual(aches[1].part, .rightLeg)
+        XCTAssertEqual(aches[1].until, 3000)
+        XCTAssertEqual(aches[2].note, state.physical?.statuses[2].message)
+        // The old entries stay, and a deleted ache doesn't come back.
+        XCTAssertEqual(state.physical?.statuses.count, 3)
+        XCTAssertEqual(state.physical?.statuses[0].detail, "Eyes")
+        XCTAssertEqual(state.physical?.days?["2026-12-30"]?.foods.first?.name, "Apple")
+        XCTAssertEqual(state.physical?.halfPoint, 1)
+        state.body.ailments.removeAll()
+        XCTAssertTrue(try Backup.decode(Backup.encode(state)).body.ailments.isEmpty)
+    }
+
     func testMealPlate() throws {
         XCTAssertTrue(Plate.layout(Meal(at: 0)).isEmpty)
         var meal = Meal(at: Rules.millis(), meat: 120, green: 120, fruit: 85, bread: 30, sweet: 25, halfCups: 3)
