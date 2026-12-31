@@ -38,7 +38,7 @@ scripts/ios-tests full --feature-done  # once, when the feature is finished
 
 `ios/test-map.json` lists the tests that cover each file. When you add a test or a Swift file, add it there. Until then, a new test runs for every app change and a new file runs the default tests. `scripts/ios-tests check` lists what is missing.
 
-Without a Mac, open the pull request as a draft. GitHub runs the affected tests on each push to a pull request, and the full suite when it is marked ready for review. Tests that fail there run again on the next push until they pass. Mark it ready only when the feature is finished.
+Run tests only on the owner's MacBook. Do not add GitHub workflows that run them. In a session without access to that Mac, leave the tests to a session that has it, and say in the pull request which tests have not run.
 
 With MobileBuildMCP, set the project path to `ios/LifeRPG.xcodeproj` as an absolute path, scheme to LifeRPG and simulator to iPhone 17 Pro. Use build_run_sim, test_sim and screenshot to verify changes. Debug launch argument `--demo-screenshot` loads a disposable example. Add `--screen-classes` or `--screen-quests` to show those tabs. `--ui-testing` uses a separate temporary store. These modes are absent from Release builds.
 
