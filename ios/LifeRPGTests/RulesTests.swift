@@ -1525,9 +1525,9 @@ extension RulesTests {
         // Daily targets for the two people worked through in the model notes.
         var state = body()
         XCTAssertTrue(state.measures.complete)
-        XCTAssertEqual(state.foodTargets, [.meat: 210, .green: 505, .fruit: 295, .bread: 150, .sweet: 145])
+        XCTAssertEqual(state.foodTargets, [.meat: 195, .green: 470, .fruit: 275, .bread: 135, .sweet: 135])
         let other = body(sex: "Female", height: "5 ft 5 in", weight: "143.3 lb")
-        XCTAssertEqual(other.foodTargets, [.meat: 160, .green: 385, .fruit: 225, .bread: 115, .sweet: 110])
+        XCTAssertEqual(other.foodTargets, [.meat: 145, .green: 355, .fruit: 210, .bread: 105, .sweet: 100])
         XCTAssertFalse(AppState().measures.complete)
 
         // The published steps, and straight lines between them.
@@ -1542,9 +1542,9 @@ extension RulesTests {
         XCTAssertTrue(state.tracksPhysical)
         XCTAssertEqual(state.questDomains, [.mental])
         var reading = state.physicalReading(at: at(30), calendar: calendar)
-        XCTAssertEqual(try XCTUnwrap(reading.food), 78.65, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(reading.food), 78.33, accuracy: 0.1)
         XCTAssertNil(reading.exercise)
-        XCTAssertEqual(reading.points, Int(78.65.rounded()))
+        XCTAssertEqual(reading.points, Int(78.33.rounded()))
 
         // 110 moderate minutes a week, counting 55 hard minutes twice.
         for day in [3, 10, 17, 24] {
@@ -1553,7 +1553,7 @@ extension RulesTests {
         }
         reading = state.physicalReading(at: at(30), calendar: calendar)
         XCTAssertEqual(reading.weeklyMinutes, 110, accuracy: 0.01)
-        XCTAssertEqual(reading.base, (78.65 + 86.67) / 2, accuracy: 0.1)
+        XCTAssertEqual(reading.base, (78.33 + 86.67) / 2, accuracy: 0.1)
 
         // A sore knee locks 8 percent, and a second problem locks part of the rest.
         try state.recordAilment(Ailment(name: "Sore knee", part: .rightLeg, level: .limits, from: Rules.millis(at(30, 8))))
@@ -1569,7 +1569,7 @@ extension RulesTests {
         // Every target met with 150 minutes a week is a full bar.
         var full = body()
         for day in 1...28 {
-            try full.recordMeal(Meal(at: Rules.millis(at(day)), meat: 210, green: 510, fruit: 300, bread: 145, sweet: 140))
+            try full.recordMeal(Meal(at: Rules.millis(at(day)), meat: 195, green: 470, fruit: 275, bread: 135, sweet: 130))
         }
         for day in [2, 9, 16, 23] { try full.recordWorkout(Workout(at: Rules.millis(at(day)), kind: .swim, minutes: 75, effort: 7)) }
         XCTAssertEqual(full.physicalReading(at: at(28, 23), calendar: calendar).points, 100)
