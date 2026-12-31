@@ -1290,7 +1290,7 @@ extension LifeRPGUITests {
         let graph = app.buttons["sleepAndMP"]
         for _ in 0..<4 where !graph.isHittable { app.swipeUp() }
         graph.tap()
-        XCTAssertTrue(app.otherElements["sleepBars"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["sleepBars"].firstMatch.waitForExistence(timeout: 5))
         captureScreen("SleepAndMP")
     }
 }

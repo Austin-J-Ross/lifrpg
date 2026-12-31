@@ -267,7 +267,7 @@ extension AppState {
         let now = Rules.millis(date)
         let from = now - Double(Fatigue.historyDays) * 86_400_000
         var spans = checkInLog.sleep.filter { $0.end > from && $0.start < now }
-            .map { (start: max($0.start, from), end: min($0.end, now)) }
+            .map { (start: max($0.start, from), end: $0.end) }
         let logged = checkInLog.sleep.filter { !$0.isNap }
         let wakeMinute = checkInLog.reminders.morning
         let assumed = Double(averageSleep(at: date) ?? Fatigue.assumedNight)
@@ -282,7 +282,7 @@ extension AppState {
             if logged.contains(where: { $0.start < wake && $0.end > start }) { continue }
             if checkInLog.awake.contains(where: { calendar.isDate(Rules.date($0), inSameDayAs: midnight) }) { continue }
             // Before your usual wake time, the night is assumed to be running.
-            var end = min(wake, now)
+            var end = wake
             for nap in spans where nap.start < end && nap.end > start { end = min(end, nap.start) }
             guard end > max(start, from) else { continue }
             spans.append((start: max(start, from), end: end))
@@ -323,7 +323,15 @@ extension AppState {
             asleep = sleeping
             moment += max(step, 0.001) * 60_000
         }
-        if asleep { lastSleepMinutes = minutesAsleep }
+        // Take the state at exactly the moment asked for, not at the last step.
+        asleep = spans.contains { $0.start <= now && $0.end > now }
+        if asleep {
+            lastSleepMinutes = minutesAsleep
+            minutesAwake = 0
+        } else if let ended = spans.filter({ $0.end <= now }).max(by: { $0.end < $1.end }) {
+            lastSleepMinutes = (ended.end - ended.start) / 60_000
+            minutesAwake = (now - ended.end) / 60_000
+        }
 
         let hour = ((now + offset * 1000) / 3_600_000).truncatingRemainder(dividingBy: 24)
         let debt = Fatigue.capacity - reservoir
