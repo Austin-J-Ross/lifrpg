@@ -786,21 +786,15 @@ final class LifeRPGUITests: XCTestCase {
         let center = home.frame.midY
         var previous = home.frame.maxX
         captureScreen("DomainHome")
-        for (name, title, points) in [("Physical", "Physical stats", "HP"), ("Mental", "Mental stats", "MP"),
-                                       ("Financial", "Financial", "FP")] {
+        for (name, tile) in [("Physical", "logMeal"), ("Mental", "checkIn"), ("Financial", "setupAllowance")] {
             let button = app.buttons["domainShortcut." + name]
             XCTAssertTrue(button.isHittable)
             XCTAssertGreaterThanOrEqual(button.frame.minX, previous - 1)
             XCTAssertEqual(button.frame.midY, center, accuracy: 1)
             previous = button.frame.maxX
             button.tap()
-            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
-            if name == "Financial" {
-                XCTAssertFalse(app.buttons["dailyHealing"].exists)
-                XCTAssertTrue(app.buttons["setupAllowance"].exists)
-            } else {
-                XCTAssertEqual(app.buttons["dailyHealing"].value as? String, "5 " + points)
-            }
+            XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons[tile].waitForExistence(timeout: 5))
         }
         XCTAssertGreaterThanOrEqual(app.buttons["Rewards"].frame.minX, previous - 1)
         home.tap()
@@ -856,34 +850,6 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Training"].waitForExistence(timeout: 4))
     }
 
-    func testDomainHealingIsIndependent() {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["--demo-screenshot"]
-        app.launch()
-        let healing = app.buttons["dailyHealing"]
-        for (domain, units) in [("Physical", "HP"), ("Mental", "MP")] {
-            app.buttons[domain + " health"].firstMatch.tap()
-            XCTAssertTrue(healing.waitForExistence(timeout: 5))
-            XCTAssertEqual(healing.value as? String, "5 " + units)
-            if domain == "Physical" {
-                healing.tap()
-                let input = app.alerts.firstMatch.textFields.firstMatch
-                XCTAssertTrue(input.waitForExistence(timeout: 4))
-                input.tap()
-                input.typeText(XCUIKeyboardKey.delete.rawValue + "8")
-                app.alerts.firstMatch.buttons["Save"].tap()
-                XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 4))
-                XCTAssertEqual(healing.value as? String, "8 HP")
-                captureScreen("PhysicalHealing")
-            }
-            app.buttons["homeShortcut"].tap()
-        }
-        app.buttons["Physical health"].firstMatch.tap()
-        XCTAssertTrue(healing.waitForExistence(timeout: 5))
-        XCTAssertEqual(healing.value as? String, "8 HP")
-    }
-
     func testLoadoutFiltersAndHealthNavigation() {
         let app = XCUIApplication()
         app.launchArguments = ["--demo-screenshot"]
@@ -902,7 +868,7 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["All tasks"].tap()
         XCTAssertTrue(app.buttons["Complete Write a scene"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Complete Review materials model"].waitForExistence(timeout: 5))
-        for (domain, title) in [("Financial", "Financial"), ("Mental", "Mental stats"), ("Physical", "Physical stats")] {
+        for (domain, title) in [("Financial", "Financial"), ("Mental", "Mental"), ("Physical", "Physical")] {
             app.buttons["homeShortcut"].tap()
             app.buttons[domain + " health"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
@@ -1260,8 +1226,9 @@ extension LifeRPGUITests {
         app.launchArguments = ["--demo-screenshot"]
         app.launch()
         app.buttons["domainShortcut.Mental"].tap()
-        let start = app.buttons["Check in now"]
-        for _ in 0..<4 where !start.isHittable { app.swipeUp() }
+        let start = app.buttons["checkIn"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        captureScreen("MentalEmpty")
         start.tap()
         XCTAssertTrue(app.buttons["saveCheckIn"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["saveCheckIn"].isEnabled)
@@ -1283,27 +1250,34 @@ extension LifeRPGUITests {
         XCTAssertTrue(points.waitForExistence(timeout: 5))
         XCTAssertTrue(points.value as? String == nil || (points.value as! String).contains("of 100 MP"),
                       String(describing: points.value))
-        XCTAssertFalse(app.buttons["dailyHealing"].exists)
-        captureScreen("MentalPoints")
+        captureScreen("MentalPage")
 
-        // The question mark opens the working, and everything that only reports.
+        // The question mark opens the working.
         app.buttons["mentalDetail"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["mentalBreakdown"].firstMatch.waitForExistence(timeout: 5))
         captureScreen("MentalDetail")
+        app.buttons["mentalDetail"].tap()
 
-        // Logging a nap, and the sleep graph, both from inside it.
-        let nap = app.buttons["logNapHere"]
-        for _ in 0..<4 where !nap.isHittable { app.swipeUp() }
-        nap.tap()
-        XCTAssertTrue(app.buttons["saveNap"].waitForExistence(timeout: 5))
-        captureScreen("Nap")
-        app.buttons["saveNap"].tap()
-        let graph = app.buttons["sleepAndMP"]
-        for _ in 0..<4 where !graph.isHittable { app.swipeUp() }
-        XCTAssertTrue(graph.waitForExistence(timeout: 5))
-        graph.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["sleepBars"].firstMatch.waitForExistence(timeout: 5))
-        captureScreen("SleepAndMP")
+        app.buttons["openStats"].tap()
+        let focus = app.buttons["stat.focus"]
+        XCTAssertTrue(focus.waitForExistence(timeout: 5))
+        focus.tap()
+        let value = app.textFields["statValue"]
+        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        value.tap()
+        value.typeText("25 min")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["25 min"].waitForExistence(timeout: 5))
+        captureScreen("MentalStats")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons["openHistory"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["dayChart"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Mood"].tap()
+        captureScreen("MentalHistory")
+        app.buttons["historyDay"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["mpCurve"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("MentalDay")
     }
 
     func testPhysicalLogging() {
@@ -1313,7 +1287,6 @@ extension LifeRPGUITests {
         app.launch()
         let points = app.descendants(matching: .any)["physicalPoints"].firstMatch
         XCTAssertTrue(points.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["dailyHealing"].exists)
         captureScreen("PhysicalPage")
         app.buttons["physicalDetail"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["physicalBreakdown"].firstMatch.waitForExistence(timeout: 5))
@@ -1324,7 +1297,7 @@ extension LifeRPGUITests {
         app.navigationBars.buttons.firstMatch.tap()
 
         func open(_ id: String) {
-            let button = app.buttons[id]
+            let button = app.buttons[id].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 5))
             for _ in 0..<4 where !button.isHittable { app.swipeUp() }
             button.tap()
@@ -1360,46 +1333,76 @@ extension LifeRPGUITests {
         captureScreen("Exercise")
         app.buttons["saveExercise"].tap()
 
+        // Tapping the body adds an ache, and the row under it clears one.
         open("logAilment")
-        XCTAssertTrue(app.buttons["saveAilment"].waitForExistence(timeout: 5))
-        let figure = app.descendants(matching: .any)["body3D"].firstMatch, hurt = app.buttons["hurtPart"]
+        let figure = app.descendants(matching: .any)["body3D"].firstMatch
         XCTAssertTrue(figure.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "ailment").count, 1)
+        captureScreen("HurtOrSick")
         func touch(_ x: Double, _ y: Double) -> XCUICoordinate { figure.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-        func expect(_ element: XCUIElement, _ value: String) {
-            let matches = expectation(for: NSPredicate(format: "value CONTAINS %@", value), evaluatedWith: element)
-            wait(for: [matches], timeout: 5)
+        func expectSheet(_ part: String) {
+            let sheet = app.buttons["saveAilment"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            XCTAssertTrue(sheet.label.contains("Sore " + part), sheet.label)
         }
-        // The body faces you, so its left is on your right.
+        func cancel() {
+            app.navigationBars.buttons["Cancel"].tap()
+            XCTAssertTrue(app.buttons["saveAilment"].waitForNonExistence(timeout: 5))
+        }
         touch(0.5, 0.3).tap()
-        expect(hurt, "Chest")
-        captureScreen("HurtFront")
+        expectSheet("chest")
+        cancel()
         // A sideways drag turns the body and leaves the page where it was.
         let top = figure.frame.minY
         for _ in 0..<6 where !(figure.value as? String ?? "").contains("back") {
             touch(0.4, 0.5).press(forDuration: 0.05, thenDragTo: touch(0.7, 0.5), withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        expect(figure, "seen from the back")
+        XCTAssertTrue((figure.value as? String ?? "").contains("back"))
         XCTAssertEqual(figure.frame.minY, top, accuracy: 1)
-        touch(0.5, 0.3).tap()
-        expect(hurt, "Upper back")
         captureScreen("HurtBack")
-        // An upward drag that starts on the body scrolls the page.
-        touch(0.5, 0.7).press(forDuration: 0.05, thenDragTo: touch(0.5, 0.2))
-        XCTAssertLessThan(figure.frame.minY, top - 40)
-        app.swipeDown()
-        // Every part is in the menu too, and choosing one turns the body to it.
-        hurt.tap()
+        // The same place twice opens the sheet twice.
+        for _ in 0..<2 {
+            touch(0.5, 0.3).tap()
+            expectSheet("upper back")
+            cancel()
+        }
+        // Every part is in the menu too.
+        app.buttons["hurtPart"].tap()
         app.buttons["Left arm"].tap()
         app.buttons["Left wrist"].tap()
-        expect(hurt, "Left wrist")
-        expect(figure, "seen from the front")
-        captureScreen("HurtOrSick")
-        app.buttons["ailmentBetter"].firstMatch.tap()
+        expectSheet("left wrist")
+        captureScreen("NewAche")
+        app.buttons["saveAilment"].tap()
+        XCTAssertTrue(app.buttons["saveAilment"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "ailment").count, 2)
+        open("ailment")
+        open("ailmentBetter")
         XCTAssertTrue(app.buttons["ailmentBetter"].waitForNonExistence(timeout: 5))
-        app.navigationBars.buttons["Cancel"].tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "ailment").count, 1)
+        app.navigationBars.buttons.firstMatch.tap()
 
-        open("physicalGraph")
-        XCTAssertTrue(app.descendants(matching: .any)["hpCurve"].firstMatch.waitForExistence(timeout: 5))
-        captureScreen("PhysicalGraph")
+        // A pound a week less is 500 calories a day less.
+        open("openStats")
+        XCTAssertTrue(app.buttons["goal.pace"].waitForExistence(timeout: 5))
+        captureScreen("PhysicalStats")
+        open("goal.pace")
+        let calories = app.staticTexts["goalCalories"]
+        XCTAssertTrue(calories.waitForExistence(timeout: 5))
+        XCTAssertEqual(calories.label, 2180.formatted())
+        captureScreen("WeightGoal")
+        app.buttons["less.pace"].tap()
+        XCTAssertEqual(calories.label, 2430.formatted())
+        app.buttons["saveGoal"].tap()
+        XCTAssertTrue(app.buttons["goal.pace"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+
+        open("openHistory")
+        XCTAssertTrue(app.descendants(matching: .any)["dayChart"].firstMatch.waitForExistence(timeout: 5))
+        captureScreen("PhysicalHistory")
+        app.buttons["Exercise"].firstMatch.tap()
+        captureScreen("ExerciseHistory")
+        open("historyDay")
+        XCTAssertTrue(app.staticTexts["Swipe a row left to delete it."].waitForExistence(timeout: 5))
+        captureScreen("PhysicalDay")
     }
 }

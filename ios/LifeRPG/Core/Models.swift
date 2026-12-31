@@ -190,10 +190,25 @@ struct BodyStatus: Codable, Identifiable {
     var at: Double
     var section: String
     var message: String
+    var severity: String? = nil, resolvedAt: Double? = nil
+    /// The exact place, where `section` holds only the nearest of six.
+    var detail: String? = nil
+}
+/// A day in the log that came before meals and exercise. Nothing reads it any
+/// more; it is here so that saving keeps it.
+struct PhysicalDay: Codable {
+    struct Food: Codable { var id: String, name: String, calories: Int, healthy: Bool }
+    var foods: [Food] = []
+    var calorieTarget: Int? = nil, exerciseMinutes: Int? = nil, sleepMinutes: Int? = nil
 }
 struct PhysicalProfile: Codable {
     var stats: [String: String] = [:], statuses: [BodyStatus] = []
     var units: String? = nil
+    /// Kept for old saves, like PhysicalDay.
+    var days: [String: PhysicalDay]? = nil, halfPoint: Int? = nil
+    /// Set once the old aches have been copied to the injuries.
+    var movedAches: Bool? = nil
+    var metric: Bool { units == "metric" }
 }
 struct MentalLog: Codable, Identifiable {
     var id = UUID().uuidString

@@ -83,6 +83,7 @@ enum Backup {
             state.migrateClassTasks()
             try validate(state)
         }
+        if state.moveOldAches() { try validate(state) }
         if state.rewardChest == nil {
             state.rewardChest = state.chest
             state.rewardTable = nil

@@ -46,7 +46,8 @@ struct BodyMesh {
 
 /// A body to turn with a sideways drag, zoom with a pinch, and tap where it hurts.
 struct Body3D: UIViewRepresentable {
-    @Binding var part: BodyPart
+    /// The chosen part, if any. A tap sets it every time, also to the same part.
+    @Binding var part: BodyPart?
     /// Parts that hurt already.
     var aches: Set<BodyPart> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -67,6 +68,7 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
     private let figure = SCNNode(), eye = SCNNode()
     private var materials: [BodyPart: SCNMaterial] = [:]
     private var part: BodyPart?, aches: Set<BodyPart> = []
+    private var shown = false
     /// How far the body is turned, in radians. It heads there with some momentum.
     private var turn: Float = 0
     private var zoom: CGFloat = 1
@@ -145,21 +147,22 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
     // MARK: Colours
 
     private static let slate = UIColor(red: 0.42, green: 0.50, blue: 0.61, alpha: 1)
-    private static let chosen = UIColor(RPGTheme.damage)
-    private static let aching = UIColor(red: 0.68, green: 0.50, blue: 0.55, alpha: 1)
+    private static let chosen = UIColor(RPGTheme.gold)
+    private static let aching = UIColor(RPGTheme.damage)
 
-    func show(_ part: BodyPart, aches: Set<BodyPart>) {
+    func show(_ part: BodyPart?, aches: Set<BodyPart>) {
         let old = self.part
         guard part != old || aches != self.aches else { return }
         self.part = part; self.aches = aches
         SCNTransaction.begin()
-        SCNTransaction.animationDuration = old == nil || reduceMotion ? 0 : 0.2
+        SCNTransaction.animationDuration = !shown || reduceMotion ? 0 : 0.2
         for (piece, material) in materials {
             material.diffuse.contents = piece == part ? Self.chosen : aches.contains(piece) ? Self.aching : Self.slate
         }
         SCNTransaction.commit()
+        shown = true
         // A part chosen by name may be out of sight.
-        if part != old, cos(turn - (part.atBack ? .pi : 0)) < 0.2 { head(to: part.atBack ? .pi : 0, over: 0.5) }
+        if let part, part != old, cos(turn - (part.atBack ? .pi : 0)) < 0.2 { head(to: part.atBack ? .pi : 0, over: 0.5) }
     }
 
     // MARK: Turning
@@ -244,7 +247,8 @@ final class BodySceneView: SCNView, UIGestureRecognizerDelegate {
         get {
             let facing = cos(turn)
             let side = facing > 0.5 ? "front" : facing < -0.5 ? "back" : "side"
-            return "\(part?.rawValue ?? "Nothing") chosen, seen from the \(side)"
+            let hurts = BodyPart.precise.filter(aches.contains).map(\.rawValue).joined(separator: ", ")
+            return "Seen from the \(side)" + (hurts.isEmpty ? "" : ". Hurts: " + hurts)
         }
         set {}
     }
