@@ -211,85 +211,110 @@ private struct DayChart: View {
 
 // MARK: - One day
 
+/// Something logged, with a button that deletes it.
 private struct LoggedRow: View {
     let title, value: String
     var note = ""
     let tint: Color
+    let delete: () -> Void
+    @State private var asking = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(title).font(.body.weight(.medium))
-                Spacer()
-                Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Text(title).font(.body.weight(.medium))
+                    Spacer()
+                    Text(value).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+                }
+                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(RPGTheme.muted) }
+            }.accessibilityElement(children: .combine)
+            Button { asking = true } label: {
+                Image(systemName: "trash").font(.footnote).foregroundStyle(RPGTheme.muted)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(RPGTheme.muted) }
-        }.accessibilityElement(children: .combine)
+            .buttonStyle(.plain).padding(.trailing, -14)
+            .accessibilityLabel("Delete \(title), \(value)").accessibilityIdentifier("deleteEntry")
+            .confirmationDialog("Delete this entry?", isPresented: $asking, titleVisibility: .visible) {
+                Button("Delete", role: .destructive, action: delete)
+            }
+        }.padding(.vertical, 6).frame(minHeight: 46)
+    }
+}
+
+/// A heading over a panel of logged rows. Nothing shows when there are none.
+private struct LoggedPanel<Entry: Identifiable, Row: View>: View {
+    let title: String
+    let entries: [Entry]
+    @ViewBuilder let row: (Entry) -> Row
+
+    var body: some View {
+        if !entries.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                PanelHeading(title)
+                VStack(spacing: 0) {
+                    ForEach(entries) { entry in
+                        if entry.id != entries.first?.id { Divider() }
+                        row(entry)
+                    }
+                }.padding(.horizontal, 14).metalPanel()
+            }
+        }
     }
 }
 
 private func time(_ at: Double) -> String { Rules.date(at).formatted(date: .omitted, time: .shortened) }
 
-/// What was logged on one day. Swipe to delete a mistake.
+private struct EmptyDay: View {
+    var body: some View {
+        Text("Nothing logged on this day.").font(.subheadline).foregroundStyle(RPGTheme.muted)
+    }
+}
+
+/// What was logged on one day.
 private struct PhysicalDayPage: View {
     @EnvironmentObject private var store: RPGStore
     let day: Date
 
     var body: some View {
         let meals = store.state.meals(on: day), workouts = store.state.workouts(on: day), ailments = store.state.ailments(on: day)
-        List {
-            if !meals.isEmpty {
-                Section("Food") {
-                    ForEach(meals) { meal in
-                        LoggedRow(title: time(meal.at), value: "\(meal.calories.formatted()) calories",
-                                  note: (Food.allCases.filter { meal[$0] > 0 }.map { "\($0.name) \(meal[$0]) g" }
-                                      + (meal.halfCups > 0 ? ["Water \(Meal.cups(meal.halfCups))"] : [])).joined(separator: ", "),
-                                  tint: Domain.physical.meterColor)
-                    }.onDelete { rows in
-                        let ids = Set(rows.map { meals[$0].id })
-                        store.change { $0.body.meals.removeAll { ids.contains($0.id) } }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if meals.isEmpty && workouts.isEmpty && ailments.isEmpty { EmptyDay() }
+                LoggedPanel(title: "Food", entries: meals) { meal in
+                    LoggedRow(title: time(meal.at), value: "\(meal.calories.formatted()) calories", note: contents(meal),
+                              tint: Domain.physical.meterColor) {
+                        store.change { $0.body.meals.removeAll { $0.id == meal.id } }
                     }
-                }.listRowBackground(RPGTheme.panel)
-            }
-            if !workouts.isEmpty {
-                Section("Exercise") {
-                    ForEach(workouts) { workout in
-                        LoggedRow(title: time(workout.at), value: "\(workout.kind.name) \(workout.minutes) min",
-                                  note: Workout.describe(workout.effort), tint: Domain.physical.meterColor)
-                    }.onDelete { rows in
-                        let ids = Set(rows.map { workouts[$0].id })
-                        store.change { $0.body.workouts.removeAll { ids.contains($0.id) } }
+                }
+                LoggedPanel(title: "Exercise", entries: workouts) { workout in
+                    LoggedRow(title: time(workout.at), value: "\(workout.kind.name) \(workout.minutes) min",
+                              note: Workout.describe(workout.effort), tint: Domain.physical.meterColor) {
+                        store.change { $0.body.workouts.removeAll { $0.id == workout.id } }
                     }
-                }.listRowBackground(RPGTheme.panel)
-            }
-            if !ailments.isEmpty {
-                Section("Hurt or sick") {
-                    ForEach(ailments) { problem in
-                        LoggedRow(title: problem.name, value: problem.level.name(sick: problem.sick),
-                                  note: ([date(problem.from) + " to " + (problem.until.map(date) ?? "now")] + [problem.note].compactMap { $0 })
-                                      .joined(separator: ". "),
-                                  tint: RPGTheme.damage)
-                    }.onDelete { rows in
-                        let ids = Set(rows.map { ailments[$0].id })
-                        store.change { $0.body.ailments.removeAll { ids.contains($0.id) } }
+                }
+                LoggedPanel(title: "Hurt or sick", entries: ailments) { problem in
+                    LoggedRow(title: problem.name, value: problem.level.name(sick: problem.sick), note: span(problem),
+                              tint: RPGTheme.damage) {
+                        store.change { $0.body.ailments.removeAll { $0.id == problem.id } }
                     }
-                }.listRowBackground(RPGTheme.panel)
-            }
-            Footer(empty: meals.isEmpty && workouts.isEmpty && ailments.isEmpty)
-        }.foregroundStyle(RPGTheme.ink).rpgPage().pageTitle(dayTitle(day))
+                }
+            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(RPGTheme.ink)
+        }.rpgPage().pageTitle(dayTitle(day))
     }
-    private func date(_ at: Double) -> String { Rules.date(at).formatted(date: .abbreviated, time: .omitted) }
-}
 
-private struct Footer: View {
-    let empty: Bool
-    var body: some View {
-        Text(empty ? "Nothing logged on this day." : "Swipe a row left to delete it.")
-            .font(.footnote).foregroundStyle(RPGTheme.muted).listRowBackground(Color.clear)
+    private func contents(_ meal: Meal) -> String {
+        let foods = Food.allCases.filter { meal[$0] > 0 }.map { "\($0.name) \(meal[$0]) g" }
+        return (foods + (meal.halfCups > 0 ? ["Water \(Meal.cups(meal.halfCups))"] : [])).joined(separator: ", ")
+    }
+    private func span(_ problem: Ailment) -> String {
+        func date(_ at: Double) -> String { Rules.date(at).formatted(.dateTime.month(.abbreviated).day()) }
+        let from = date(problem.from), until = problem.until.map(date) ?? "now"
+        return (from == until ? from : "\(from) to \(until)") + (problem.note.map { ". " + $0 } ?? "")
     }
 }
 
-/// MP through one day, with what was logged on it. Swipe to delete a mistake.
+/// MP through one day, with what was logged on it.
 private struct MentalDayPage: View {
     @EnvironmentObject private var store: RPGStore
     let day: Date
@@ -297,61 +322,45 @@ private struct MentalDayPage: View {
     var body: some View {
         let state = store.state, weights = state.checkInLog.mood
         let sleep = state.sleep(on: day), drinks = state.caffeine(on: day), entries = state.checkIns(on: day)
-        List {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("MP through the day").font(.subheadline.weight(.semibold))
                     MPCurve(points: state.mentalCurve(for: day), reported: state.reportedAgainstModel(for: day))
                         .frame(height: 170).accessibilityIdentifier("mpCurve")
                     if !entries.isEmpty {
-                        Text("Gold dots are how awake you said you were.").font(.footnote).foregroundStyle(RPGTheme.muted)
+                        Text("Gold dots are how awake you said you were."
+                             + (state.modelGap().map { gap in
+                                 abs(gap.gap) < 3 ? " On average they match the line."
+                                     : " On average they sit \(abs(gap.gap)) MP \(gap.gap > 0 ? "above" : "below") it."
+                             } ?? "")).font(.footnote).foregroundStyle(RPGTheme.muted)
                     }
                     if !drinks.isEmpty {
-                        Text("MP from caffeine").font(.subheadline.weight(.semibold))
+                        Text("MP from caffeine").font(.subheadline.weight(.semibold)).padding(.top, 6)
                         CaffeineCurve(points: state.caffeineCurve(for: day), drinks: drinks)
                             .frame(height: 96).accessibilityIdentifier("caffeineCurve")
                     }
-                }.padding(.vertical, 6)
-                if !entries.isEmpty, let gap = state.modelGap() {
-                    LoggedRow(title: "You against the model", value: gap.gap == 0 ? "No difference" : gap.gap > 0 ? "+\(gap.gap)" : "−\(-gap.gap)",
-                              note: "On average, over your last \(gap.count) check-ins", tint: Domain.mental.meterColor)
-                        .accessibilityIdentifier("modelGap")
+                }.padding(16).metalPanel()
+                if sleep.isEmpty && entries.isEmpty && drinks.isEmpty { EmptyDay() }
+                LoggedPanel(title: "Sleep", entries: sleep) { night in
+                    LoggedRow(title: night.isNap ? "Nap" : "Night", value: Rules.spell(minutes: night.minutes),
+                              note: "\(time(night.start)) to \(time(night.end))", tint: Domain.mental.meterColor) {
+                        store.change { $0.checkInLog.sleep.removeAll { $0.id == night.id } }
+                    }
                 }
-            }.listRowBackground(RPGTheme.panel)
-            if !sleep.isEmpty {
-                Section("Sleep") {
-                    ForEach(sleep) { night in
-                        LoggedRow(title: night.isNap ? "Nap" : "Night", value: Rules.spell(minutes: night.minutes),
-                                  note: "\(time(night.start)) to \(time(night.end))", tint: Domain.mental.meterColor)
-                    }.onDelete { rows in
-                        let ids = Set(rows.map { sleep[$0].id })
-                        store.change { $0.checkInLog.sleep.removeAll { ids.contains($0.id) } }
+                LoggedPanel(title: "Check-ins", entries: entries) { entry in
+                    let mood = CheckIn.moodPoints(entry.feeling, weights) + CheckIn.alertPoints(entry.alertness, weights)
+                    LoggedRow(title: time(entry.at), value: mood < 0 ? "−\(-mood) MP" : mood > 0 ? "+\(mood) MP" : "0 MP",
+                              note: entry.summary, tint: Domain.mental.meterColor) {
+                        store.change { $0.checkInLog.entries.removeAll { $0.id == entry.id } }
                     }
-                }.listRowBackground(RPGTheme.panel)
-            }
-            if !entries.isEmpty {
-                Section("Check-ins") {
-                    ForEach(entries) { entry in
-                        let mood = CheckIn.moodPoints(entry.feeling, weights) + CheckIn.alertPoints(entry.alertness, weights)
-                        LoggedRow(title: time(entry.at), value: mood < 0 ? "−\(-mood) MP" : mood > 0 ? "+\(mood) MP" : "0 MP",
-                                  note: entry.summary, tint: Domain.mental.meterColor)
-                    }.onDelete { rows in
-                        let ids = Set(rows.map { entries[$0].id })
-                        store.change { $0.checkInLog.entries.removeAll { ids.contains($0.id) } }
+                }
+                LoggedPanel(title: "Caffeine", entries: drinks) { dose in
+                    LoggedRow(title: dose.drink, value: "\(dose.milligrams) mg", note: time(dose.at), tint: Domain.mental.meterColor) {
+                        store.change { $0.checkInLog.caffeine.removeAll { $0.id == dose.id } }
                     }
-                }.listRowBackground(RPGTheme.panel)
-            }
-            if !drinks.isEmpty {
-                Section("Caffeine") {
-                    ForEach(drinks) { dose in
-                        LoggedRow(title: dose.drink, value: "\(dose.milligrams) mg", note: time(dose.at), tint: Domain.mental.meterColor)
-                    }.onDelete { rows in
-                        let ids = Set(rows.map { drinks[$0].id })
-                        store.change { $0.checkInLog.caffeine.removeAll { ids.contains($0.id) } }
-                    }
-                }.listRowBackground(RPGTheme.panel)
-            }
-            Footer(empty: sleep.isEmpty && entries.isEmpty && drinks.isEmpty)
-        }.foregroundStyle(RPGTheme.ink).rpgPage().pageTitle(dayTitle(day))
+                }
+            }.padding(18).foregroundStyle(RPGTheme.ink)
+        }.rpgPage().pageTitle(dayTitle(day))
     }
 }

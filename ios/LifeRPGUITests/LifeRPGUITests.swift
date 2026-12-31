@@ -1371,7 +1371,7 @@ extension LifeRPGUITests {
         app.buttons["Exercise"].firstMatch.tap()
         captureScreen("ExerciseHistory")
         open("historyDay")
-        XCTAssertTrue(app.staticTexts["Swipe a row left to delete it."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["deleteEntry"].firstMatch.waitForExistence(timeout: 5))
         captureScreen("PhysicalDay")
     }
 }

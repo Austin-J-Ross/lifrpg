@@ -59,7 +59,7 @@ struct ConfirmBar<Above: View>: View {
             }
             .buttonStyle(.plain).disabled(!ready).accessibilityIdentifier(identifier)
         }
-        .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 6)
+        .padding(.horizontal, 18).padding(.vertical, 10)
         .frame(maxWidth: 460).frame(maxWidth: .infinity)
         .background(RPGTheme.paper)
     }
@@ -191,7 +191,8 @@ struct MealSheet: View {
                     Text(food.name).frame(width: 48, alignment: .leading)
                     ShareBar(share: Double(total) / Double(target), tint: food.color)
                     Text("\(total) of \(food.isCeiling ? "up to " : "")\(target) g").monospacedDigit()
-                        .foregroundStyle(RPGTheme.muted).frame(minWidth: 112, alignment: .trailing)
+                        .foregroundStyle(food.isCeiling && total > target ? RPGTheme.damage : RPGTheme.muted)
+                        .frame(minWidth: 112, alignment: .trailing)
                 }.font(.footnote)
                 .accessibilityElement(children: .combine)
             }
@@ -531,7 +532,7 @@ private struct AilmentSheet: View {
                             .padding(.horizontal, 14).padding(.vertical, 6).metalPanel()
                     }.padding(18).frame(maxWidth: 460).frame(maxWidth: .infinity)
                 }
-                ConfirmBar(title: logged == nil ? "Add \(title)" : "Save", ready: title.count <= 40,
+                ConfirmBar(title: logged == nil ? "Add \(title.prefix(1).lowercased() + title.dropFirst())" : "Save", ready: title.count <= 40,
                            identifier: "saveAilment", action: save) {
                     let next = reading(level)
                     PointsBar(domain: .physical, points: next.points, locked: next.lock)
@@ -644,9 +645,9 @@ struct FullHealthView: View {
         let reading = store.state.physicalReading(), targets = store.state.foodTargets
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Keep all three up for \(Fitness.days) days.")
+                Text("Three things, over \(Fitness.days) days.")
                 panel("Move \(Fitness.weeklyMinutes) minutes a week", icon: "dumbbell",
-                      value: "\(Int(reading.weeklyMinutes.rounded()))") {
+                      value: "\(Int(reading.weeklyMinutes.rounded())) min") {
                     ShareBar(share: reading.weeklyMinutes / Double(Fitness.weeklyMinutes), tint: Domain.physical.meterColor)
                     note("At a pace that feels moderately hard. Hard minutes count double.")
                 }
@@ -657,7 +658,7 @@ struct FullHealthView: View {
                 }
                 panel("Eat to your targets", icon: "fork.knife",
                       value: reading.food.map { "\(Int($0.rounded()))/100" } ?? "Not logged") {
-                    note(store.state.measures.complete ? "A day’s total, for your age, sex, height and weight:"
+                    note(store.state.measures.complete ? "A day’s total, for your body and weight goal:"
                          : "A day’s total for an average adult. Fill in age, sex, height and weight under Stats to make it yours:")
                     ForEach([Food.green, .fruit, .meat, .bread, .sweet]) { food in
                         HStack {
@@ -671,7 +672,7 @@ struct FullHealthView: View {
                 note("80 and up is Strong, 50 to 79 is Steady, below 50 is Run down. Nobody needs to live at 100.")
             }.padding(18).foregroundStyle(RPGTheme.ink)
         }
-        .rpgPage().navigationTitle("What 100 HP takes").navigationBarTitleDisplayMode(.inline)
+        .rpgPage().pageTitle("What 100 HP takes")
     }
 
     private func note(_ text: String) -> some View {
