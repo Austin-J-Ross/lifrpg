@@ -18,18 +18,24 @@ Tap a health bar or open the corresponding domain on the character sheet. For HP
 
 ## Mental points and check-ins
 
-From the first check-in on, MP comes only from the latest check-in. Before that, it works like HP. Each check-in is one tap on a 9 by 9 grid, from upset to happy and from tired to alert:
+From the first check-in or recorded night on, MP is modelled rather than reported. Quest damage, habits, healing quests and daily healing no longer change it.
 
-`MP = 100 − tiredness cost − upset cost`, with a minimum of 5.
+The model is **SAFTE** (Hursh and others, *Aviation, Space and Environmental Medicine* 2004). It carries a sleep reservoir of 2,880 units. Being awake drains it at 0.5 units a minute; sleep refills it faster when the body clock favours sleep and when the debt is larger, up to 4.4 units a minute. The reported score is its effectiveness:
 
-| Step | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
-|---|---|---|---|---|---|---|---|---|---|
-| Tired to alert | 70 | 55 | 40 | 25 | 15 | 8 | 3 | 0 | 0 |
-| Upset to happy | 40 | 28 | 18 | 8 | 5 | 0 | 0 | 0 | 0 |
+`MP = 100 × reservoir / capacity + clock × (7 + 5 × debt / capacity) − grogginess + caffeine + mood`
 
-Above 60 is **Clear**, 31 to 60 is **Strained** and 30 or below is **Depleted**. At 60 or below, Home shows the recovery card. The costs and thresholds are starting values in `CheckIns.swift`, not a validated scale. Quest damage, habits, healing quests and daily healing no longer change MP. Check in again after resting to update it.
+- **Clock** is the 24-hour cosine peaking at 18:00 plus the 12-hour harmonic offset by 3 hours.
+- **Grogginess** is up to 5 points at waking, decaying over two hours. It is skipped for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking.
+- **Caffeine** multiplies what is missing, `MP = 100 − (100 − MP) × g`, with `g = 1 / (1 + 9.86·D·e^(−0.49·e^(−1.63·D)·t))` for a dose `D` in grams and `t` hours since. That is Study A of Ramakrishnan and others (*Journal of Sleep Research* 2014). It has no absorption delay, so a drink lands at once.
+- **Mood** is the only part you report. By default very happy is +2, upset is −5 and very upset is −10, interpolated across the nine steps and adjustable under **Mental → Reminders and mood weights**.
 
-The app sends local notifications in the morning, midday and at night. Set the times or turn them off under **Mental → Reminders** or **Settings → Check-in reminders**. Tapping one opens the grid. The morning check-in also asks for hours of sleep, or lets you skip it. Sleep is recorded but does not change MP. The Mental page shows the average of the last seven recorded nights once there are three, and warns when it is under 6 hours. Check-ins, sleep and reminder times are included in backups.
+Thresholds come from Williamson and Feyer (*Occupational and Environmental Medicine* 2000), who found 17 to 19 hours awake performs like a blood alcohol of 0.05%, and longer like 0.1%. Through the model those land at **80** (Strained) and **70** (Depleted). Below 80, Home shows the recovery card.
+
+Nights with nothing logged are assumed to be your recent average, so missing days flatten the picture. A night reported with **I didn't sleep** is not filled in. The model runs over the last 14 days at five-minute steps.
+
+There are two kinds of check-in. The **morning** one assumes you have just woken up, so it asks when you fell asleep and records the night exactly. **Every other** one asks only how you feel, and can log a nap or a caffeinated drink. Reminders stay at three times a day: set them or turn them off under **Mental → Reminders and mood weights** or **Settings → Check-in reminders**.
+
+**Mental → Sleep and MP** draws sleep by night for the last two weeks, with faded bars for nights that were assumed, and modelled MP through any day you tap. Check-ins, sleep, naps, caffeine, mood weights and reminder times are all included in backups.
 
 ## Siri and Shortcuts
 

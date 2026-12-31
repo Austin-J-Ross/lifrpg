@@ -48,10 +48,11 @@ struct ReleaseNote: Identifiable {
 
     static let recent = Array(all.prefix(3))
     static let all = [
-        ReleaseNote(version: "1.3", date: "Dec 30, 2026", changes: [
-            "Check in three times a day on a grid of upset to happy and tired to alert. The morning check-in also records your sleep.",
-            "MP now comes only from your latest check-in. At 60 or below, Home suggests healing.",
-            "Set or turn off the three reminders under Mental → Reminders."
+        ReleaseNote(version: "1.3", date: "Dec 31, 2026", changes: [
+            "MP is now modelled from your sleep. The morning check-in records the night, and naps and caffeine count too.",
+            "Check in three times a day on a grid of upset to happy and tired to alert. Mood moves MP by a few points.",
+            "See sleep by night and modelled MP through any day under Mental → Sleep and MP.",
+            "Below 80 MP, Home suggests healing. About explains the model and what it can't do."
         ]),
         ReleaseNote(version: "1.2", date: "Dec 30, 2026", changes: [
             "Presents are now loot boxes. Each one gives a reward and has two chances at a bonus.",
@@ -91,6 +92,19 @@ struct AboutView: View {
                 Section {
                     ForEach(note.changes, id: \.self) { Text($0) }
                 } header: { Text("New in \(note.version) · \(note.date)") }
+            }.listRowBackground(RPGTheme.panel)
+            Section("How MP is worked out") {
+                Text("Mental points come from a published fatigue model rather than from how LifeRPG feels about your day.")
+                Text("SAFTE (Hursh and others, 2004) carries a sleep reservoir. Being awake drains it, sleep refills it faster when your body clock favours sleep and when you are further behind, and the body clock adds a swing that peaks in the early evening. The score is its effectiveness, on 0 to 100.")
+                Text("Caffeine uses the dose-response model of Ramakrishnan and others (2014), which hides part of the shortfall rather than filling it. Mood is the one part you report, and it moves MP by the amounts you set under Check-ins.")
+                Text("80 and 70 MP are where Williamson and Feyer (2000) found 17 and 19 hours awake perform like a blood alcohol of 0.05% and 0.1%.")
+            }.listRowBackground(RPGTheme.panel)
+            Section("What the model can't do") {
+                Text("A night you don't log is assumed to be your recent average, so missing days flatten the picture.")
+                Text("Caffeine lands the moment you log it. A real drink takes 30 to 45 minutes to arrive, and the model was fitted to reaction-time lapses in people kept awake, not to everyday days.")
+                Text("Grogginess after waking is switched off for naps under 25 minutes, following Brooks and Lack (2006), rather than applied to every waking as the model does.")
+                Text("The reservoir moves slowly, so a run of short nights shows up as a few points, not a collapse. Sleep quality, alcohol, illness, caffeine tolerance, shift work and time zones are not modelled at all.")
+                Text("Nothing here is medical advice, and it was not fitted to you.")
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {
                 Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")
@@ -273,7 +287,7 @@ struct StatsView: View {
             if kind == .life {
                 FinanceSections()
             } else {
-                if kind == .mental && store.state.tracksMood { MentalPointsSection() }
+                if kind == .mental && store.state.tracksMental { MentalPointsSection() }
                 else { DomainHealthSection(domain: kind.domain) }
                 if kind == .mental { CheckInLinks() }
             }

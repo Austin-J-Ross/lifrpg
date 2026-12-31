@@ -977,11 +977,13 @@ private struct RecoveryCard: View {
                         Image(systemName: "chevron.right")
                     }.frame(minHeight: 44)
                 }.buttonStyle(.plain)
-            } else if domain == .mental, let last = store.state.latestCheckIn {
-                Text("\(last.points) MP · \(MentalState(points: last.points).rawValue)").font(.headline).foregroundStyle(domain.meterColor)
-                Text(MentalState(points: last.points).advice)
-                Text(last.mostlyTired ? "You're mostly tired. A short nap or an earlier night can help." :
-                        "You're mostly upset. A walk or a talk with someone you trust can help.").foregroundStyle(RPGTheme.muted)
+            } else if domain == .mental, store.state.tracksMental {
+                let reading = store.state.mentalReading()
+                Text("\(reading.points) MP · \(reading.state.rawValue)").font(.headline).foregroundStyle(domain.meterColor)
+                Text(reading.state.advice)
+                Text(reading.mood < 0 ? "A walk or a talk with someone you trust can help."
+                     : "You're \(reading.debtText) of sleep behind. A nap or an earlier night is what moves this.")
+                    .foregroundStyle(RPGTheme.muted)
                 CheckInButton(title: "Check in again").buttonStyle(.bordered)
             } else {
                 Text("No overdue tasks are causing damage.").font(.subheadline)

@@ -1265,21 +1265,32 @@ extension LifeRPGUITests {
         start.tap()
         XCTAssertTrue(app.buttons["saveCheckIn"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["saveCheckIn"].isEnabled)
-        // The sleep question depends on the time of day the test runs.
-        if app.buttons["15 minutes more"].exists {
-            app.buttons["15 minutes more"].tap()
-            XCTAssertEqual(app.staticTexts["sleepAmount"].label, "7 h 15 min")
-        }
+        // The sleep question only appears in the morning check-in.
+        if app.buttons["I don't know"].exists { app.buttons["I don't know"].tap() }
         let grid = app.descendants(matching: .any)["moodGrid"].firstMatch
-        // Fourth step from upset, third from tired: 100 - 40 - 8.
+        // Fourth step from upset, third from tired.
         grid.coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 9, dy: 6.5 / 9)).tap()
-        XCTAssertEqual(app.staticTexts["checkInResult"].label, "52 MP · Strained")
+        let result = app.staticTexts["checkInResult"]
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.label.hasSuffix("Strained") || result.label.hasSuffix("Clear")
+                      || result.label.hasSuffix("Depleted"), result.label)
         captureScreen("MoodGrid")
         app.buttons["saveCheckIn"].tap()
-        XCTAssertTrue(app.staticTexts["52 / 100 MP · Strained"].waitForExistence(timeout: 5))
+        let points = app.staticTexts["mentalPoints"]
+        XCTAssertTrue(points.waitForExistence(timeout: 5))
+        XCTAssertTrue(points.label.contains("MP ·"), points.label)
         XCTAssertFalse(app.buttons["dailyHealing"].exists)
-        app.buttons["homeShortcut"].tap()
-        XCTAssertTrue(app.buttons["Check in again"].waitForExistence(timeout: 5))
-        captureScreen("MentalHealing")
+        captureScreen("MentalPoints")
+
+        // Logging a nap, and the sleep graph.
+        app.buttons["logNapHere"].tap()
+        XCTAssertTrue(app.buttons["saveNap"].waitForExistence(timeout: 5))
+        captureScreen("Nap")
+        app.buttons["saveNap"].tap()
+        let graph = app.buttons["sleepAndMP"]
+        for _ in 0..<4 where !graph.isHittable { app.swipeUp() }
+        graph.tap()
+        XCTAssertTrue(app.otherElements["sleepBars"].waitForExistence(timeout: 5))
+        captureScreen("SleepAndMP")
     }
 }

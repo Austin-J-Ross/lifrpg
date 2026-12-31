@@ -21,7 +21,7 @@ struct QuestCompletion: View {
                             ProgressView(value: Double(store.state.reading(domain).hp), total: 100).tint(domain.meterColor)
                         }
                         RewardReveal(reward: reward, tier: quest.present.tier, finished: $finished)
-                        if finished, quest.healingDomain == .mental, store.state.tracksMood {
+                        if finished, quest.healingDomain == .mental, store.state.tracksMental {
                             CheckInButton(title: "Check in now").buttonStyle(.bordered)
                         }
                         Button(finished ? "Done" : "Skip") {

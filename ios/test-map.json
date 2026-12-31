@@ -108,9 +108,10 @@
       "testCharacterSheetEffectsExpireAndSurviveBackup"
     ],
     "checkIns": [
-      "testCheckInPoints",
-      "testCheckInsReplaceQuestEffectsOnMP",
-      "testCheckInSleepSlotsAndBackup"
+      "testMoodPoints",
+      "testReservoirSetsMentalPoints",
+      "testNapsCaffeineAndMoodMoveMentalPoints",
+      "testSleepGraphSlotsAndBackup"
     ],
     "portraits": ["testPortraitSliders", "testAvatarAndHUD", "testHaircuts"]
   },

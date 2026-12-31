@@ -1,62 +1,208 @@
 import Foundation
 
+/// Which reminder a check-in came from. There are three reminders a day, but
+/// only two kinds of check-in: the morning one, which knows you just woke up,
+/// and every other one.
 enum CheckInSlot: String, Codable, CaseIterable, Identifiable {
     case morning, midday, night
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
+    var kind: CheckInKind { self == .morning ? .morning : .anytime }
 }
 
-/// One tap on the mood grid. Both axes run from 1 to 9.
+enum CheckInKind {
+    case morning, anytime
+    var title: String { self == .morning ? "Morning check-in" : "Check-in" }
+}
+
+/// One tap on the mood grid.
+///
+/// Mood is the part of MP you report. Sleepiness is no longer reported: the
+/// model works it out from the sleep you have logged, so the alertness tap is
+/// kept only to compare what you feel with what the model predicts.
 struct CheckIn: Codable, Equatable, Identifiable {
     var id = UUID().uuidString
     var at: Double
     var slot: CheckInSlot
     var feeling: Int // 1 is very upset, 9 is very happy.
     var alertness: Int // 1 is fighting sleep, 9 is fully alert.
+    /// Minutes of sleep recorded by a morning check-in, kept for the history.
     var sleepMinutes: Int?
 
     static let scale = 1...9
     static let longestSleep = 24 * 60
-    // Points lost at each step from 1 to 9. Tiredness costs more than mood
-    // because its effect on attention and working memory is larger. Feeling
-    // better than neutral adds nothing. These values are a starting point.
-    private static let tiredCost = [70, 55, 40, 25, 15, 8, 3, 0, 0]
-    private static let upsetCost = [40, 28, 18, 8, 5, 0, 0, 0, 0]
 
-    static func points(feeling: Int, alertness: Int) -> Int {
-        max(DomainReading.floor, 100 - tiredCost[alertness - 1] - upsetCost[feeling - 1])
+    /// What mood does to MP, under the weights you set. Mood is a milder swing
+    /// than sleep: feeling good gives a small bonus, feeling bad takes more.
+    static func moodPoints(_ feeling: Int, _ weights: MoodWeights) -> Int {
+        let step: Double
+        switch feeling {
+        case 5: step = 0
+        case 6...9: step = Double(feeling - 5) / 4 * Double(weights.happy)
+        case 3...4: step = Double(5 - feeling) / 2 * Double(weights.upset)
+        default: step = Double(weights.upset) + Double(3 - feeling) / 2 * Double(weights.veryUpset - weights.upset)
+        }
+        return Int(step.rounded())
     }
-    var points: Int { Self.points(feeling: feeling, alertness: alertness) }
-    var mostlyTired: Bool { Self.tiredCost[alertness - 1] >= Self.upsetCost[feeling - 1] }
 
+    static func describeMood(_ feeling: Int) -> String {
+        ["Very upset", "Upset", "Upset", "A little upset", "Neutral",
+         "Fairly happy", "Happy", "Happy", "Very happy"][feeling - 1]
+    }
+    static func describeAlertness(_ alertness: Int) -> String {
+        ["fighting sleep", "very sleepy", "sleepy", "a little tired", "neither tired nor alert",
+         "fairly alert", "alert", "very alert", "fully alert"][alertness - 1]
+    }
     static func describe(feeling: Int, alertness: Int) -> String {
-        let moods = ["Very upset", "Upset", "Upset", "A little upset", "Neutral", "Fairly happy", "Happy", "Happy", "Very happy"]
-        let energy = ["fighting sleep", "very sleepy", "sleepy", "a little tired", "neither tired nor alert",
-                      "fairly alert", "alert", "very alert", "fully alert"]
-        return moods[feeling - 1] + ", " + energy[alertness - 1]
+        describeMood(feeling) + ", " + describeAlertness(alertness)
     }
     var summary: String { Self.describe(feeling: feeling, alertness: alertness) }
 
     var valid: Bool {
-        !id.isEmpty && (0..<253_402_300_800_000).contains(at) && Self.scale.contains(feeling)
-            && Self.scale.contains(alertness) && sleepMinutes.map { (0...Self.longestSleep).contains($0) } ?? true
+        !id.isEmpty && Rules.plausible(at) && Self.scale.contains(feeling) && Self.scale.contains(alertness)
+            && sleepMinutes.map { (0...Self.longestSleep).contains($0) } ?? true
     }
+}
+
+/// A stretch of sleep: a night from a morning check-in, or a nap.
+struct SleepSession: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var start: Double
+    var end: Double
+
+    var minutes: Int { Int(((end - start) / 60_000).rounded()) }
+    /// Short enough that the sleep research calls it a nap.
+    var isNap: Bool { minutes <= Fatigue.longestNap }
+    var valid: Bool {
+        !id.isEmpty && Rules.plausible(start) && Rules.plausible(end)
+            && end > start && minutes <= CheckIn.longestSleep
+    }
+}
+
+/// One caffeinated drink. Amounts are the usual published figures.
+struct CaffeineDose: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var at: Double
+    var milligrams: Int
+    var drink: String
+
+    static let drinks: [(name: String, milligrams: Int)] = [
+        ("Espresso", 64), ("Coffee", 95), ("Large coffee", 200),
+        ("Black tea", 47), ("Green tea", 28), ("Energy drink", 80), ("Cola", 34),
+    ]
+    static let largest = 600
+    var valid: Bool { !id.isEmpty && Rules.plausible(at) && (1...Self.largest).contains(milligrams) && drink.count <= 40 }
+}
+
+/// The published fatigue model behind MP.
+///
+/// SAFTE (Hursh and others, *Aviation, Space and Environmental Medicine* 2004)
+/// carries a sleep reservoir. Being awake drains it at a fixed rate, sleep
+/// refills it faster when the body clock favours sleep and when the debt is
+/// large, and the score it reports is effectiveness on a 0 to 100 scale.
+/// Caffeine is the dose-response model of Ramakrishnan and others (*Journal of
+/// Sleep Research* 2014), which multiplies what is missing rather than adding
+/// points back.
+enum Fatigue {
+    static let capacity = 2880.0 // Units of sleep the reservoir holds.
+    static let drainPerMinute = 0.5
+    static let sleepPropensity = 0.55 // How much the body clock speeds sleep up.
+    static let debtFill = 0.002_656_4 // Extra fill per minute for each unit of debt.
+    static let fastestFill = 4.4 // Units a minute.
+    static let circadianWeight = 7.0 // a1: the clock's swing when rested.
+    static let debtWeight = 5.0 // a2: how much debt widens that swing.
+    static let peakHour = 18.0
+    static let secondPeakOffset = 3.0
+    static let inertiaMax = 5.0 // Grogginess, in points, at the moment of waking.
+    static let inertiaRate = 0.04
+    static let inertiaMinutes = 120.0
+    /// Brooks and Lack (2006) found grogginess after a 30 minute nap but none
+    /// after 10, so the model's grogginess is switched off below this.
+    static let shortestGroggyNap = 25
+    static let longestNap = 179
+    static let stepMinutes = 5.0
+    static let historyDays = 14
+    /// What a night with nothing logged is assumed to be.
+    static let assumedNight = 7 * 60 + 30
+
+    // Caffeine, Study A of Ramakrishnan 2014. Dose is in grams.
+    static let caffeineM = 9.86, caffeineK = 0.49, caffeineZ = 1.63
+    static let caffeineHours = 24.0
+
+    /// The 24 hour clock term plus the 12 hour one that makes the afternoon dip.
+    static func circadian(_ hour: Double) -> Double {
+        cos(2 * .pi * (hour - peakHour) / 24) + 0.5 * cos(4 * .pi * (hour - peakHour - secondPeakOffset) / 24)
+    }
+
+    /// The share of the shortfall that caffeine leaves behind. The published
+    /// model has no absorption term, so a drink lands as soon as it is logged.
+    static func caffeineFactor(hoursSince: Double, milligrams: Double) -> Double {
+        guard hoursSince >= 0, hoursSince <= caffeineHours, milligrams > 0 else { return 1 }
+        let grams = milligrams / 1000
+        let scale = caffeineM * grams
+        let rate = caffeineK * exp(-caffeineZ * grams)
+        return 1 / (1 + scale * exp(-rate * hoursSince))
+    }
+}
+
+/// Everything behind one MP number.
+struct MentalReading {
+    var points: Int
+    /// Effectiveness from the reservoir alone.
+    var rested: Double
+    /// After caffeine.
+    var alert: Double
+    /// What the latest check-in's mood added or took away.
+    var mood: Int
+    var debtMinutes: Int
+    var minutesAwake: Int
+    var asleep: Bool
+    var state: MentalState { MentalState(points: points) }
+
+    var caffeineGain: Int { Int((alert - rested).rounded()) }
+    var debtText: String { Rules.spell(minutes: debtMinutes) }
 }
 
 enum MentalState: String {
     case clear = "Clear", strained = "Strained", depleted = "Depleted"
-    static let healingThreshold = 60
-    static let depletedThreshold = 30
+    /// Williamson and Feyer (2000) found 17 to 19 hours awake performs like a
+    /// blood alcohol of 0.05%, and longer like 0.1%. Run through SAFTE, those
+    /// two points land on 80 and 70.
+    static let healingThreshold = 80
+    static let depletedThreshold = 70
 
     init(points: Int) {
-        self = points > Self.healingThreshold ? .clear : points > Self.depletedThreshold ? .strained : .depleted
+        self = points >= Self.healingThreshold ? .clear : points >= Self.depletedThreshold ? .strained : .depleted
     }
     var advice: String {
         switch self {
         case .clear: "Good for big decisions and hard problems."
-        case .strained: "Heal soon. Hold off on big decisions if you can."
-        case .depleted: "Heal first. Leave big decisions for later."
+        case .strained: "Like a drink or two. Hold off on big decisions if you can."
+        case .depleted: "Sleep first. Leave big decisions for later."
         }
+    }
+    var reason: String {
+        switch self {
+        case .clear: "Rested"
+        case .strained: "About 17 hours awake"
+        case .depleted: "About 19 hours awake"
+        }
+    }
+}
+
+/// How far mood can move MP. Adjustable on the check-in settings screen.
+struct MoodWeights: Codable, Equatable {
+    /// Points at very happy.
+    var happy = 2
+    /// Points at upset.
+    var upset = -5
+    /// Points at very upset.
+    var veryUpset = -10
+
+    static let range = -40...20
+    var valid: Bool {
+        Self.range.contains(happy) && Self.range.contains(upset) && Self.range.contains(veryUpset)
+            && happy >= 0 && upset <= 0 && veryUpset <= upset
     }
 }
 
@@ -86,7 +232,13 @@ struct CheckInReminders: Codable, Equatable {
 
 struct CheckInLog: Codable, Equatable {
     var entries: [CheckIn] = []
+    var sleep: [SleepSession] = []
+    var caffeine: [CaffeineDose] = []
+    /// Start of each day you reported not sleeping, so the model doesn't
+    /// assume a night for it.
+    var awake: [Double] = []
     var reminders = CheckInReminders()
+    var mood = MoodWeights()
 }
 
 extension AppState {
@@ -97,21 +249,132 @@ extension AppState {
         set { checkIns = newValue }
     }
     var latestCheckIn: CheckIn? { checkIns?.entries.max { $0.at < $1.at } }
-    /// From the first check-in on, MP comes only from the grid.
-    var tracksMood: Bool { checkIns?.entries.isEmpty == false }
+    /// From the first check-in or night on, MP comes from the model.
+    var tracksMental: Bool { !(checkIns?.entries.isEmpty ?? true) || !(checkIns?.sleep.isEmpty ?? true) }
     /// The domains that quests, habits and daily healing can change.
-    var questDomains: [Domain] { tracksMood ? [.physical] : Domain.taskDomains }
+    var questDomains: [Domain] { tracksMental ? [.physical] : Domain.taskDomains }
 
     func needsHealing(_ domain: Domain) -> Bool {
-        if domain == .mental && tracksMood { return reading(.mental).hp <= MentalState.healingThreshold }
+        if domain == .mental && tracksMental { return reading(.mental).hp < MentalState.healingThreshold }
         return reading(domain).critical
     }
+
+    // MARK: - The model
+
+    /// Sleep the model will use, with a plain night assumed for any night that
+    /// has nothing logged. Without that, unlogged days would read as weeks awake.
+    func sleepForModel(at date: Date, calendar: Calendar) -> [(start: Double, end: Double)] {
+        let now = Rules.millis(date)
+        let from = now - Double(Fatigue.historyDays) * 86_400_000
+        var spans = checkInLog.sleep.filter { $0.end > from && $0.start < now }
+            .map { (start: max($0.start, from), end: min($0.end, now)) }
+        let wakeMinute = checkInLog.reminders.morning
+        let assumed = Double(averageSleep(at: date) ?? Fatigue.assumedNight)
+        for day in 0...Fatigue.historyDays {
+            guard let midnight = calendar.date(byAdding: .day, value: -day, to: calendar.startOfDay(for: date)) else { continue }
+            let wake = Rules.millis(midnight) + Double(wakeMinute) * 60_000
+            guard wake <= now else { continue }
+            let start = wake - assumed * 60_000
+            guard start > from - assumed * 60_000 else { continue }
+            if spans.contains(where: { $0.start < wake && $0.end > start }) { continue }
+            if checkInLog.awake.contains(where: { calendar.isDate(Rules.date($0), inSameDayAs: midnight) }) { continue }
+            spans.append((start: max(start, from), end: wake))
+        }
+        return spans.sorted { $0.start < $1.start }
+    }
+
+    /// Runs the reservoir forward over the window and reports where it lands.
+    func mentalReading(at date: Date = Date(), calendar: Calendar = .current) -> MentalReading {
+        let now = Rules.millis(date)
+        let from = now - Double(Fatigue.historyDays) * 86_400_000
+        let spans = sleepForModel(at: date, calendar: calendar)
+        let offset = Double(calendar.timeZone.secondsFromGMT(for: date))
+
+        var reservoir = Fatigue.capacity
+        var index = 0
+        var minutesAsleep = 0.0, minutesAwake = 0.0, lastSleepMinutes = 0.0
+        var asleep = false
+        var moment = from
+        while moment < now {
+            // Does this step fall inside a sleep span?
+            while index < spans.count, spans[index].end <= moment { index += 1 }
+            let sleeping = index < spans.count && spans[index].start <= moment
+            let hour = ((moment + offset * 1000) / 3_600_000).truncatingRemainder(dividingBy: 24)
+            if sleeping {
+                if !asleep { minutesAsleep = 0 }
+                let clock = Fatigue.sleepPropensity * -Fatigue.circadian(hour)
+                let fill = min(Fatigue.fastestFill, clock + Fatigue.debtFill * (Fatigue.capacity - reservoir))
+                reservoir = min(Fatigue.capacity, reservoir + max(0, fill) * Fatigue.stepMinutes)
+                minutesAsleep += Fatigue.stepMinutes
+                minutesAwake = 0
+            } else {
+                if asleep { lastSleepMinutes = minutesAsleep; minutesAwake = 0 }
+                reservoir = max(0, reservoir - Fatigue.drainPerMinute * Fatigue.stepMinutes)
+                minutesAwake += Fatigue.stepMinutes
+            }
+            asleep = sleeping
+            moment += Fatigue.stepMinutes * 60_000
+        }
+        if asleep { lastSleepMinutes = minutesAsleep }
+
+        let hour = ((now + offset * 1000) / 3_600_000).truncatingRemainder(dividingBy: 24)
+        let debt = Fatigue.capacity - reservoir
+        var score = 100 * reservoir / Fatigue.capacity
+            + Fatigue.circadian(hour) * (Fatigue.circadianWeight + Fatigue.debtWeight * debt / Fatigue.capacity)
+        // Grogginess after waking, skipped for a nap short enough to avoid it.
+        if !asleep, minutesAwake < Fatigue.inertiaMinutes, lastSleepMinutes > 0,
+           Int(lastSleepMinutes) >= Fatigue.shortestGroggyNap {
+            score -= Fatigue.inertiaMax * exp(-Fatigue.inertiaRate * minutesAwake)
+        }
+        let rested = min(100, max(0, score))
+
+        var alert = rested
+        for dose in checkInLog.caffeine where dose.at <= now && dose.at > now - Fatigue.caffeineHours * 3_600_000 {
+            let factor = Fatigue.caffeineFactor(hoursSince: (now - dose.at) / 3_600_000,
+                                                milligrams: Double(dose.milligrams))
+            alert = 100 - (100 - alert) * factor
+        }
+
+        // Mood resets through the day, so only a recent check-in counts.
+        let recent = checkInLog.entries.filter { $0.at <= now && $0.at > now - 12 * 3_600_000 }
+            .max { $0.at < $1.at }
+        let mood = recent.map { CheckIn.moodPoints($0.feeling, checkInLog.mood) } ?? 0
+        let points = min(100, max(DomainReading.floor, Int(alert.rounded()) + mood))
+        return MentalReading(points: points, rested: rested, alert: alert, mood: mood,
+                             // A reservoir unit is about a minute of sleep.
+                             debtMinutes: Int(debt.rounded()),
+                             minutesAwake: Int(minutesAwake), asleep: asleep)
+    }
+
+    // MARK: - Recording
 
     mutating func recordCheckIn(_ entry: CheckIn) throws {
         guard entry.valid else { throw SaveError.invalid("Invalid check-in.") }
         checkInLog.entries.append(entry)
         // A new low reading should show the recovery card again.
         domainHealth?.domains[Domain.mental.rawValue]?.recoveryDismissed = nil
+    }
+
+    mutating func recordSleep(_ session: SleepSession) throws {
+        guard session.valid else { throw SaveError.invalid("Invalid sleep.") }
+        guard !checkInLog.sleep.contains(where: { $0.start < session.end && $0.end > session.start }) else {
+            throw SaveError.invalid("That overlaps sleep you already recorded.")
+        }
+        checkInLog.sleep.append(session)
+        domainHealth?.domains[Domain.mental.rawValue]?.recoveryDismissed = nil
+    }
+
+    /// Records that you did not sleep last night.
+    mutating func recordNoSleep(on date: Date = Date(), calendar: Calendar = .current) {
+        let day = Rules.millis(calendar.startOfDay(for: date))
+        guard !checkInLog.awake.contains(day) else { return }
+        checkInLog.awake.append(day)
+        domainHealth?.domains[Domain.mental.rawValue]?.recoveryDismissed = nil
+    }
+
+    mutating func recordCaffeine(_ dose: CaffeineDose) throws {
+        guard dose.valid else { throw SaveError.invalid("Invalid drink.") }
+        checkInLog.caffeine.append(dose)
     }
 
     /// The part of the day for a check-in started without a reminder.
@@ -125,22 +388,68 @@ extension AppState {
     }
 
     func sleepRecorded(on date: Date, calendar: Calendar = .current) -> Bool {
-        checkInLog.entries.contains { $0.sleepMinutes != nil && calendar.isDate(Rules.date($0.at), inSameDayAs: date) }
+        checkInLog.sleep.contains { calendar.isDate(Rules.date($0.end), inSameDayAs: date) && !$0.isNap }
+            || checkInLog.awake.contains { calendar.isDate(Rules.date($0), inSameDayAs: date) }
     }
 
     /// Average of the last seven recorded nights from the past two weeks.
     func averageSleep(at date: Date = Date()) -> Int? {
-        let start = Rules.millis(date) - 14 * 86_400_000
-        let nights = checkInLog.entries.filter { $0.at > start && $0.at <= Rules.millis(date) }
-            .sorted { $0.at > $1.at }.compactMap(\.sleepMinutes).prefix(7)
+        let now = Rules.millis(date)
+        let nights = checkInLog.sleep.filter { $0.end > now - 14 * 86_400_000 && $0.end <= now && !$0.isNap }
+            .sorted { $0.end > $1.end }.prefix(7).map(\.minutes)
         guard nights.count >= 3 else { return nil }
         return nights.reduce(0, +) / nights.count
     }
 
+    func napsToday(at date: Date = Date(), calendar: Calendar = .current) -> [SleepSession] {
+        checkInLog.sleep.filter { $0.isNap && calendar.isDate(Rules.date($0.end), inSameDayAs: date) }
+            .sorted { $0.start > $1.start }
+    }
+
+    func caffeineToday(at date: Date = Date(), calendar: Calendar = .current) -> [CaffeineDose] {
+        checkInLog.caffeine.filter { calendar.isDate(Rules.date($0.at), inSameDayAs: date) }
+            .sorted { $0.at > $1.at }
+    }
+
+    /// MP across one day, sampled every half hour and stopping at the present.
+    func mentalCurve(for day: Date, calendar: Calendar = .current) -> [(at: Date, points: Int)] {
+        let start = calendar.startOfDay(for: day)
+        let now = Date()
+        var points: [(at: Date, points: Int)] = []
+        for half in 0...48 {
+            guard let moment = calendar.date(byAdding: .minute, value: half * 30, to: start), moment <= now else { break }
+            points.append((at: moment, points: mentalReading(at: moment, calendar: calendar).points))
+        }
+        return points
+    }
+
+    /// Sleep for each of the last `days` nights, with the night counted as the
+    /// sleep that ended on that day. `logged` is false where nothing was
+    /// recorded and the model assumed a plain night.
+    func sleepByNight(days: Int = 14, to date: Date = Date(), calendar: Calendar = .current)
+        -> [(day: Date, minutes: Int, logged: Bool)] {
+        let today = calendar.startOfDay(for: date)
+        let assumed = averageSleep(at: date) ?? Fatigue.assumedNight
+        return (0..<days).reversed().compactMap { back in
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today) else { return nil }
+            let night = checkInLog.sleep.filter { !$0.isNap && calendar.isDate(Rules.date($0.end), inSameDayAs: day) }
+            if checkInLog.awake.contains(where: { calendar.isDate(Rules.date($0), inSameDayAs: day) }) {
+                return (day: day, minutes: 0, logged: true)
+            }
+            if night.isEmpty {
+                // Today's night is only assumed once the morning has passed.
+                let wake = Rules.millis(day) + Double(checkInLog.reminders.morning) * 60_000
+                return (day: day, minutes: wake <= Rules.millis(date) ? assumed : 0, logged: false)
+            }
+            return (day: day, minutes: night.reduce(0) { $0 + $1.minutes }, logged: true)
+        }
+    }
+
     func validateCheckIns() throws {
         guard let log = checkIns else { return }
-        guard log.reminders.valid, log.entries.allSatisfy(\.valid),
-              Set(log.entries.map(\.id)).count == log.entries.count else {
+        let ids = log.entries.map(\.id) + log.sleep.map(\.id) + log.caffeine.map(\.id)
+        guard log.reminders.valid, log.mood.valid, log.awake.allSatisfy(Rules.plausible), log.entries.allSatisfy(\.valid), log.sleep.allSatisfy(\.valid),
+              log.caffeine.allSatisfy(\.valid), Set(ids).count == ids.count else {
             throw SaveError.invalid("Invalid check-in data.")
         }
     }

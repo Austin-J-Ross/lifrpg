@@ -8,7 +8,7 @@ SwiftUI provides native navigation, forms, file import and export, photo selecti
 
 - `ios/LifeRPG/Core/Models.swift` defines the JSON-compatible data model.
 - `ios/LifeRPG/Core/Rules.swift` implements XP, habits and local-time health changes.
-- `ios/LifeRPG/Core/CheckIns.swift` turns mood and sleepiness check-ins into MP.
+- `ios/LifeRPG/Core/CheckIns.swift` models MP from logged sleep with SAFTE, caffeine and mood, and holds the check-in data.
 - `ios/LifeRPG/Core/Store.swift` validates backups, migrates version 1, saves atomically, and updates the app icon badge.
 - `ios/LifeRPG/Views/` contains the native screens and file workflows.
 - `ios/LifeRPG/Resources/` contains the app icon and the bundled shopping catalog.

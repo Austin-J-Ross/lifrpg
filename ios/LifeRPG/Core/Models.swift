@@ -255,7 +255,7 @@ struct AppState: Codable {
     func reading(_ domain: Domain) -> DomainReading {
         var result = domainHealth?.domains[domain.rawValue] ?? DomainReading()
         if domain == .financial, let finances { result.hp = finances.fp }
-        if domain == .mental, let latestCheckIn { result.hp = latestCheckIn.points }
+        if domain == .mental, tracksMental { result.hp = mentalReading().points }
         return result
     }
     var outstanding: Int { quests.filter(\.active).count + trainingTasks.count + pendingHabits.count }
