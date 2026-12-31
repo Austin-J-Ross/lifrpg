@@ -529,7 +529,8 @@ struct SleepSheet: View {
 
     private var nap: some View {
         VStack(alignment: .leading, spacing: 10) {
-            DatePicker("Woke from it", selection: $napEnded, in: ...Date(), displayedComponents: [.hourAndMinute])
+            DatePicker("Woke from it", selection: $napEnded, in: ...Date(),
+                       displayedComponents: [.date, .hourAndMinute])
             HStack {
                 Text("Length")
                 Spacer()
@@ -711,6 +712,7 @@ struct MentalPointsSection: View {
     @State private var showingDetail = false
     /// The ring around the question mark grows with the text inside it.
     @ScaledMetric(relativeTo: .footnote) private var ring = 28
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let reading = store.state.mentalReading()
@@ -747,12 +749,15 @@ struct MentalPointsSection: View {
     private func meter(_ reading: MentalReading) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             PointsBar(domain: .mental, points: reading.points).accessibilityIdentifier("mentalPoints")
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+            layout {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(reading.state.rawValue).font(.subheadline.bold()).foregroundStyle(RPGTheme.gold)
                     Text(summary(reading)).font(.subheadline).foregroundStyle(RPGTheme.muted)
                 }
-                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { showingDetail.toggle() }
                 } label: {
