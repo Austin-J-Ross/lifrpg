@@ -32,8 +32,6 @@ jobs:
           path: .git/lifrpg-ios-tests.json
           key: ios-tests-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ios-tests-${{ github.event.number }}-
-      - name: Record the failure from the first full run
-        run: echo '{"failed":["LifeRPGUITests/LifeRPGUITests/testAvatarAndHUD"]}' > .git/lifrpg-ios-tests.json
       # Re-running a failed full run repeats only its failures and the affected tests.
       - name: Run the affected tests
         if: github.event.action != 'ready_for_review' || github.run_attempt != 1
