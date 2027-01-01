@@ -405,6 +405,8 @@ private struct RewardRangeView: View {
     @State private var moneyMax = ""
     @State private var timeMin = ""
     @State private var timeMax = ""
+    @State private var moneySpread = ""
+    @State private var timeSpread = ""
     @FocusState private var typing: Bool
 
     private func range(_ low: String, _ high: String, money: Bool) -> RewardRange? {
@@ -413,25 +415,37 @@ private struct RewardRangeView: View {
         return RewardRange(min: low, max: high)
     }
 
+    private func spread(_ text: String, money: Bool) -> Int? {
+        guard let value = rewardAmount(text, money: money),
+              (1...(money ? RewardChest.amountLimit : RewardChest.timeLimit)).contains(value) else { return nil }
+        return value
+    }
+
     var body: some View {
         let money = range(moneyMin, moneyMax, money: true)
         let time = range(timeMin, timeMax, money: false)
+        let near = spread(moneySpread, money: true), nearTime = spread(timeSpread, money: false)
         Form {
-            section("Money", unit: "$", low: $moneyMin, high: $moneyMax, range: money,
+            section("Money", unit: "$", low: $moneyMin, high: $moneyMax, spread: $moneySpread, range: money, near: near,
                     problem: "Enter two dollar amounts, with the maximum at least as large as the minimum.", format: dollars)
-            section("Time", unit: "min", low: $timeMin, high: $timeMax, range: time,
+            section("Time", unit: "min", low: $timeMin, high: $timeMax, spread: $timeSpread, range: time, near: nearTime,
                     problem: "Enter whole minutes from 1 to \(RewardChest.timeLimit), with the maximum at least as large as the minimum.", format: duration)
             Section {
                 if let error = store.error { Text(error).foregroundStyle(RPGTheme.damage) }
-            } footer: { Text("Rolls follow a bell curve that peaks at these amounts. At least 95% of time rolls land within 5 minutes. Results never go below the minimum or above the maximum.") }
+            } footer: { Text("Rolls follow a bell curve that peaks at these amounts. 97% of rolls land within the distance you set, up or down. Results never go below the minimum or above the maximum.") }
         }
         .rpgPage().navigationTitle("Reward ranges").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     typing = false
-                    if let money, let time, store.changeChest({ $0.moneyRange = money; $0.timeRange = time }) { dismiss() }
-                }.disabled(money == nil || time == nil)
+                    if let money, let time, let near, let nearTime, store.changeChest({
+                        $0.moneyRange = money
+                        $0.timeRange = time
+                        $0.moneySpread = near
+                        $0.timeSpread = nearTime
+                    }) { dismiss() }
+                }.disabled(money == nil || time == nil || near == nil || nearTime == nil)
             }
         }
         .keyboardDone($typing)
@@ -441,14 +455,21 @@ private struct RewardRangeView: View {
             moneyMax = amountText(chest.moneyRange.max, money: true)
             timeMin = amountText(chest.timeRange.min, money: false)
             timeMax = amountText(chest.timeRange.max, money: false)
+            moneySpread = amountText(chest.moneySpread, money: true)
+            timeSpread = amountText(chest.timeSpread, money: false)
         }
     }
 
-    private func section(_ title: String, unit: String, low: Binding<String>, high: Binding<String>, range: RewardRange?,
-                         problem: String, format: @escaping (Int) -> String) -> some View {
+    private func section(_ title: String, unit: String, low: Binding<String>, high: Binding<String>, spread: Binding<String>,
+                         range: RewardRange?, near: Int?, problem: String, format: @escaping (Int) -> String) -> some View {
         Section(title) {
             field("Minimum (\(unit))", id: "\(title) minimum", text: low, money: unit == "$")
             field("Maximum (\(unit))", id: "\(title) maximum", text: high, money: unit == "$")
+            field("97% land within (\(unit))", id: "\(title) spread", text: spread, money: unit == "$")
+            if near == nil {
+                Text(unit == "$" ? "Enter how far rolls can land, in dollars." : "Enter how far rolls can land, in whole minutes.")
+                    .foregroundStyle(RPGTheme.damage)
+            }
             if let range {
                 ForEach(PresentTier.allCases, id: \.self) { tier in
                     LabeledContent {

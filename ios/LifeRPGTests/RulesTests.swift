@@ -407,29 +407,31 @@ final class RulesTests: XCTestCase {
         var dice = Dice(seed: 7)
         var averages: [Double] = []
         for tier in PresentTier.allCases {
-            let rolls = (0..<20_000).map { _ in range.roll(tier, using: &dice) }
+            let rolls = (0..<20_000).map { _ in range.roll(tier, spread: 500, using: &dice) }
             XCTAssertTrue(rolls.allSatisfy { (200...5000).contains($0) })
+            XCTAssertEqual(range.chance(tier, spread: 500, from: Int(range.average(tier)) - 500, to: Int(range.average(tier)) + 500), 0.97, accuracy: 0.001)
             // Rerolling must not stack results at either end.
             XCTAssertLessThan(rolls.filter { $0 == 200 || $0 == 5000 }.count, 100)
             averages.append(Double(rolls.reduce(0, +)) / 20_000)
             let share = Double(rolls.filter { (1000...2000).contains($0) }.count) / 20_000
-            XCTAssertEqual(share, range.chance(tier, from: 1000, to: 2000), accuracy: 0.015)
-            XCTAssertEqual(range.chance(tier, from: 0, to: 9999), 1, accuracy: 0.000001)
+            XCTAssertEqual(share, range.chance(tier, spread: 500, from: 1000, to: 2000), accuracy: 0.015)
+            XCTAssertEqual(range.chance(tier, spread: 500, from: 0, to: 9999), 1, accuracy: 0.000001)
         }
         XCTAssertEqual(averages, averages.sorted())
-        XCTAssertEqual(averages[2], 2600, accuracy: 25)
+        XCTAssertEqual(averages[2], 2600, accuracy: 10)
         let time = RewardRange.defaultTime
-        for tier in PresentTier.allCases {
-            let rolls = (0..<20_000).map { _ in time.roll(tier, deviation: RewardRange.timeDeviation, using: &dice) }
+        for (spread, tier) in [5, 20].flatMap({ spread in PresentTier.allCases.map { (spread, $0) } }) {
+            let rolls = (0..<20_000).map { _ in time.roll(tier, spread: spread, using: &dice) }
             XCTAssertTrue(rolls.allSatisfy { (time.min...time.max).contains($0) })
-            let near = rolls.filter { abs(Double($0) - time.average(tier)) <= 5 }.count
-            XCTAssertEqual(Double(near) / 20_000, 0.96, accuracy: 0.018)
+            let near = rolls.filter { abs(Double($0) - time.average(tier)) <= Double(spread) }.count
+            // Whole minutes round some rolls inward, so a narrow spread can hold slightly more than 97%.
+            XCTAssertEqual(Double(near) / 20_000, 0.977, accuracy: 0.012)
         }
         let fixed = RewardRange(min: 30, max: 30)
-        XCTAssertEqual(fixed.roll(.epic, using: &dice), 30)
-        XCTAssertEqual(fixed.chance(.epic, from: 20, to: 40), 1)
-        XCTAssertEqual(fixed.chance(.epic, from: 31, to: 40), 0)
-        XCTAssertTrue((1...2).contains(RewardRange(min: 1, max: 2).roll(.rare, using: &dice)))
+        XCTAssertEqual(fixed.roll(.epic, spread: 5, using: &dice), 30)
+        XCTAssertEqual(fixed.chance(.epic, spread: 5, from: 20, to: 40), 1)
+        XCTAssertEqual(fixed.chance(.epic, spread: 5, from: 31, to: 40), 0)
+        XCTAssertTrue((1...2).contains(RewardRange(min: 1, max: 2).roll(.rare, spread: RewardChest.amountLimit, using: &dice)))
     }
 
     func testMoneyRollChoosesBucketsOrWishlist() throws {
@@ -658,6 +660,8 @@ final class RulesTests: XCTestCase {
         rejects { $0.categories.removeAll { $0.id == "time" } }
         rejects { $0.moneyRange = RewardRange(min: 10, max: 9) }
         rejects { $0.timeRange = RewardRange(min: 0, max: 9) }
+        rejects { $0.moneySpread = 0 }
+        rejects { $0.timeSpread = RewardChest.timeLimit + 1 }
         rejects { $0.wishlist = [WishlistItem(name: " ", cents: 5)] }
         rejects { $0.wishlist = [WishlistItem(id: "time", name: "Clash", cents: 5)] }
     }
@@ -690,12 +694,15 @@ final class RulesTests: XCTestCase {
         var chest = try JSONDecoder().decode(RewardChest.self, from: Data(old.utf8))
         XCTAssertNoThrow(try chest.validate())
         XCTAssertEqual(chest.wishlist.map(\.name), ["Picnic"])
+        XCTAssertEqual([chest.moneySpread, chest.timeSpread], [500, 5])
+        chest.moneySpread = 800
         XCTAssertEqual(chest.buckets(.money).map(\.id), ["fun"])
         XCTAssertEqual(chest.buckets(.time).map(\.id), ["time"])
         XCTAssertTrue(chest.use("a", amount: 1))
         let saved = try JSONEncoder().encode(chest)
         XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("drops"))
         let again = try JSONDecoder().decode(RewardChest.self, from: saved)
+        XCTAssertEqual(again.moneySpread, 800)
         XCTAssertEqual(again.wishlist, chest.wishlist)
         XCTAssertEqual(again.categories, chest.categories)
         XCTAssertEqual(again.balances["a"], 3)

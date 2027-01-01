@@ -648,10 +648,18 @@ final class LifeRPGUITests: XCTestCase {
         maximum.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         maximum.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "102")
         XCTAssertTrue(shows("$52.00"), labels())
+        let spread = app.textFields["Money spread"]
+        XCTAssertEqual(spread.value as? String, "5")
+        spread.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        spread.typeText(XCUIKeyboardKey.delete.rawValue + "8")
         capture("Ranges")
         app.toolbars.buttons["Done"].tap()
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(shows("around $52.00"), labels())
+        app.buttons["Change ranges"].tap()
+        XCTAssertTrue(spread.waitForExistence(timeout: 5))
+        XCTAssertEqual(spread.value as? String, "8")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         // Even the only time bucket can be removed.
         let bucket = app.staticTexts["Gaming time"]
         for _ in 0..<4 where !bucket.isHittable { app.swipeUp() }

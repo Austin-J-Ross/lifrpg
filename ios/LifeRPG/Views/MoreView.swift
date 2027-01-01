@@ -53,7 +53,8 @@ struct ReleaseNote: Identifiable {
             "Type what you spent on a keypad and see what it leaves, and what it does to FP, before you add it.",
             "History charts FP by month and spending by day and by month. It starts with this update, because older versions kept only the month’s total.",
             "Late quests shows what each one took this month, and what could be next.",
-            "Your monthly plan, cost targets, home stats and Wallet setup are under Financial → Stats."
+            "Your monthly plan, cost targets, home stats and Wallet setup are under Financial → Stats.",
+            "Loot box rolls stay closer to their tier. 97% of money and time rolls land within $5 or 5 minutes of the tier’s average. You can change both under Reward table, Change ranges."
         ]),
         ReleaseNote(version: "1.7", date: "Dec 31, 2026", changes: [
             "Your calories a day were too high. They now start from what your body uses at rest, plus everyday moving and the exercise you log.",

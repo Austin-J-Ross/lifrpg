@@ -48,28 +48,29 @@ struct RewardRange: Codable, Equatable {
         return Double(min) + Double(max - min) * step
     }
 
-    // Half the distance between neighboring tiers, so they overlap without blurring together.
-    var deviation: Double { Double(max - min) / 8 }
+    /// 97% of a normal distribution lies within 2.17 deviations of its center. The cap keeps a spread
+    /// much wider than the range from rerolling for long. Rolls are already almost even by then.
+    private func deviation(_ spread: Int) -> Double { Swift.min(Double(spread) / 2.17, Double(max - min) * 10) }
 
-    // Time stays close to each tier's average: at least 95% of rolls land within 5 minutes of it.
-    static let timeDeviation = 5 / 1.96
-
+    /// 97% of rolls land within `spread` of the tier's average.
     /// Results outside the range are rolled again, so they never pile up at either end.
-    func roll<G: RandomNumberGenerator>(_ tier: PresentTier, deviation: Double? = nil, using generator: inout G) -> Int {
+    func roll<G: RandomNumberGenerator>(_ tier: PresentTier, spread: Int, using generator: inout G) -> Int {
         guard max > min else { return min }
+        let deviation = deviation(spread)
         while true {
             let radius = (-2 * log(1 - Double.random(in: 0..<1, using: &generator))).squareRoot()
             let normal = radius * cos(2 * Double.pi * Double.random(in: 0..<1, using: &generator))
-            let value = (average(tier) + (deviation ?? self.deviation) * normal).rounded()
+            let value = (average(tier) + deviation * normal).rounded()
             if value >= Double(min), value <= Double(max) { return Int(value) }
         }
     }
 
     /// The chance that a roll lands between two amounts, inclusive.
-    func chance(_ tier: PresentTier, from low: Int, to high: Int) -> Double {
+    func chance(_ tier: PresentTier, spread: Int, from low: Int, to high: Int) -> Double {
         let low = Swift.max(low, min), high = Swift.min(high, max)
         guard low <= high else { return 0 }
         guard max > min else { return 1 }
+        let deviation = deviation(spread)
         func below(_ value: Double) -> Double { erf((value - average(tier)) / (deviation * 2.0.squareRoot())) }
         return (below(Double(high) + 0.5) - below(Double(low) - 0.5)) / (below(Double(max) + 0.5) - below(Double(min) - 0.5))
     }
@@ -110,6 +111,8 @@ struct RewardChest: Codable {
     var monthlyCents = 0
     var moneyRange = RewardRange.defaultMoney
     var timeRange = RewardRange.defaultTime
+    var moneySpread = 500 // 97% of rolls land this close to their tier's average, in cents and in minutes.
+    var timeSpread = 5
     var categories: [RewardCategory] = [Self.gamingTime, Self.spendingMoney]
     var wishlist: [WishlistItem] = []
     var entries: [RewardEntry] = []
@@ -165,7 +168,7 @@ struct RewardChest: Codable {
 
     /// How often this tier's money roll matches an item, before the draw between reward types.
     func chance(of item: WishlistItem, in tier: PresentTier) -> Double {
-        item.cents > 0 ? moneyRange.chance(tier, from: item.cents, to: item.cents * 2) : 0
+        item.cents > 0 ? moneyRange.chance(tier, spread: moneySpread, from: item.cents, to: item.cents * 2) : 0
     }
 
     mutating func open(_ box: PresentTier, fp: Int, now: Date, calendar: Calendar) -> QuestReward? {
@@ -194,7 +197,7 @@ struct RewardChest: Codable {
     mutating func award<G: RandomNumberGenerator>(_ tier: PresentTier, fp: Int, now: Date, calendar: Calendar,
                                                   bonus: Bool = false, using generator: inout G) -> QuestReward? {
         let limit = budget(fp: fp, now: now, calendar: calendar)
-        let roll = moneyRange.roll(tier, using: &generator)
+        let roll = moneyRange.roll(tier, spread: moneySpread, using: &generator)
         let items = matches(roll, budget: limit)
         let treats = treats(tier, now: now, calendar: calendar)
         let kinds = RewardKind.allCases.filter { kind in
@@ -213,7 +216,7 @@ struct RewardChest: Codable {
         case .time, .money:
             guard let bucket = buckets(kind).randomElement(using: &generator) ?? fallback else { return nil }
             type = bucket
-            amount = kind == .money ? roll : timeRange.roll(tier, deviation: RewardRange.timeDeviation, using: &generator)
+            amount = kind == .money ? roll : timeRange.roll(tier, spread: timeSpread, using: &generator)
         case .treat:
             guard let treat = treats.randomElement(using: &generator) else { return nil }
             type = treat
@@ -261,7 +264,8 @@ struct RewardChest: Codable {
             throw SaveError.invalid("Invalid reward buckets or budget.")
         }
         guard moneyRange.min >= 1, moneyRange.min <= moneyRange.max, moneyRange.max <= Self.amountLimit,
-              timeRange.min >= 1, timeRange.min <= timeRange.max, timeRange.max <= Self.timeLimit else {
+              timeRange.min >= 1, timeRange.min <= timeRange.max, timeRange.max <= Self.timeLimit,
+              (1...Self.amountLimit).contains(moneySpread), (1...Self.timeLimit).contains(timeSpread) else {
             throw SaveError.invalid("Invalid reward range.")
         }
         guard Set(wishlist.map(\.id)).count == wishlist.count, ids.isDisjoint(with: wishlist.map(\.id)),
@@ -291,7 +295,7 @@ struct RewardChest: Codable {
 
 extension RewardChest {
     private enum CodingKeys: String, CodingKey {
-        case monthlyCents, moneyRange, timeRange, categories, wishlist, entries
+        case monthlyCents, moneyRange, timeRange, moneySpread, timeSpread, categories, wishlist, entries
     }
     private enum LegacyKeys: String, CodingKey { case drops }
     private struct LegacyDrop: Decodable { let categoryID: String }
@@ -304,6 +308,8 @@ extension RewardChest {
         entries = try values.decode([RewardEntry].self, forKey: .entries)
         moneyRange = try values.decodeIfPresent(RewardRange.self, forKey: .moneyRange) ?? .defaultMoney
         timeRange = try values.decodeIfPresent(RewardRange.self, forKey: .timeRange) ?? .defaultTime
+        moneySpread = try values.decodeIfPresent(Int.self, forKey: .moneySpread) ?? moneySpread
+        timeSpread = try values.decodeIfPresent(Int.self, forKey: .timeSpread) ?? timeSpread
         if let saved = try values.decodeIfPresent([WishlistItem].self, forKey: .wishlist) {
             wishlist = saved
             return
