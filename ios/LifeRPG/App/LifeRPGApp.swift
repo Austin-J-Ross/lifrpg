@@ -26,7 +26,10 @@ extension RPGStore {
                     let due = Calendar.current.date(byAdding: .day, value: -2, to: Date())!
                     state.quests[0].title = "Review the materials model and send the revised calculations to the team"
                     state.quests[0].deadline = Rules.deadline(due)
-                    state.quests[0].damageDealt = 8
+                    state.finances = MonthlyFinances(settings: .init(allowance: 60_000, buffer: 10_000, luxury: 0), fp: 100)
+                    state.quests[0].character?.options.damage = FinancialDamage(cents: 400, daily: true)
+                    state.quests[0].character?.charged = 800
+                    state.quests[1].character?.options.damage = FinancialDamage()
                     state.quests.append(.healing(.mental, title: "Take a walk", size: .small, due: Date()))
                     state.traits[0].habits.append(TraitHabit(name: "Read a chapter"))
                 }
@@ -120,6 +123,7 @@ extension RPGStore {
                                       WishlistItem(name: "Espresso machine", cents: 40_000)]
                     state.rewardChest = chest
                 }
+                if ProcessInfo.processInfo.arguments.contains("--demo-finances") { state.addFinancialExample() }
                 state.statusEffects = [
                     StatusEffect(name: "Health Conscious", domain: .physical, expiresAt: Rules.millis(Date().addingTimeInterval(2 * 86400)))
                 ]
@@ -131,9 +135,6 @@ extension RPGStore {
                     health.domains["Mental"] = DomainReading(hp: 5)
                     health.domains["Financial"] = DomainReading(hp: 72)
                     state.domainHealth = health
-                    state.quests.append(.characterQuest("Plan tomorrow’s priorities",
-                        deadline: Rules.deadline(Date().addingTimeInterval(-86400)),
-                        options: CharacterOptions(estimate: .hour, domain: .mental, dailyDamage: 4)))
                 }
             }
             return store
@@ -203,6 +204,29 @@ extension AppState {
                                  from: Rules.millis(now.addingTimeInterval(-86_400)))]
     }
 
+    /// A year of spending on $600 a month, four months of it over.
+    mutating func addFinancialExample() {
+        let calendar = Calendar.current, now = Date()
+        let start = calendar.dateInterval(of: .month, for: calendar.date(byAdding: .month, value: -11, to: now) ?? now)?.start ?? now
+        var plan = MonthlyFinances(settings: .init(allowance: 70_000, buffer: 10_000, luxury: 10_000), fp: 100, now: start)
+        for (n, total) in [560, 630, 540, 680, 580, 550, 660, 570, 555, 650, 582, 400].enumerated() {
+            for (part, day) in [2, 5, 9, 12, 14, 17, 20, 23, 25, 27].enumerated() {
+                let month = calendar.date(byAdding: .month, value: n, to: start) ?? now
+                let date = calendar.date(byAdding: .hour, value: day * 24 + 12, to: month) ?? now
+                guard date <= now else { continue }
+                plan.advance(to: date)
+                try? plan.record(total * [16, 6, 9, 13, 7, 11, 5, 14, 8, 11][part], at: date)
+            }
+        }
+        plan.advance(to: now)
+        _ = plan.take(FinancialDamage(cents: 1_200), for: "Return library books", at: calendar.startOfDay(for: now))
+        finances = plan
+        if quests.indices.contains(1) { quests[1].character?.options.damage = FinancialDamage() }
+        var chest = self.chest
+        chest.monthlyCents = 10_000
+        rewardChest = chest
+    }
+
     static func screenshotExample() -> AppState {
         let engineer = CharacterClass(id: "engineer", name: "Materials Engineer", category: .professional, domain: .financial, summary: "Materials modeling and development", level: 12, xp: 1450, max: 2700, skills: [Skill(id: "general", name: "General", xp: 1450), Skill(id: "python", name: "Python", xp: 250)])
         let writer = CharacterClass(id: "writer", name: "Writer", category: .artistic, domain: .mental, summary: "Creative writing", level: 3, xp: 190, max: 900, skills: [Skill(id: "writing", name: "General", xp: 190)])
@@ -213,8 +237,8 @@ extension AppState {
         return AppState(personalTraits: [PersonalTrait(name: "Daily habits", habits: [writing])],
                         profile: Profile(firstName: "Alex", lastName: "Morgan"), classes: [engineer, writer, keeper], quests: [
             .characterQuest("Review materials model", deadline: today,
-                            options: CharacterOptions(estimate: .hour, domain: .mental, dailyDamage: 4)),
-            .characterQuest("Clean the desk", deadline: tomorrow, options: CharacterOptions(estimate: .ten, domain: .physical))
+                            options: CharacterOptions(estimate: .hour)),
+            .characterQuest("Clean the desk", deadline: tomorrow, options: CharacterOptions(estimate: .ten))
         ])
     }
 }

@@ -48,6 +48,14 @@ struct ReleaseNote: Identifiable {
 
     static let recent = Array(all.prefix(3))
     static let all = [
+        ReleaseNote(version: "1.8", date: "Dec 31, 2026", changes: [
+            "The Financial page now matches Physical and Mental: an FP bar, tiles for Spend, Late quests and Rewards, and buttons for Stats and History. The question mark opens what is behind the number.",
+            "Type what you spent on a keypad and see what it leaves, and what it does to FP, before you add it.",
+            "History charts FP by month and spending by day and by month. It starts with this update, because older versions kept only the month’s total.",
+            "Late quests shows what each one took this month, and what could be next.",
+            "Your monthly plan, cost targets, home stats and Wallet setup are under Financial → Stats.",
+            "Loot box rolls stay closer to their tier. 97% of money and time rolls land within $5 or 5 minutes of the tier’s average. You can change both under Reward table, Change ranges."
+        ]),
         ReleaseNote(version: "1.7", date: "Dec 31, 2026", changes: [
             "Your calories a day were too high. They now start from what your body uses at rest, plus everyday moving and the exercise you log.",
             "The weight goal page shows each part of that sum. A target weight without a pace now aims for 1 lb a week.",
@@ -59,6 +67,12 @@ struct ReleaseNote: Identifiable {
             "The Food tile and the meal screen show the day’s calories against that number. Going over doesn’t cost HP.",
             "History shows one chart at a time over 28 days. Tap a day to see or delete what you logged, and MP through that day.",
             "Injuries and illnesses are now status effects that no longer change HP. Hurt or sick keeps the dates and your notes for a doctor, and shows what cleared up. Aches from the old body map moved there. The journal, Daily HP and Daily MP are gone, and what you wrote there stays in your backups."
+        ]),
+        ReleaseNote(version: "1.5", date: "Dec 31, 2026", changes: [
+            "Late quests no longer cost HP or MP.",
+            "Give a quest financial damage instead: an amount that comes out of your monthly allowance if it’s late, once or every day. The Financial page shows what late quests took this month.",
+            "Estimated time is now a slider from 10 minutes to 1 day, for quests, habits, training, healing and maintenance.",
+            "Recurring sits above the due date when you create a quest."
         ]),
         ReleaseNote(version: "1.4", date: "Dec 31, 2026", changes: [
             "HP now comes from what you eat and how much you move over the last 28 days, once you log something. Quests and daily healing stop changing it.",
@@ -246,83 +260,6 @@ struct StatsView: View {
     }
 }
 
-private struct FinancialPage: View {
-    @EnvironmentObject var store: RPGStore
-    @State private var editing = false
-    @State private var draft: [String: String] = [:]
-    private static let costs = "Monthly cost targets"
-    private let groups: [(String, [(String, String)])] = [
-        (costs, [("subscriptions","Subscriptions"),("food","Food"),("housing","Housing"),("utilities","Utilities"),("stuffFun","Stuff / Fun")]),
-        ("Home", [("clutter","Clutter"),("cleanliness","Cleanliness"),("maintenance","Maintenance"),("stock","Stock")])
-    ]
-
-    var body: some View {
-        List {
-            FinanceSections()
-            Section {
-                DisclosureGroup("More stats") {
-                    ForEach(groups, id: \.0) { group in
-                        DisclosureGroup(group.0) {
-                            ForEach(group.1, id: \.0) { field in
-                                LabeledContent(field.1, value: display(field.0, currency: group.0 == Self.costs))
-                            }
-                            Button("Edit \(group.0)") { beginEdit(group.1); editing = true }
-                        }
-                    }
-                }
-            }.listRowBackground(RPGTheme.panel)
-        }
-        .rpgPage()
-        .navigationTitle("Financial")
-        .sheet(isPresented: $editing) {
-            NavigationStack {
-                Form {
-                    ForEach(draft.keys.sorted(), id: \.self) { key in
-                        TextField(label(key), text: Binding(get: { draft[key] ?? "" }, set: { draft[key] = $0 }))
-                            .keyboardType(.decimalPad)
-                    }
-                }
-                .rpgPage()
-                .navigationTitle("Edit stats")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
-                    ToolbarItem(placement: .confirmationAction) { Button("Save") { saveStats() } }
-                }
-            }
-        }
-    }
-
-    private func isCost(_ key: String) -> Bool { groups[0].1.contains { $0.0 == key } }
-    private func label(_ key: String) -> String { groups.flatMap { $0.1 }.first { $0.0 == key }?.1 ?? key }
-    private func display(_ key: String, currency: Bool) -> String {
-        guard let value = store.state.life?[key] else { return "—" }
-        return currency ? (Double(value) / 100).formatted(.currency(code: "USD")) : "\(value) HP total"
-    }
-    private func beginEdit(_ fields: [(String, String)]) {
-        draft = [:]
-        for (key, _) in fields {
-            if let value = store.state.life?[key] {
-                draft[key] = isCost(key) ? String(format: "%.2f", Double(value) / 100) : String(value)
-            } else { draft[key] = "" }
-        }
-    }
-    private func saveStats() {
-        var values: [String: Int] = [:]
-        for (key, raw) in draft where !raw.isEmpty {
-            let currency = isCost(key)
-            guard raw.range(of: currency ? #"^\d+(\.\d{1,2})?$"# : #"^\d+$"#, options: .regularExpression) != nil,
-                  let value = Double(raw), value.isFinite, value <= (currency ? 999_999_999.99 : 99_999_999_999) else {
-                store.error = "Enter a nonnegative value with the appropriate precision."; return
-            }
-            values[key] = Int((value * (currency ? 100 : 1)).rounded())
-        }
-        if store.change({ state in
-            var life = state.life ?? [:]
-            for key in draft.keys { life[key] = values[key] }
-            state.life = life
-        }) { editing = false }
-    }
-}
 struct BadgeSettingsView: View {
     @EnvironmentObject var store: RPGStore
     @Environment(\.openURL) private var openURL

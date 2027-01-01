@@ -83,7 +83,7 @@ final class RulesTests: XCTestCase {
         state.domainHealth = health
         let job = Maintenance(assetID: car.id, stat: .function, mode: .improve, cents: 200)
         state.quests += [
-            .characterQuest("Get food", deadline: 1, options: CharacterOptions(domain: .mental)),
+            .characterQuest("Get food", deadline: 1, options: CharacterOptions(damage: FinancialDamage())),
             .healing(.mental, title: "Refill", size: .small, due: Date()),
             Quest(title: "Buy parts", classId: "", skillId: "", deadline: 0, xp: 0, rate: 0, noDamage: true, maintenance: job)
         ]
@@ -407,29 +407,31 @@ final class RulesTests: XCTestCase {
         var dice = Dice(seed: 7)
         var averages: [Double] = []
         for tier in PresentTier.allCases {
-            let rolls = (0..<20_000).map { _ in range.roll(tier, using: &dice) }
+            let rolls = (0..<20_000).map { _ in range.roll(tier, spread: 500, using: &dice) }
             XCTAssertTrue(rolls.allSatisfy { (200...5000).contains($0) })
+            XCTAssertEqual(range.chance(tier, spread: 500, from: Int(range.average(tier)) - 500, to: Int(range.average(tier)) + 500), 0.97, accuracy: 0.001)
             // Rerolling must not stack results at either end.
             XCTAssertLessThan(rolls.filter { $0 == 200 || $0 == 5000 }.count, 100)
             averages.append(Double(rolls.reduce(0, +)) / 20_000)
             let share = Double(rolls.filter { (1000...2000).contains($0) }.count) / 20_000
-            XCTAssertEqual(share, range.chance(tier, from: 1000, to: 2000), accuracy: 0.015)
-            XCTAssertEqual(range.chance(tier, from: 0, to: 9999), 1, accuracy: 0.000001)
+            XCTAssertEqual(share, range.chance(tier, spread: 500, from: 1000, to: 2000), accuracy: 0.015)
+            XCTAssertEqual(range.chance(tier, spread: 500, from: 0, to: 9999), 1, accuracy: 0.000001)
         }
         XCTAssertEqual(averages, averages.sorted())
-        XCTAssertEqual(averages[2], 2600, accuracy: 25)
+        XCTAssertEqual(averages[2], 2600, accuracy: 10)
         let time = RewardRange.defaultTime
-        for tier in PresentTier.allCases {
-            let rolls = (0..<20_000).map { _ in time.roll(tier, deviation: RewardRange.timeDeviation, using: &dice) }
+        for (spread, tier) in [5, 20].flatMap({ spread in PresentTier.allCases.map { (spread, $0) } }) {
+            let rolls = (0..<20_000).map { _ in time.roll(tier, spread: spread, using: &dice) }
             XCTAssertTrue(rolls.allSatisfy { (time.min...time.max).contains($0) })
-            let near = rolls.filter { abs(Double($0) - time.average(tier)) <= 5 }.count
-            XCTAssertEqual(Double(near) / 20_000, 0.96, accuracy: 0.018)
+            let near = rolls.filter { abs(Double($0) - time.average(tier)) <= Double(spread) }.count
+            // Whole minutes round some rolls inward, so a narrow spread can hold slightly more than 97%.
+            XCTAssertEqual(Double(near) / 20_000, 0.977, accuracy: 0.012)
         }
         let fixed = RewardRange(min: 30, max: 30)
-        XCTAssertEqual(fixed.roll(.epic, using: &dice), 30)
-        XCTAssertEqual(fixed.chance(.epic, from: 20, to: 40), 1)
-        XCTAssertEqual(fixed.chance(.epic, from: 31, to: 40), 0)
-        XCTAssertTrue((1...2).contains(RewardRange(min: 1, max: 2).roll(.rare, using: &dice)))
+        XCTAssertEqual(fixed.roll(.epic, spread: 5, using: &dice), 30)
+        XCTAssertEqual(fixed.chance(.epic, spread: 5, from: 20, to: 40), 1)
+        XCTAssertEqual(fixed.chance(.epic, spread: 5, from: 31, to: 40), 0)
+        XCTAssertTrue((1...2).contains(RewardRange(min: 1, max: 2).roll(.rare, spread: RewardChest.amountLimit, using: &dice)))
     }
 
     func testMoneyRollChoosesBucketsOrWishlist() throws {
@@ -658,6 +660,8 @@ final class RulesTests: XCTestCase {
         rejects { $0.categories.removeAll { $0.id == "time" } }
         rejects { $0.moneyRange = RewardRange(min: 10, max: 9) }
         rejects { $0.timeRange = RewardRange(min: 0, max: 9) }
+        rejects { $0.moneySpread = 0 }
+        rejects { $0.timeSpread = RewardChest.timeLimit + 1 }
         rejects { $0.wishlist = [WishlistItem(name: " ", cents: 5)] }
         rejects { $0.wishlist = [WishlistItem(id: "time", name: "Clash", cents: 5)] }
     }
@@ -690,12 +694,15 @@ final class RulesTests: XCTestCase {
         var chest = try JSONDecoder().decode(RewardChest.self, from: Data(old.utf8))
         XCTAssertNoThrow(try chest.validate())
         XCTAssertEqual(chest.wishlist.map(\.name), ["Picnic"])
+        XCTAssertEqual([chest.moneySpread, chest.timeSpread], [500, 5])
+        chest.moneySpread = 800
         XCTAssertEqual(chest.buckets(.money).map(\.id), ["fun"])
         XCTAssertEqual(chest.buckets(.time).map(\.id), ["time"])
         XCTAssertTrue(chest.use("a", amount: 1))
         let saved = try JSONEncoder().encode(chest)
         XCTAssertFalse(String(decoding: saved, as: UTF8.self).contains("drops"))
         let again = try JSONDecoder().decode(RewardChest.self, from: saved)
+        XCTAssertEqual(again.moneySpread, 800)
         XCTAssertEqual(again.wishlist, chest.wishlist)
         XCTAssertEqual(again.categories, chest.categories)
         XCTAssertEqual(again.balances["a"], 3)
@@ -724,7 +731,7 @@ final class RulesTests: XCTestCase {
         let cal = Calendar.current
         let due = cal.startOfDay(for: Date())
         let release = cal.date(byAdding: .day, value: -14, to: due)!
-        let options = CharacterOptions(domain: .physical, dailyDamage: 3, repeats: true)
+        let options = CharacterOptions(repeats: true)
         var state = AppState()
         state.characterSchedules = [CharacterSchedule(title: "Budget", options: options, firstDue: Rules.deadline(due))]
         state.rewardTable = Dictionary(uniqueKeysWithValues: PresentTier.allCases.map { ($0.rawValue, ["Break"]) })
@@ -735,7 +742,8 @@ final class RulesTests: XCTestCase {
         let tomorrow = cal.date(byAdding: .day, value: 1, to: due)!
         Rules.advanceHealth(&state, now: tomorrow)
         let q = try XCTUnwrap(state.quests.first)
-        XCTAssertEqual(q.damageDealt, 3)
+        XCTAssertNil(q.character?.charged)
+        XCTAssertEqual(state.reading(.physical).hp, 100)
         XCTAssertEqual(q.xp, 0)
         Rules.complete(q.id, in: &state, now: tomorrow)
         state = try Backup.decode(Backup.encode(state))
@@ -967,12 +975,13 @@ final class RulesTests: XCTestCase {
         var s = fixture()
         s.quests[0].damageTargets = [.physical]
         s.domainHealth = DomainHealth(at: Rules.millis(day(1, 12)))
+        s.domainHealth?.domains["Physical"]?.hp = 90
         s.quests[0].deadline = Rules.deadline(day(1, 12), calendar: cal)
         Rules.advanceHealth(&s, now: day(2, 1), calendar: cal)
-        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 96)
-        XCTAssertEqual(s.quests[0].damageDealt, 4)
+        XCTAssertEqual(s.domainHealth?.at, Rules.millis(day(2, 0)))
+        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 90)
         Rules.advanceHealth(&s, now: day(2, 8), calendar: cal)
-        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 100)
+        XCTAssertEqual(s.domainHealth?.domains["Physical"]?.hp, 95)
     }
     func testBackupRoundTripAndInvalidReference() throws {
         let s = fixture()
@@ -1065,7 +1074,8 @@ extension RulesTests {
         let migrated = try Backup.decode(Backup.encode(state))
         let reopened = try Backup.decode(Backup.encode(migrated))
         XCTAssertEqual(reopened.quests.count, 1)
-        XCTAssertEqual(reopened.quests.first?.character?.options.targets, [.financial])
+        XCTAssertNil(reopened.quests.first?.character?.options.damage)
+        XCTAssertEqual(reopened.quests.first?.noDamage, true)
         XCTAssertEqual(reopened.traits.map(\.name), ["Daily habits", "Daily habits 2"])
         let habit = try XCTUnwrap(reopened.traits.last?.habits.first)
         XCTAssertEqual(habit.id, "later")
@@ -1073,10 +1083,9 @@ extension RulesTests {
         XCTAssertTrue(habit.due(on: tomorrow))
     }
 
-    func testClassQuestMigrationPreservesHistoryAndDamage() throws {
+    func testClassQuestMigrationPreservesHistory() throws {
         var state = fixture()
         state.quests[0].damageTargets = [.physical, .financial]
-        state.quests[0].damageDealt = 8
         var past = state.quests[0]
         past.id = "past"
         past.completedAt = 100
@@ -1085,14 +1094,10 @@ extension RulesTests {
         state = try Backup.decode(Backup.encode(state))
         let active = try XCTUnwrap(state.quests.first(where: \.active))
         XCTAssertEqual(active.id, "q")
-        XCTAssertEqual(active.damageTargets, [.physical, .financial])
-        XCTAssertEqual(active.damageDealt, 8)
+        XCTAssertEqual(active.damageTargets, [])
+        XCTAssertEqual(active.rate, 0)
         XCTAssertEqual(active.deadline, past.deadline)
-        XCTAssertEqual(active.character?.options.dailyDamage, 4)
-        var edited = try XCTUnwrap(active.character?.options)
-        edited.domain = .financial
-        XCTAssertEqual(edited.targets, [.financial])
-        XCTAssertTrue(edited.valid)
+        XCTAssertNil(active.character?.options.damage)
         XCTAssertTrue(active.classId.isEmpty && active.skillId.isEmpty)
         XCTAssertTrue(state.chest.entries.isEmpty)
         XCTAssertEqual(state.quests.first(where: { $0.id == "past" })?.completedAt, 100)
@@ -1159,7 +1164,7 @@ extension RulesTests {
         XCTAssertThrowsError(try Backup.encode(state))
     }
 
-    func testDailyDamageDoesNotStackAndFloorHasNoDebt() throws {
+    func testLateQuestsLeaveHealthAlone() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
         func noon(_ day: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 2, day: day, hour: 12))! }
@@ -1168,31 +1173,95 @@ extension RulesTests {
         state.domainHealth = DomainHealth(at: Rules.millis(noon(1)))
         state.domainHealth?.domains["Physical"]?.healing = 0
         Rules.advanceHealth(&state, now: noon(4), calendar: cal)
-        XCTAssertEqual(state.reading(.physical).hp, 88)
-        state.quests[0].rate = 100
-        Rules.advanceHealth(&state, now: noon(6), calendar: cal)
-        XCTAssertEqual(state.reading(.physical).hp, 5)
-        state.quests = []
-        state.domainHealth?.domains["Physical"]?.healing = 5
-        Rules.advanceHealth(&state, now: noon(7), calendar: cal)
-        XCTAssertEqual(state.reading(.physical).hp, 10)
+        XCTAssertEqual(state.reading(.physical).hp, 100)
         state.domainHealth?.domains["Physical"]?.hp = 0
         let legacy = try JSONEncoder().encode(state)
         XCTAssertEqual(try Backup.decode(legacy).reading(.physical).hp, 5)
     }
 
-    func testRecoveryPrioritizesOverdueDamageToSelectedDomain() {
-        var state = fixture()
-        state.quests[0].damageTargets = [.physical]
-        let now = Date()
-        let urgent = Quest(title: "Urgent", classId: "c", skillId: "s", deadline: Rules.millis(now)-1,
-                           xp: 100, rate: 10, noDamage: false, damageTargets: [.physical])
-        state.quests.append(urgent)
-        state.quests.append(.healing(.physical, title: "Rest", size: .medium, due: .distantPast))
-        XCTAssertEqual(Rules.recommendedQuest(for: .physical, in: state, now: now)?.id, urgent.id)
-        XCTAssertNil(Rules.recommendedQuest(for: .mental, in: state, now: now))
-        state.quests[1].deadline = Rules.millis(now)+1000
-        XCTAssertEqual(Rules.recommendedQuest(for: .physical, in: state, now: now)?.id, "q")
+    func testCharacterQuestSavedWithHealthDamage() throws {
+        let quest = Quest.characterQuest("Plan", deadline: 1_700_000_000_000, options: CharacterOptions())
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Backup.encode(AppState(quests: [quest]))) as? [String: Any])
+        var old = try XCTUnwrap((raw["characterQuests"] as? [[String: Any]])?.first)
+        var task = try XCTUnwrap(old["character"] as? [String: Any])
+        task["options"] = ["estimate": "1 hour", "domain": "Mental", "additionalDomains": ["Physical"], "dailyDamage": 4,
+                           "repeats": false, "interval": 1, "unit": "month", "leadDays": 14]
+        old.merge(["character": task, "rate": 4, "noDamage": false, "damageTargets": ["Mental", "Physical"],
+                   "damageDealt": 8, "damageByDomain": ["Mental": 8]]) { _, new in new }
+        raw["characterQuests"] = [old]
+        let state = try Backup.decode(JSONSerialization.data(withJSONObject: raw))
+        let saved = try XCTUnwrap(state.quests.first)
+        XCTAssertEqual(saved.character?.options.estimate, .hour)
+        XCTAssertNil(saved.character?.options.damage)
+        XCTAssertEqual(saved.rate, 0)
+        XCTAssertNoThrow(try Backup.encode(state))
+    }
+
+    func testLateQuestsTakeFinancialDamage() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: -18_000)!
+        func noon(_ month: Int, _ day: Int) -> Date { cal.date(from: DateComponents(year: 2027, month: month, day: day, hour: 12))! }
+        func quest(_ id: String, due: Date, _ damage: FinancialDamage?) -> Quest {
+            var quest = Quest.characterQuest(id, deadline: Rules.deadline(due, calendar: cal), options: CharacterOptions(damage: damage))
+            quest.id = id
+            return quest
+        }
+        var state = AppState(quests: [
+            quest("once", due: noon(1, 28), FinancialDamage(cents: 2_500)),
+            quest("daily", due: noon(1, 29), FinancialDamage(cents: 100, daily: true)),
+            quest("free", due: noon(1, 28), nil),
+            quest("later", due: noon(2, 20), FinancialDamage(cents: 9_900))
+        ])
+        func charged(_ id: String) -> Int? { state.quests.first { $0.id == id }?.character?.charged }
+
+        // With no allowance nothing is taken, and the one-off damage waits.
+        state.domainHealth = DomainHealth(at: Rules.millis(noon(1, 28)))
+        Rules.advanceHealth(&state, now: noon(1, 29), calendar: cal)
+        XCTAssertNil(charged("once"))
+        state.finances = MonthlyFinances(settings: .init(allowance: 60_000, buffer: 10_000, luxury: 0),
+                                         fp: 100, now: noon(1, 29), calendar: cal)
+        Rules.advanceHealth(&state, now: noon(1, 30), calendar: cal)
+        Rules.advanceHealth(&state, now: noon(1, 30), calendar: cal)
+        XCTAssertEqual(charged("once"), 2_500)
+        XCTAssertEqual(charged("daily"), 100)
+        XCTAssertEqual(state.finances?.spent, 2_600)
+        XCTAssertEqual(state.finances?.lateQuests, 2_600)
+        XCTAssertEqual(state.reading(.financial).hp, 100)
+
+        // January 31 counts in January, even when the app next opens in February.
+        var january = state
+        Rules.advanceHealth(&january, now: noon(1, 31), calendar: cal)
+        XCTAssertEqual(january.finances?.spent, 2_700)
+        Rules.advanceHealth(&state, now: noon(2, 3), calendar: cal)
+        XCTAssertEqual(charged("once"), 2_500)
+        XCTAssertEqual(charged("daily"), 500)
+        // Each charge is logged at its own midnight, and the finished month is kept.
+        XCTAssertEqual(state.finances?.lateThisMonth(calendar: cal), [LateQuest(title: "daily", times: 3, cents: 300)])
+        XCTAssertEqual(state.finances?.expenses(on: noon(1, 30), calendar: cal).map(\.cents).sorted(), [100, 2_500])
+        XCTAssertEqual(state.finances?.months, [MonthResult(month: 2027 * 12, spent: 2_700, available: 60_000, fp: 100)])
+        XCTAssertNil(charged("free"))
+        XCTAssertNil(charged("later"))
+        XCTAssertEqual(state.finances?.spent, 300)
+        XCTAssertEqual(state.finances?.lateQuests, 300)
+
+        // Finishing stops it and gives nothing back.
+        state = try Backup.decode(Backup.encode(state))
+        Rules.complete("daily", in: &state, now: noon(2, 3), calendar: cal)
+        Rules.advanceHealth(&state, now: noon(2, 5), calendar: cal)
+        XCTAssertEqual(state.finances?.lateQuests, 300)
+        try state.finances?.correctTotal(200)
+        XCTAssertEqual(state.finances?.lateQuests, 200)
+        XCTAssertNoThrow(try Backup.encode(state))
+        state.quests[3].character?.options.damage?.cents = 0
+        XCTAssertThrowsError(try Backup.encode(state))
+    }
+
+    func testEstimatedTimeSteps() {
+        XCTAssertEqual(QuestEstimate.allCases.map(\.step), Array(0...10))
+        XCTAssertEqual(QuestEstimate.allCases.map(\.suggested), Array(repeating: .common, count: 5)
+                       + Array(repeating: .uncommon, count: 3) + Array(repeating: .rare, count: 3))
+        XCTAssertEqual(QuestEstimate.allCases.map { QuestSize(fitting: $0) },
+                       [.tiny, .tiny, .tiny, .small, .small, .medium, .medium, .large, .large, .veryLarge, .veryLarge])
     }
 }
 
@@ -1243,6 +1312,61 @@ extension RulesTests {
         XCTAssertEqual(plan.spent, 0)
     }
 
+    func testSpendingHistory() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: -18_000)!
+        func noon(_ month: Int, _ day: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))! }
+        var plan = MonthlyFinances(settings: .init(allowance: 70_000, buffer: 10_000, luxury: 10_000), fp: 84, now: noon(3, 1), calendar: cal)
+        try plan.record(2_450, at: noon(3, 2))
+        try plan.record(1_000, at: noon(3, 2))
+        try plan.record(60_000, at: noon(3, 9))
+        XCTAssertEqual(plan.fp, 67) // $34.50 over costs 17.25.
+        XCTAssertEqual(plan.healing, 0)
+        XCTAssertEqual(plan.expenses(on: noon(3, 2), calendar: cal).count, 2)
+
+        // Removing a purchase gives its money back.
+        plan.remove(try XCTUnwrap(plan.expenses?.last?.id), calendar: cal)
+        XCTAssertEqual(plan.spent, 3_450)
+        XCTAssertEqual(plan.fp, 84)
+        XCTAssertEqual(plan.healing, 16)
+
+        // A corrected total is logged as the difference, and can't be removed.
+        try plan.correctTotal(3_000, at: noon(3, 10))
+        try plan.correctTotal(3_000, at: noon(3, 10))
+        XCTAssertEqual(plan.expenses(on: noon(3, 10), calendar: cal).map(\.cents), [-450])
+        plan.remove(try XCTUnwrap(plan.expenses?.last?.id), calendar: cal)
+        XCTAssertEqual(plan.spent, 3_000)
+
+        // Previews leave the plan alone.
+        XCTAssertEqual(plan.spending(62_000).fp, 59)
+        XCTAssertEqual(plan.with(.init(allowance: 2_000, buffer: 1_000, luxury: 0)).fp, 34)
+        XCTAssertEqual(plan.spent, 3_000)
+
+        // Finished months keep their result, also ones the app was never opened in.
+        plan.advance(to: noon(6, 1), calendar: cal)
+        XCTAssertEqual(plan.months?.map(\.month), [2026 * 12 + 2, 2026 * 12 + 3, 2026 * 12 + 4])
+        XCTAssertEqual(plan.months?.map(\.spent), [3_000, 0, 0])
+        XCTAssertEqual(plan.months?.map(\.fp), [84, 100, 100])
+        XCTAssertEqual(plan.fp, 100)
+        plan.remove(try XCTUnwrap(plan.expenses?.first?.id), calendar: cal)
+        XCTAssertEqual(plan.expenses?.count, 3)
+        XCTAssertTrue(plan.valid)
+
+        // Saves from before 1.8 have only the total.
+        let old = Data(#"{"settings":{"allowance":70000,"buffer":10000,"luxury":0},"month":24312,"openingFP":84,"spent":4200}"#.utf8)
+        var opened = try JSONDecoder().decode(MonthlyFinances.self, from: old)
+        XCTAssertTrue(opened.valid)
+        XCTAssertNil(opened.expenses)
+        try opened.record(100, at: noon(3, 4))
+        XCTAssertEqual(opened.spent, 4_300)
+        XCTAssertEqual(opened.expenses?.count, 1)
+
+        // A clock set far ahead can't fill the save.
+        plan.advance(to: cal.date(byAdding: .year, value: 900, to: noon(6, 1))!, calendar: cal)
+        XCTAssertEqual(plan.months?.count, MonthlyFinances.history)
+        XCTAssertTrue(plan.valid)
+    }
+
     @MainActor func testRecordExpenseShortcutAndPersistence() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -1285,8 +1409,6 @@ extension RulesTests {
         state.quests[0].deadline = Rules.millis(now.addingTimeInterval(-259200))
         Rules.advanceHealth(&state, now: now)
         XCTAssertEqual(state.reading(.financial).hp, 64)
-        XCTAssertNil(state.quests[0].damageDealt)
-        XCTAssertNil(Rules.recommendedQuest(for: .financial, in: state))
         let habit = TraitHabit(name: "Read", domains: [.financial, .physical], recovery: 10)
         state.traits = [PersonalTrait(name: "Reader", habits: [habit])]
         XCTAssertNotNil(state.completeHabit(habit.id))
@@ -1442,7 +1564,6 @@ extension RulesTests {
         withQuest.quests.append(walk)
         Rules.complete(walk.id, in: &withQuest, now: at(20, 12))
         XCTAssertEqual(withQuest.reading(.mental).hp, withQuest.mentalReading().points)
-        XCTAssertNil(Rules.recommendedQuest(for: .mental, in: withQuest))
     }
 
     func testSleepGraphSlotsAndBackup() throws {
@@ -1664,21 +1785,26 @@ extension RulesTests {
          "days":{"2026-12-30":{"foods":[{"id":"f","name":"Apple","calories":95,"healthy":true}],"exerciseMinutes":30}},
          "statuses":[{"id":"1","at":1000,"section":"Head","detail":"Eyes","message":"Sore","severity":"Moderate"},
                      {"id":"2","at":2000,"section":"Right leg","message":"Knee clicks","severity":"Severe","resolvedAt":3000},
-                     {"id":"3","at":4000,"section":"Torso","message":"An ache long enough that it can't be the name of anything"}]}
+                     {"id":"3","at":4000,"section":"Torso","message":"An ache long enough that it can't be the name of anything"},
+                     {"id":"4","at":5000,"section":"Head","detail":"Scalp","message":"Itchy"}]}
         """#
         var state = AppState()
         state.physical = try JSONDecoder().decode(PhysicalProfile.self, from: Data(raw.utf8))
         state = try Backup.decode(Backup.encode(state))
         let aches = state.body.ailments
-        XCTAssertEqual(aches.map(\.name), ["Sore", "Knee clicks", "Torso"])
-        XCTAssertEqual(aches.map(\.level), [.limits, .stops, .nags])
-        XCTAssertEqual(aches[0].note, "Eyes")
+        XCTAssertEqual(aches.map(\.name), ["Sore", "Knee clicks", "Torso", "Itchy"])
+        XCTAssertEqual(aches.map(\.level), [.limits, .stops, .nags, .nags])
+        XCTAssertEqual(aches[0].part, .eyes)
+        XCTAssertNil(aches[0].note)
         XCTAssertFalse(aches[0].sick)
         XCTAssertEqual(aches[1].part, .rightLeg)
         XCTAssertEqual(aches[1].until, 3000)
         XCTAssertEqual(aches[2].note, state.physical?.statuses[2].message)
+        // A place the body doesn't have keeps its name in the note.
+        XCTAssertEqual(aches[3].part, .torso)
+        XCTAssertEqual(aches[3].note, "Scalp")
         // The old entries stay, and a deleted ache doesn't come back.
-        XCTAssertEqual(state.physical?.statuses.count, 3)
+        XCTAssertEqual(state.physical?.statuses.count, 4)
         XCTAssertEqual(state.physical?.statuses[0].detail, "Eyes")
         XCTAssertEqual(state.physical?.days?["2026-12-30"]?.foods.first?.name, "Apple")
         XCTAssertEqual(state.physical?.halfPoint, 1)
@@ -1710,6 +1836,41 @@ extension RulesTests {
         XCTAssertEqual(meal[.meat], Meal.most)
         meal[.meat] = -5
         XCTAssertEqual(meal[.meat], 0)
+    }
+
+    func testBodyPartsAndMesh() throws {
+        let mesh = try XCTUnwrap(BodyMesh.bundled)
+        XCTAssertEqual(BodyPart.precise.count, 42)
+        XCTAssertEqual(Set(mesh.parts.keys), Set(BodyPart.precise))
+        for (part, indices) in mesh.parts {
+            XCTAssertGreaterThanOrEqual(indices.count, 3, part.rawValue)
+            XCTAssertLessThan(Int(indices.max() ?? 0), mesh.points.count, part.rawValue)
+        }
+        XCTAssertLessThan(mesh.parts.values.reduce(0) { $0 + $1.count } / 3, 4_000)
+        // Right is the body's own right side: it faces +z, so that is -x.
+        func side(_ part: BodyPart) -> Float { mesh.parts[part, default: []].reduce(0) { $0 + mesh.points[Int($1)].x } }
+        XCTAssertLessThan(side(.rightHand), 0)
+        XCTAssertGreaterThan(side(.leftHand), 0)
+        // The heart leans to the body's own left, the liver to its right and the stomach to its left.
+        XCTAssertGreaterThan(side(.heart), 0)
+        XCTAssertLessThan(side(.liver), 0)
+        XCTAssertGreaterThan(side(.stomach), 0)
+        // Other names a save can hold still open, and cover parts of the body.
+        let covers: [String: [String]] = [
+            "Head": ["Head"], "Eyes": ["Head"], "Nose": ["Head"], "Mouth": ["Head"],
+            "Heart": ["Heart"], "Lungs": ["Lungs"], "Stomach": ["Stomach"],
+            "Groin": ["Right hip", "Left hip"], "Buttocks": ["Right glute", "Left glute"],
+            "Torso": ["Chest", "Belly", "Upper back", "Lower back"]
+        ]
+        for name in Array(covers.keys) + ["Right arm", "Left arm", "Right leg", "Left leg"] {
+            let part = try JSONDecoder().decode([BodyPart].self, from: Data("[\"\(name)\"]".utf8))[0]
+            XCTAssertFalse(part.pieces.isEmpty, name)
+            XCTAssertTrue(part.pieces.allSatisfy(BodyPart.precise.contains), name)
+            if let expected = covers[name] { XCTAssertEqual(part.pieces.map(\.rawValue), expected) }
+            XCTAssertEqual(BodyPart.precise.contains(part), covers[name] == [name], name)
+        }
+        XCTAssertEqual(BodyPart.rightLeg.pieces.count, 9)
+        XCTAssertEqual(Set(BodyPart.regions.flatMap(\.pieces) + BodyPart.organs + [.head, .neck]), Set(BodyPart.precise))
     }
 
     func testBodyBackup() throws {

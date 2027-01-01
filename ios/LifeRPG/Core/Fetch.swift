@@ -41,7 +41,7 @@ extension Quest {
         noDamage = true
         damageTargets = []
         rate = 0
-        character?.options.domain = nil
+        character?.options.damage = nil
         maintenance?.damageAt = nil
     }
 }

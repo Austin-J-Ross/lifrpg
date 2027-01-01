@@ -107,7 +107,7 @@ struct RootView: View {
                 shortcut(domain.rawValue, domain.hudSymbol, [.stats(domain)])
                     .accessibilityIdentifier("domainShortcut." + domain.rawValue)
             }
-            shortcut("Rewards", "", [.treasure])
+            shortcut("Rewards", "", [.treasure]).accessibilityIdentifier("rewardsShortcut")
         }
         .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
         // Five fixed slots: past this size the icons and names collide.
@@ -610,9 +610,8 @@ private struct QuestDetails: View {
         let recurring = quest.character?.scheduleID.map { id in store.state.characterPlans.contains { $0.id == id } } ??
             job?.scheduleID.map { id in store.state.schedules.contains { $0.id == id } } ?? false
         let asset = job.map { "\(store.state.asset($0.assetID)?.name ?? "Asset") · \($0.stat.rawValue)" }
-        let damage = quest.damageDealt ?? 0
         let overdue = quest.due.map { $0 < Date() } ?? false
-        let notice = damage > 0 ? "Damage taken · \(damage) pts" : nil
+        let notice = quest.character?.charged.map { "Damage taken · " + shortDollars($0) }
         let showSchedule = job != nil && quest.due != nil
         let tint = quest.healingDomain?.meterColor ?? (job?.applied == true || overdue ? RPGTheme.damage :
             (job == nil ? RPGTheme.muted : RPGTheme.maintenance))
@@ -639,8 +638,11 @@ private struct QuestDetails: View {
         if let domain = quest.healingDomain, store.state.questDomains.contains(domain), let size = quest.size {
             return "+\(size.healingHP) \(domain.points)"
         }
-        guard quest.fetch == nil, !quest.noDamage, quest.rate > 0, let domains = quest.damageTargets?.filter(store.state.questDomains.contains), !domains.isEmpty else { return nil }
-        return "−\(quest.rate) \(domains.map(\.points).joined(separator: ", "))/day"
+        // Without an allowance there is nothing to take it from.
+        guard let task = quest.character, let damage = task.options.damage, store.state.finances != nil else { return nil }
+        let cost = "−" + shortDollars(damage.cents)
+        if damage.daily { return cost + (quest.due.map { $0 < Date() } == true ? "/day" : "/day late") }
+        return task.charged == nil ? cost + " if late" : nil
     }
 }
 
@@ -771,19 +773,11 @@ struct QuestsView: View {
     }
 
     private var recoveryDomain: Domain? {
-        guard home, let critical else { return nil }
-        if let quest = Rules.recommendedQuest(for: critical, in: store.state), !filter.includes(quest) { return nil }
-        return critical
-    }
-
-    private var priority: Quest? {
-        guard let recoveryDomain else { return nil }
-        return Rules.recommendedQuest(for: recoveryDomain, in: store.state)
+        home ? critical : nil
     }
 
     private var active: [Quest] {
-        let pinned = priority?.id
-        return store.state.quests.filter { $0.id != pinned && $0.active && filter.includes($0) }.sorted { a, b in
+        store.state.quests.filter { $0.active && filter.includes($0) }.sorted { a, b in
             if a.deadline != b.deadline { return (a.due ?? .distantFuture) < (b.due ?? .distantFuture) }
             return a.healingDomain != nil && b.healingDomain == nil
         }
@@ -854,18 +848,7 @@ struct QuestsView: View {
             List {
                 Group {
                     if let critical = recoveryDomain {
-                        RecoveryCard(healing: $healing, completing: $completing, focus: $focus, domain: critical, quest: priority)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                if let priority {
-                                    Button(role: .destructive) { deleting = priority } label: { Label("Delete", systemImage: "trash") }
-                                    Button { editing = priority } label: { Label("Edit", systemImage: "pencil") }.tint(RPGTheme.slate)
-                                }
-                            }
-                            .swipeActions(edge: .leading) {
-                                if let priority {
-                                    Button { completing = priority } label: { Label("Complete", systemImage: "checkmark") }.tint(.green)
-                                }
-                            }
+                        RecoveryCard(healing: $healing, focus: $focus, domain: critical)
                             .listRowInsets(EdgeInsets())
                     }
                     if !trainingItems.isEmpty {
@@ -931,7 +914,7 @@ struct QuestsView: View {
                             }
                         }
                     }
-                    if active.isEmpty && priority == nil && trainingItems.isEmpty && routines.isEmpty {
+                    if active.isEmpty && trainingItems.isEmpty && routines.isEmpty {
                         VStack(spacing: 12) {
                             Image(systemName: "scroll").font(.largeTitle).foregroundStyle(RPGTheme.gold)
                             Text(filter.emptyTitle).font(.title3.bold())
@@ -1022,27 +1005,14 @@ struct PortraitView: View {
 private struct RecoveryCard: View {
     @EnvironmentObject var store: RPGStore
     @Binding var healing: Domain?
-    @Binding var completing: Quest?
     @Binding var focus: Domain?
     let domain: Domain
-    let quest: Quest?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Priority · \(domain.rawValue)", systemImage: "exclamationmark.circle.fill")
                 .font(.headline).foregroundStyle(RPGTheme.damage)
-            if let quest {
-                Button { completing = quest } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            QuestDetails(quest: quest)
-                                .multilineTextAlignment(.leading).foregroundStyle(RPGTheme.muted)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                    }.frame(minHeight: 44)
-                }.buttonStyle(.plain)
-            } else if domain == .mental, store.state.tracksMental {
+            if domain == .mental, store.state.tracksMental {
                 let reading = store.state.mentalReading()
                 Text("\(reading.points) MP · \(reading.state.rawValue)").font(.headline).foregroundStyle(domain.meterColor)
                 Text(reading.state.advice)
@@ -1056,7 +1026,7 @@ private struct RecoveryCard: View {
                 Text(reading.advice).foregroundStyle(RPGTheme.muted)
                 NavigationLink(value: Destination.stats(.physical)) { Text("Log food or exercise") }.buttonStyle(.bordered)
             } else {
-                Text("No overdue tasks are causing damage.").font(.subheadline)
+                Text("A healing quest or a habit can bring this back up.").foregroundStyle(RPGTheme.muted)
             }
             HStack {
                 Button("Create healing quest") { healing = domain }
@@ -1084,7 +1054,7 @@ private struct HealingEditor: View {
     @State private var present: PresentPlan
     private var size: QuestSize {
         // A full day keeps the existing maximum healing amount.
-        QuestSize.allCases.first { $0.estimate == present.estimate } ?? .veryLarge
+        QuestSize(fitting: present.estimate)
     }
 
     init(domain: Domain, original: Quest? = nil, onSave: @escaping () -> Void = {}) {

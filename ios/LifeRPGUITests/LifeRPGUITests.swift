@@ -265,9 +265,11 @@ final class LifeRPGUITests: XCTestCase {
         app.launchArguments = ["--demo-screenshot", "--demo-cards", "--demo-assets"]
         app.launch()
         XCTAssertTrue(app.buttons["Complete Change engine oil"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Damage taken · 8 pts"].exists)
+        XCTAssertTrue(app.staticTexts["Damage taken · $8"].exists)
         XCTAssertTrue(app.staticTexts["0/2"].exists)
         XCTAssertTrue(app.staticTexts["+10 MP"].exists)
+        XCTAssertTrue(app.staticTexts["−$4/day"].exists)
+        XCTAssertTrue(app.staticTexts["−$25 if late"].exists)
         XCTAssertFalse(app.staticTexts["Damage: 0 points"].exists)
         XCTAssertFalse(app.staticTexts["No damage"].exists)
         captureScreen("CompactDamage")
@@ -646,10 +648,18 @@ final class LifeRPGUITests: XCTestCase {
         maximum.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
         maximum.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "102")
         XCTAssertTrue(shows("$52.00"), labels())
+        let spread = app.textFields["Money spread"]
+        XCTAssertEqual(spread.value as? String, "5")
+        spread.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        spread.typeText(XCUIKeyboardKey.delete.rawValue + "8")
         capture("Ranges")
         app.toolbars.buttons["Done"].tap()
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(shows("around $52.00"), labels())
+        app.buttons["Change ranges"].tap()
+        XCTAssertTrue(spread.waitForExistence(timeout: 5))
+        XCTAssertEqual(spread.value as? String, "8")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         // Even the only time bucket can be removed.
         let bucket = app.staticTexts["Gaming time"]
         for _ in 0..<4 where !bucket.isHittable { app.swipeUp() }
@@ -693,13 +703,26 @@ final class LifeRPGUITests: XCTestCase {
         let name = app.textFields["Quest name"]
         name.tap()
         name.typeText("Review monthly budget\n")
-        app.buttons["1 hour"].tap()
+        let time = app.sliders["estimatedTime"]
+        time.adjust(toNormalizedSliderPosition: 0.6)
         XCTAssertTrue(app.buttons["present.Uncommon"].isSelected)
         app.buttons["present.Epic"].tap()
-        app.buttons["30 min"].tap()
+        time.adjust(toNormalizedSliderPosition: 0.1)
         XCTAssertTrue(app.buttons["present.Epic"].isSelected)
         capture("Create")
         app.switches["recurringCharacterQuest"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let damage = app.switches["financialDamage"].firstMatch
+        for _ in 0..<3 where !damage.isHittable { app.swipeUp() }
+        damage.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let amount = app.textFields["damageAmount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        // Switching damage on brings the whole panel above the Create button.
+        let late = app.buttons["Every day late"]
+        let shown = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: late)
+        wait(for: [shown], timeout: 5)
+        app.buttons["5 dollars more"].tap()
+        XCTAssertEqual(amount.value as? String, "30")
+        capture("RecurringWithDamage")
         app.buttons["saveCharacterQuest"].tap()
         let complete = app.buttons["Complete Review monthly budget"]
         XCTAssertTrue(complete.waitForExistence(timeout: 5))
@@ -745,35 +768,101 @@ final class LifeRPGUITests: XCTestCase {
         app.buttons["domainShortcut.Financial"].tap()
         XCTAssertTrue(app.navigationBars["Financial"].waitForExistence(timeout: 5))
         captureScreen("FinancialSetup")
-        app.buttons["setupAllowance"].tap()
-        func fill(_ name: String, _ value: String) {
-            let field = app.textFields[name]
+        let points = app.descendants(matching: .any)["financialPoints"].firstMatch
+        let spend = app.buttons["recordExpense"]
+        func setPart(_ name: String, _ value: String) {
+            app.buttons["amount." + name].tap()
+            let field = app.alerts.textFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: 4))
-            field.tap()
             field.typeText(value)
+            app.alerts.buttons["Set"].tap()
         }
-        fill("Allowance", "2000")
-        fill("Buffer", "500")
-        fill("Luxury subscriptions", "150")
-        let save = app.buttons["saveFinance"]
-        save.tap()
-        XCTAssertTrue(app.staticTexts["$1,850.00 left"].waitForExistence(timeout: 5))
-        app.buttons["recordExpense"].tap()
-        fill("Amount", "2110")
-        save.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["74 / 100 FP"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["$260.00 over budget"].exists)
-        captureScreen("FinancialSpending")
+        func type(_ amount: String) {
+            XCTAssertTrue(app.buttons["key.1"].waitForExistence(timeout: 5))
+            for key in amount { app.buttons["key.\(key)"].tap() }
+        }
+        func holds(_ element: XCUIElement, _ value: String) {
+            let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+            XCTAssertEqual(XCTWaiter.wait(for: [matches], timeout: 5), .completed, "\(element.value ?? "nothing")")
+        }
+
+        // Without a plan, Spend opens it.
+        XCTAssertEqual(spend.value as? String, "Set up")
+        spend.tap()
+        XCTAssertTrue(app.buttons["savePlan"].waitForExistence(timeout: 5))
+        setPart("Allowance", "2000")
+        setPart("Buffer", "490")
+        app.buttons["more.Buffer"].tap()
+        setPart("Luxury subscriptions", "150")
+        XCTAssertTrue(app.staticTexts["$1,850"].waitForExistence(timeout: 4))
+        captureScreen("FinancialPlan")
+        app.buttons["savePlan"].tap()
+        XCTAssertTrue(spend.waitForExistence(timeout: 5))
+        holds(spend, "$0 / $1,850")
+
+        spend.tap()
+        type("2110.50")
+        XCTAssertEqual(app.staticTexts["spendAmount"].label, "$2,110.50")
+        captureScreen("FinancialSpend")
+        app.buttons["saveFinance"].tap()
+        holds(spend, "$2,110.50 / $1,850")
+        holds(points, "74 of 100 FP")
+        app.buttons["financialDetail"].tap()
+        // Let the drawer finish opening before the picture.
+        Thread.sleep(forTimeInterval: 1)
+        captureScreen("FinancialOver")
+        spend.tap()
         app.buttons["correctTotal"].tap()
-        fill("New total", "1110")
-        save.tap()
-        XCTAssertTrue(app.staticTexts["$740.00 left"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["100 / 100 FP"].exists)
+        XCTAssertTrue(app.navigationBars["Fix total"].waitForExistence(timeout: 5))
+        type("1110")
+        app.buttons["saveFinance"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Spend"].waitForExistence(timeout: 5))
+        app.navigationBars["Spend"].buttons.firstMatch.tap()
+        holds(spend, "$1,110 / $1,850")
+        holds(points, "100 of 100 FP")
         XCTAssertFalse(app.buttons["Shopping list"].exists)
-        captureScreen("FinancialAllowance")
-        app.buttons["Edit allowance"].tap()
-        XCTAssertTrue(app.textFields["Allowance"].waitForExistence(timeout: 5))
-        captureScreen("FinancialSettings")
+
+        app.buttons["openHistory"].tap()
+        XCTAssertTrue(app.staticTexts["1 expense, total fixed"].waitForExistence(timeout: 5))
+        app.buttons["Monthly"].tap()
+        XCTAssertTrue(app.staticTexts["Spent each month, in dollars"].waitForExistence(timeout: 5))
+        app.buttons["historyDay"].tap()
+        XCTAssertTrue(app.buttons["deleteEntry"].waitForExistence(timeout: 5))
+        captureScreen("FinancialDay")
+    }
+
+    func testFinancialPages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo-screenshot", "--demo-finances"]
+        app.launch()
+        app.buttons["domainShortcut.Financial"].tap()
+        let late = app.buttons["lateQuests"]
+        XCTAssertTrue(late.waitForExistence(timeout: 10))
+        XCTAssertEqual(late.value as? String, "−$12")
+        captureScreen("FinancialMain")
+        late.tap()
+        XCTAssertTrue(app.staticTexts["Return library books"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["lateQuest"].exists)
+        captureScreen("FinancialLate")
+        app.navigationBars["Late quests"].buttons.firstMatch.tap()
+        app.buttons["openHistory"].tap()
+        XCTAssertTrue(app.staticTexts["FP at the end of each month"].waitForExistence(timeout: 5))
+        captureScreen("FinancialHistoryFP")
+        app.buttons["Daily"].tap()
+        captureScreen("FinancialHistoryDaily")
+        app.buttons["Monthly"].tap()
+        captureScreen("FinancialHistoryMonthly")
+        app.navigationBars["History"].buttons.firstMatch.tap()
+        app.buttons["openStats"].tap()
+        XCTAssertTrue(app.buttons["plan.allowance"].waitForExistence(timeout: 5))
+        captureScreen("FinancialStats")
+        app.buttons["life.food"].tap()
+        let field = app.textFields["lifeValue"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("450")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["$450 a month"].waitForExistence(timeout: 5))
     }
 
     func testDomainShortcuts() {
@@ -786,7 +875,7 @@ final class LifeRPGUITests: XCTestCase {
         let center = home.frame.midY
         var previous = home.frame.maxX
         captureScreen("DomainHome")
-        for (name, tile) in [("Physical", "logMeal"), ("Mental", "checkIn"), ("Financial", "setupAllowance")] {
+        for (name, tile) in [("Physical", "logMeal"), ("Mental", "checkIn"), ("Financial", "recordExpense")] {
             let button = app.buttons["domainShortcut." + name]
             XCTAssertTrue(button.isHittable)
             XCTAssertGreaterThanOrEqual(button.frame.minX, previous - 1)
@@ -796,7 +885,7 @@ final class LifeRPGUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons[tile].waitForExistence(timeout: 5))
         }
-        XCTAssertGreaterThanOrEqual(app.buttons["Rewards"].frame.minX, previous - 1)
+        XCTAssertGreaterThanOrEqual(app.buttons["rewardsShortcut"].frame.minX, previous - 1)
         home.tap()
         XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 5))
     }
@@ -879,6 +968,8 @@ final class LifeRPGUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Quests"].waitForExistence(timeout: 5))
         app.buttons["homeShortcut"].tap()
         app.buttons["Financial health"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["openStats"].waitForExistence(timeout: 5))
+        app.buttons["openStats"].tap()
         XCTAssertTrue(app.buttons["Wallet setup"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Shopping list"].exists)
         app.buttons["Wallet setup"].tap()
@@ -1338,11 +1429,52 @@ extension LifeRPGUITests {
 
         // Tapping the body adds an ache, and the row under it clears one.
         open("logAilment")
-        XCTAssertTrue(app.buttons["logSick"].waitForExistence(timeout: 5))
+        let figure = app.descendants(matching: .any)["body3D"].firstMatch
+        XCTAssertTrue(figure.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "ailment").count, 1)
         captureScreen("HurtOrSick")
-        app.buttons["body.Left arm"].tap()
-        XCTAssertTrue(app.buttons["saveAilment"].waitForExistence(timeout: 5))
+        func touch(_ x: Double, _ y: Double) -> XCUICoordinate { figure.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func expectSheet(_ part: String) {
+            let sheet = app.buttons["saveAilment"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            XCTAssertTrue(sheet.label.contains("sore " + part), sheet.label)
+        }
+        func cancel() {
+            app.navigationBars.buttons["Cancel"].tap()
+            XCTAssertTrue(app.buttons["saveAilment"].waitForNonExistence(timeout: 5))
+        }
+        touch(0.5, 0.21).tap()
+        expectSheet("chest")
+        cancel()
+        // The organs show from the front, and a tap goes through the skin to them.
+        touch(0.508, 0.276).tap()
+        expectSheet("heart")
+        cancel()
+        // A sideways drag turns the body and leaves the page where it was.
+        let top = figure.frame.minY
+        for _ in 0..<6 where !(figure.value as? String ?? "").contains("back") {
+            touch(0.4, 0.5).press(forDuration: 0.05, thenDragTo: touch(0.7, 0.5), withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue((figure.value as? String ?? "").contains("back"))
+        XCTAssertEqual(figure.frame.minY, top, accuracy: 1)
+        captureScreen("HurtBack")
+        // The same place twice opens the sheet twice.
+        for _ in 0..<2 {
+            touch(0.508, 0.276).tap()
+            expectSheet("upper back")
+            cancel()
+        }
+        // Every part is in the menu too, and choosing an organ turns the body to the front.
+        app.buttons["hurtPart"].tap()
+        app.buttons["Organs"].tap()
+        app.buttons["Liver"].tap()
+        expectSheet("liver")
+        cancel()
+        XCTAssertTrue((figure.value as? String ?? "").contains("front"))
+        app.buttons["hurtPart"].tap()
+        app.buttons["Left arm"].tap()
+        app.buttons["Left wrist"].tap()
+        expectSheet("left wrist")
         captureScreen("NewAche")
         app.buttons["saveAilment"].tap()
         XCTAssertTrue(app.buttons["saveAilment"].waitForNonExistence(timeout: 5))
