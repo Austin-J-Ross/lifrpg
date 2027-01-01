@@ -571,7 +571,11 @@ final class LifeRPGUITests: XCTestCase {
             photo.lifetime = .keepAlways
             add(photo)
         }
-        app.buttons["Rewards"].tap()
+        // A freshly started simulator can lose the first simulated tap, so let Home settle first.
+        let rewards = app.buttons["Rewards"]
+        XCTAssertTrue(app.buttons["taskFilter"].waitForExistence(timeout: 15))
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: rewards)], timeout: 15)
+        rewards.tap()
         XCTAssertTrue(app.buttons["Use Hobbies"].waitForExistence(timeout: 5))
         capture("Chest")
         app.buttons["Use Hobbies"].tap()
