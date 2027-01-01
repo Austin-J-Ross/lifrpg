@@ -107,7 +107,7 @@ struct RootView: View {
                 shortcut(domain.rawValue, domain.hudSymbol, [.stats(domain)])
                     .accessibilityIdentifier("domainShortcut." + domain.rawValue)
             }
-            shortcut("Rewards", "", [.treasure])
+            shortcut("Rewards", "", [.treasure]).accessibilityIdentifier("rewardsShortcut")
         }
         .buttonStyle(.plain).foregroundStyle(RPGTheme.gold)
         // Five fixed slots: past this size the icons and names collide.

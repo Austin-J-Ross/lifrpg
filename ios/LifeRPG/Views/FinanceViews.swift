@@ -121,7 +121,11 @@ private struct SpendPage: View {
         let typed = text.hasSuffix(".") ? String(text.dropLast()) : text
         return Double(typed) == 0 && correcting ? 0 : cents(typed)
     }
-    private var shown: String { "$" + (text.isEmpty ? "0" : text) }
+    /// What was typed, with commas. A point or zeros still being typed stay as they are.
+    private var shown: String {
+        let dollars = text.prefix { $0 != "." }
+        return "$" + (Int(dollars) ?? 0).formatted(.number.locale(Locale(identifier: "en_US"))) + text.dropFirst(dollars.count)
+    }
 
     var body: some View {
         VStack(spacing: 0) {

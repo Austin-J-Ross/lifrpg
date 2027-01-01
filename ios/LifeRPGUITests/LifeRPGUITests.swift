@@ -794,11 +794,14 @@ final class LifeRPGUITests: XCTestCase {
 
         spend.tap()
         type("2110.50")
+        XCTAssertEqual(app.staticTexts["spendAmount"].label, "$2,110.50")
         captureScreen("FinancialSpend")
         app.buttons["saveFinance"].tap()
         holds(spend, "$2,110.50 / $1,850")
         holds(points, "74 of 100 FP")
         app.buttons["financialDetail"].tap()
+        // Let the drawer finish opening before the picture.
+        Thread.sleep(forTimeInterval: 1)
         captureScreen("FinancialOver")
         spend.tap()
         app.buttons["correctTotal"].tap()
@@ -874,7 +877,7 @@ final class LifeRPGUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons[tile].waitForExistence(timeout: 5))
         }
-        XCTAssertGreaterThanOrEqual(app.buttons["Rewards"].frame.minX, previous - 1)
+        XCTAssertGreaterThanOrEqual(app.buttons["rewardsShortcut"].frame.minX, previous - 1)
         home.tap()
         XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 5))
     }
