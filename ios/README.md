@@ -28,7 +28,7 @@ From the first meal or exercise on, HP is modelled. Quest damage, habits, healin
 
 Injuries and illnesses are status effects. They don't change HP. The character sheet shows the current ones, and **Physical → Hurt or sick** keeps each one's part, severity, dates and notes, also after it clears, as a record for a doctor.
 
-**Physical → Food** builds a meal on a 6 inch plate. `Core/Plate.swift` turns grams into pieces of realistic size and places them. Each slider ends at a normal serving, and the plus button carries on past it in 5 g steps, or half cups of water. **Exercise** and **Hurt or sick** sit beside it. Entries from the earlier body map and status log are copied to Hurt or sick once, when a save is opened. The originals, the earlier daily log and the journal stay in the save, unread. Launch the Debug build with `--demo-screenshot --demo-physical --screen-physical` for an example.
+**Physical → Food** builds a meal on a 6 inch plate. `Core/Plate.swift` turns grams into pieces of realistic size and places them. Each slider ends at a normal serving, and the plus button carries on past it in 5 g steps, or half cups of water. **Exercise** and **Hurt or sick** sit beside it. **Hurt or sick** has a 3D body: drag sideways to turn it, pinch to zoom and tap one of its 36 parts. While it faces you, the chest and belly turn see-through and show six organs to tap. `scripts/sculpt_body.py` makes the body and writes `Resources/body.mesh`. Entries from the earlier body map and status log are copied to Hurt or sick once, when a save is opened. The originals, the earlier daily log and the journal stay in the save, unread. Launch the Debug build with `--demo-screenshot --demo-physical --screen-physical` for an example.
 
 ## Mental points and check-ins
 

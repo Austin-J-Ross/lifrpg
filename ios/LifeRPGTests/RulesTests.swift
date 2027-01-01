@@ -1664,21 +1664,26 @@ extension RulesTests {
          "days":{"2026-12-30":{"foods":[{"id":"f","name":"Apple","calories":95,"healthy":true}],"exerciseMinutes":30}},
          "statuses":[{"id":"1","at":1000,"section":"Head","detail":"Eyes","message":"Sore","severity":"Moderate"},
                      {"id":"2","at":2000,"section":"Right leg","message":"Knee clicks","severity":"Severe","resolvedAt":3000},
-                     {"id":"3","at":4000,"section":"Torso","message":"An ache long enough that it can't be the name of anything"}]}
+                     {"id":"3","at":4000,"section":"Torso","message":"An ache long enough that it can't be the name of anything"},
+                     {"id":"4","at":5000,"section":"Head","detail":"Scalp","message":"Itchy"}]}
         """#
         var state = AppState()
         state.physical = try JSONDecoder().decode(PhysicalProfile.self, from: Data(raw.utf8))
         state = try Backup.decode(Backup.encode(state))
         let aches = state.body.ailments
-        XCTAssertEqual(aches.map(\.name), ["Sore", "Knee clicks", "Torso"])
-        XCTAssertEqual(aches.map(\.level), [.limits, .stops, .nags])
-        XCTAssertEqual(aches[0].note, "Eyes")
+        XCTAssertEqual(aches.map(\.name), ["Sore", "Knee clicks", "Torso", "Itchy"])
+        XCTAssertEqual(aches.map(\.level), [.limits, .stops, .nags, .nags])
+        XCTAssertEqual(aches[0].part, .eyes)
+        XCTAssertNil(aches[0].note)
         XCTAssertFalse(aches[0].sick)
         XCTAssertEqual(aches[1].part, .rightLeg)
         XCTAssertEqual(aches[1].until, 3000)
         XCTAssertEqual(aches[2].note, state.physical?.statuses[2].message)
+        // A place the body doesn't have keeps its name in the note.
+        XCTAssertEqual(aches[3].part, .torso)
+        XCTAssertEqual(aches[3].note, "Scalp")
         // The old entries stay, and a deleted ache doesn't come back.
-        XCTAssertEqual(state.physical?.statuses.count, 3)
+        XCTAssertEqual(state.physical?.statuses.count, 4)
         XCTAssertEqual(state.physical?.statuses[0].detail, "Eyes")
         XCTAssertEqual(state.physical?.days?["2026-12-30"]?.foods.first?.name, "Apple")
         XCTAssertEqual(state.physical?.halfPoint, 1)
@@ -1710,6 +1715,41 @@ extension RulesTests {
         XCTAssertEqual(meal[.meat], Meal.most)
         meal[.meat] = -5
         XCTAssertEqual(meal[.meat], 0)
+    }
+
+    func testBodyPartsAndMesh() throws {
+        let mesh = try XCTUnwrap(BodyMesh.bundled)
+        XCTAssertEqual(BodyPart.precise.count, 42)
+        XCTAssertEqual(Set(mesh.parts.keys), Set(BodyPart.precise))
+        for (part, indices) in mesh.parts {
+            XCTAssertGreaterThanOrEqual(indices.count, 3, part.rawValue)
+            XCTAssertLessThan(Int(indices.max() ?? 0), mesh.points.count, part.rawValue)
+        }
+        XCTAssertLessThan(mesh.parts.values.reduce(0) { $0 + $1.count } / 3, 4_000)
+        // Right is the body's own right side: it faces +z, so that is -x.
+        func side(_ part: BodyPart) -> Float { mesh.parts[part, default: []].reduce(0) { $0 + mesh.points[Int($1)].x } }
+        XCTAssertLessThan(side(.rightHand), 0)
+        XCTAssertGreaterThan(side(.leftHand), 0)
+        // The heart leans to the body's own left, the liver to its right and the stomach to its left.
+        XCTAssertGreaterThan(side(.heart), 0)
+        XCTAssertLessThan(side(.liver), 0)
+        XCTAssertGreaterThan(side(.stomach), 0)
+        // Other names a save can hold still open, and cover parts of the body.
+        let covers: [String: [String]] = [
+            "Head": ["Head"], "Eyes": ["Head"], "Nose": ["Head"], "Mouth": ["Head"],
+            "Heart": ["Heart"], "Lungs": ["Lungs"], "Stomach": ["Stomach"],
+            "Groin": ["Right hip", "Left hip"], "Buttocks": ["Right glute", "Left glute"],
+            "Torso": ["Chest", "Belly", "Upper back", "Lower back"]
+        ]
+        for name in Array(covers.keys) + ["Right arm", "Left arm", "Right leg", "Left leg"] {
+            let part = try JSONDecoder().decode([BodyPart].self, from: Data("[\"\(name)\"]".utf8))[0]
+            XCTAssertFalse(part.pieces.isEmpty, name)
+            XCTAssertTrue(part.pieces.allSatisfy(BodyPart.precise.contains), name)
+            if let expected = covers[name] { XCTAssertEqual(part.pieces.map(\.rawValue), expected) }
+            XCTAssertEqual(BodyPart.precise.contains(part), covers[name] == [name], name)
+        }
+        XCTAssertEqual(BodyPart.rightLeg.pieces.count, 9)
+        XCTAssertEqual(Set(BodyPart.regions.flatMap(\.pieces) + BodyPart.organs + [.head, .neck]), Set(BodyPart.precise))
     }
 
     func testBodyBackup() throws {
