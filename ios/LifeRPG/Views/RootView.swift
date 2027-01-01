@@ -477,7 +477,7 @@ struct TaskCardLines: View {
             }
             Spacer(minLength: 0)
             Image(systemName: tier.symbol).foregroundStyle(tier.color)
-                .accessibilityLabel(tier.rawValue + " present")
+                .accessibilityLabel(tier.rawValue + " loot box")
         }
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
             AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
@@ -884,7 +884,7 @@ struct QuestsView: View {
                                         Label(quest.title, systemImage: "hammer.fill").foregroundStyle(RPGTheme.maintenance)
                                     } else { Text(quest.title) }
                                     if let reward = quest.reward {
-                                        Label(reward.description, systemImage: reward.categoryID.flatMap { store.state.rewardChest?.category($0)?.symbol } ?? reward.tier.symbol).font(.subheadline).foregroundStyle(reward.tier.color)
+                                        RewardLines(reward: reward).font(.subheadline)
                                     }
                                     if let at = quest.completedAt { Text(Rules.date(at), style: .date).font(.caption).foregroundStyle(.secondary) }
                                 }

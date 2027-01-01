@@ -14,7 +14,9 @@ enum PresentTier: String, Codable, CaseIterable {
         }
     }
 
-    func rarity(roll: Int) -> PresentTier {
+    func rarity(roll: Int) -> PresentTier { pick(weights, roll: roll) }
+
+    private func pick(_ weights: [Int], roll: Int) -> PresentTier {
         var remaining = roll
         for (tier, weight) in zip(Self.allCases, weights) {
             remaining -= weight
@@ -23,13 +25,37 @@ enum PresentTier: String, Codable, CaseIterable {
         return self
     }
 
-    var examples: [String] {
+    // A loot box always gives one reward. Each bonus chance is rolled separately.
+    static let bonusRolls = 2
+    var bonusChance: Double {
         switch self {
-        case .common: ["Coffee break", "15 minutes of gaming"]
-        case .uncommon: ["Reading time", "Favorite snack"]
-        case .rare: ["Dinner out"]
-        case .epic: ["Movie night"]
-        case .legendary: ["New game"]
+        case .common: 0.1
+        case .uncommon: 0.2
+        case .rare: 0.35
+        case .epic: 0.5
+        case .legendary: 0.75
+        }
+    }
+
+    // Percent odds for the tier of a bonus. Each step up is rarer, so any box can hold a treat.
+    var bonusWeights: [Int] {
+        switch self {
+        case .common: [100, 0, 0, 0, 0]
+        case .uncommon: [85, 15, 0, 0, 0]
+        case .rare: [75, 20, 5, 0, 0]
+        case .epic: [65, 25, 10, 0, 0]
+        case .legendary: [55, 28, 14, 3, 0]
+        }
+    }
+
+    func bonusRarity(roll: Int) -> PresentTier { pick(bonusWeights, roll: roll) }
+
+    // Percent odds for what a bonus of this tier is. Cash is money or a wishlist item.
+    var bonusKinds: (treat: Int, time: Int, cash: Int) {
+        switch self {
+        case .common: (60, 25, 15)
+        case .uncommon: (35, 35, 30)
+        case .rare, .epic, .legendary: (0, 50, 50)
         }
     }
 }
@@ -81,10 +107,21 @@ struct QuestReward: Codable {
     var categoryID: String?
     var amount: Int?
     var money: Bool?
+    var time: Bool?
+    var extras: [QuestReward]? // Bonus rewards from the same loot box.
+
+    var all: [QuestReward] { [self] + (extras ?? []) }
+    var validExtras: Bool {
+        guard let extras else { return true }
+        return (1...PresentTier.bonusRolls).contains(extras.count) && extras.allSatisfy {
+            $0.extras == nil && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.name.count <= 90
+        }
+    }
 
     var description: String {
         guard let amount else { return name }
         if money == true { return "\(name) · \(dollars(amount))" }
+        if time == true { return "\(name) · \(duration(amount))" }
         return amount == 1 ? name : "\(name) ×\(amount)"
     }
 }
@@ -124,9 +161,6 @@ struct CharacterSchedule: Codable, Identifiable, Equatable {
 
 extension AppState {
     var characterPlans: [CharacterSchedule] { characterSchedules ?? [] }
-    func rewards(_ tier: PresentTier) -> [String] {
-        rewardTable?[tier.rawValue] ?? tier.examples
-    }
 
     mutating func generateCharacterQuests(now: Date = Date(), calendar: Calendar = .current) {
         guard var plans = characterSchedules else { return }
@@ -150,7 +184,7 @@ extension Backup {
         }
         guard state.characterDefaults?.valid != false,
               Set(state.characterPlans.map(\.id)).count == state.characterPlans.count,
-              PresentTier.allCases.allSatisfy({ !state.rewards($0).isEmpty && state.rewards($0).allSatisfy(validName) })
+              (state.rewardTable ?? [:]).values.allSatisfy({ $0.allSatisfy(validName) })
         else { throw SaveError.invalid("Invalid quest settings or reward table.") }
         for plan in state.characterPlans {
             guard !plan.id.isEmpty, validName(plan.title), plan.options.repeats,
@@ -167,7 +201,7 @@ extension Backup {
                   quest.classId.isEmpty, quest.skillId.isEmpty, quest.kind == .quest, quest.xp == 0,
                   quest.noDamage == (options.domain == nil), quest.rate == (options.domain == nil ? 0 : options.dailyDamage),
                   quest.damageTargets == options.targets,
-                  quest.active == (details.reward == nil), details.reward.map({ validName($0.name) }) ?? true,
+                  quest.active == (details.reward == nil), details.reward.map({ validName($0.name) && $0.validExtras }) ?? true,
                   validName(quest.title), quest.deadline.map({ (0..<253_402_300_800_000).contains($0) }) ?? (quest.fetch != nil)
             else { throw SaveError.invalid("Invalid character quest.") }
         }

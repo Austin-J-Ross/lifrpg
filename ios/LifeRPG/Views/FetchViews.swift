@@ -131,7 +131,7 @@ struct FetchQuestPanel<Detail: View>: View {
                         .multilineTextAlignment(.leading).padding(.vertical, 4)
                 }.padding(.leading, 5).padding(.trailing, 14).padding(.vertical, 9).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Fetch \(quest.title)")
-                .accessibilityValue("\(quest.present.estimate.rawValue), \(quest.present.tier.rawValue) present, \(list.summary)" + (expanded ? ", expanded" : ", collapsed"))
+                .accessibilityValue("\(quest.present.estimate.rawValue), \(quest.present.tier.rawValue) loot box, \(list.summary)" + (expanded ? ", expanded" : ", collapsed"))
             if expanded {
                 VStack(spacing: 0) {
                     FetchChecklist(list: list) { id, count in

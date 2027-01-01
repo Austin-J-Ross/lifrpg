@@ -112,7 +112,7 @@ extension AppState {
         var ledger = chest
         let fp = reading(.financial).hp
         func roll(_ tier: PresentTier) -> QuestReward? {
-            ledger.award(tier.rarity(roll: Int.random(in: 0..<10_000)), fp: fp, now: now, calendar: calendar)
+            ledger.open(tier, fp: fp, now: now, calendar: calendar)
         }
         guard let reward = roll(practice.tier) else { return false }
         practice.sessions.append(PracticeSession(at: Rules.millis(now), hundredths: hundredths, reward: reward))
@@ -142,7 +142,9 @@ extension AppState {
         func valid(_ name: String) -> Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 90 }
         let categories = Set(rewardChest?.categories.map(\.id) ?? [])
         func saved(_ reward: QuestReward) -> Bool {
-            valid(reward.name) && categories.contains(reward.categoryID ?? "") && (1...999_999_999_999).contains(reward.amount ?? 0)
+            reward.validExtras && reward.all.allSatisfy {
+                valid($0.name) && categories.contains($0.categoryID ?? "") && (1...999_999_999_999).contains($0.amount ?? 0)
+            }
         }
         for practice in practices {
             guard unique(practice.id), valid(practice.name), (1...2400).contains(practice.planned),

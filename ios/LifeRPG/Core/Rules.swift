@@ -51,9 +51,8 @@ enum Rules {
         guard let qi = state.quests.firstIndex(where: { $0.id == id && $0.active && $0.ready }) else { return }
         let quest = state.quests[qi]
         guard quest.character != nil || quest.maintenance != nil || (quest.healingDomain != nil && quest.size != nil) else { return }
-        let tier = quest.present.tier.rarity(roll: Int.random(in: 0..<10_000))
         var chest = state.chest
-        guard let result = chest.award(tier, fp: state.reading(.financial).hp, now: now, calendar: calendar) else { return }
+        guard let result = chest.open(quest.present.tier, fp: state.reading(.financial).hp, now: now, calendar: calendar) else { return }
         state.rewardChest = chest
         state.rewardTable = nil
         if quest.character != nil {

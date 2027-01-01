@@ -103,6 +103,7 @@ extension RPGStore {
                     var chest = state.chest
                     chest.monthlyCents = 10_000
                     let now = Rules.millis()
+                    chest.categories.removeAll { $0.id == "money" }
                     for (name, icon, amount, tier) in [
                         ("Hobbies", "guitars.fill", 3250, PresentTier.rare),
                         ("Treats", "birthday.cake.fill", 875, .uncommon),
@@ -110,12 +111,12 @@ extension RPGStore {
                     ] {
                         let category = RewardCategory(name: name, money: true, symbol: icon)
                         chest.categories.append(category)
-                        chest.drops.append(RewardDrop(tier: tier, categoryID: category.id, amount: amount))
                         chest.entries.append(RewardEntry(categoryID: category.id, amount: amount, at: now, tier: tier))
                     }
-                    for drop in chest.drops where [.common, .epic].contains(drop.tier) {
-                        chest.entries.append(RewardEntry(categoryID: drop.categoryID, amount: 2, at: now, tier: drop.tier))
-                    }
+                    chest.entries.append(RewardEntry(categoryID: "time", amount: 95, at: now, tier: .epic))
+                    chest.wishlist = [WishlistItem(name: "Mechanical keyboard", cents: 4500),
+                                      WishlistItem(name: "Nice candle", cents: 1800),
+                                      WishlistItem(name: "Espresso machine", cents: 40_000)]
                     state.rewardChest = chest
                 }
                 state.statusEffects = [

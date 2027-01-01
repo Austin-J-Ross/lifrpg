@@ -26,6 +26,48 @@ struct SettingsView: View {
     }
 }
 
+// The "Stamp build" phase in the Xcode project writes this file on every build.
+struct BuildStamp {
+    let number: String // Year, month and day, then the time.
+    let date: Date
+
+    static let current: BuildStamp? = {
+        guard let url = Bundle.main.url(forResource: "BuildStamp", withExtension: "txt"),
+              let lines = try? String(contentsOf: url, encoding: .utf8).split(separator: "\n"), lines.count == 2,
+              let seconds = Double(lines[1]) else { return nil }
+        return BuildStamp(number: String(lines[0]), date: Date(timeIntervalSince1970: seconds))
+    }()
+}
+
+/// Newest first. About shows the first three.
+struct ReleaseNote: Identifiable {
+    let version, date: String
+    let changes: [String]
+    var id: String { version }
+
+    static let recent = Array(all.prefix(3))
+    static let all = [
+        ReleaseNote(version: "1.2", date: "Dec 30, 2026", changes: [
+            "Presents are now loot boxes. Each one gives a reward and has two chances at a bonus.",
+            "Add small treats, like a piece of candy, with an optional daily limit. Any loot box can include one as a bonus.",
+            "See the build number, build time and release notes in About."
+        ]),
+        ReleaseNote(version: "1.1", date: "Dec 30, 2026", changes: [
+            "Rewards are now money, time or an item from your own wishlist. The ready-made treats are gone.",
+            "Better tiers give more. Set the minimum and maximum under Reward table → Change ranges.",
+            "Add, edit or remove anything in the reward table.",
+            "Number keypads have a Done button, and Save moved to the top of the screen."
+        ]),
+        ReleaseNote(version: "1.0", date: "Dec 29, 2026", changes: [
+            "Track assets and their maintenance.",
+            "Add fetch quests, training quests and practices.",
+            "Build traits from daily habits, and follow each class on its own dashboard.",
+            "Collect rewards in the treasure chest.",
+            "Track your monthly allowance, and record expenses with Siri and Shortcuts."
+        ])
+    ]
+}
+
 struct AboutView: View {
     var body: some View {
         List {
@@ -34,6 +76,15 @@ struct AboutView: View {
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                     LabeledContent("Version", value: version)
                 }
+                if let build = BuildStamp.current {
+                    LabeledContent("Build", value: build.number).textSelection(.enabled)
+                    LabeledContent("Built", value: build.date.formatted(date: .abbreviated, time: .shortened))
+                }
+            }.listRowBackground(RPGTheme.panel)
+            ForEach(ReleaseNote.recent) { note in
+                Section {
+                    ForEach(note.changes, id: \.self) { Text($0) }
+                } header: { Text("New in \(note.version) · \(note.date)") }
             }.listRowBackground(RPGTheme.panel)
             Section("Your progress") {
                 Text("LifeRPG saves your progress on this device. The save is excluded from iPhone backups.")
